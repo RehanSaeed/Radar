@@ -30,7 +30,7 @@ jobs:
       - run: node --check .github/extensions/radar/extension.mjs
       - run: npm run build
       - name: Ensure installable assets match source
-        run: git diff --exit-code -- .github/extensions/radar/avatars.mjs .github/extensions/radar/estimates.mjs .github/extensions/radar/fixes.mjs .github/extensions/radar/github.mjs .github/extensions/radar/pr-status.mjs .github/extensions/radar/requests.mjs .github/extensions/radar/web
+        run: git diff --exit-code -- .github/extensions/radar/avatars.mjs .github/extensions/radar/estimates.mjs .github/extensions/radar/fixes.mjs .github/extensions/radar/github.mjs .github/extensions/radar/pr-status.mjs .github/extensions/radar/requests.mjs .github/extensions/radar/work.mjs .github/extensions/radar/web
       - run: npm run check:package
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
