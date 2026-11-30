@@ -11,7 +11,8 @@ import { readGithubActivity } from "./github.mjs";
 import { readJsonBody } from "./http.mjs";
 import { createWorkItemFetcher } from "./work-fetch.mjs";
 import { createConnectorCall } from "./connector.mjs";
-import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, prUrl, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, reviewParticipants, validateConfig } from "./model.mjs";
+import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
+import { changeAutocomplete, columns, classify, commentAuthors, dashboardGroups, evidenceDetails, light, prUrl, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, reviewParticipants, validateConfig } from "./model.mjs";
 
 const servers = new Map();
 const pending = new Map();
@@ -25,13 +26,15 @@ const fixChatsPending = new Set();
 const idSchema = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" };
 const inputSchema = { type: "object", properties: { dashboardId: idSchema }, required: ["dashboardId"], additionalProperties: false };
 let session;
-let activityPending, activityCache;
 let cachedAvatar;
 let githubPending;
 const organizationBackoff = new Map();
 const remoteRequests = createRequestScheduler(organizationBackoff);
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
+const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
+const readActivity = createActivityReader(executeNative, () => session.sessionId);
+const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
 let fetchAvatar;
 
 function filePath(id) {
@@ -151,18 +154,6 @@ async function save(id, data) {
     }
 }
 
-async function readActivity() {
-    if (activityPending) return activityPending;
-    if (activityCache && Date.now() - Date.parse(activityCache.observedAt) < 1500) return activityCache;
-    activityPending = (async () => {
-        const status = parseNativeValue(await session.rpc.tools.execute({ name: "get_sessions_status", arguments: {} }));
-        if (!Array.isArray(status.sessions)) throw new Error("Copilot returned an unexpected activity response.");
-        activityCache = { observedAt: new Date().toISOString(), sessions: status.sessions.filter(x => x.id !== session.sessionId).map(entry => ({ id: entry.id, ...chatActivity(entry) })) };
-        return activityCache;
-    })();
-    try { return await activityPending; } finally { activityPending = undefined; }
-}
-
 async function githubActivity(id) {
     if (githubPending) return githubPending;
     githubPending = (async () => {
@@ -242,21 +233,6 @@ async function fetchProject(config, previous, selection) {
         if (newIds.length) workItems.push(...await fetchWorkItems(config, newIds, previous, errors));
         const scope = { organization: config.organization, project: config.project, repository: config.repository };
         return { rows: rows.map(row => ({ ...row, scope })), workItems: workItems.filter(item => ids.includes(item.id)).map(item => ({ ...item, scope })), errors };
-}
-
-async function discoverProjects() {
-    const metadata = await session.rpc.tools.getCurrentMetadata();
-    if (!metadata.tools?.some(x => x.name === "list_sessions_and_chats")) throw new Error("This Copilot host does not expose session discovery. Configure chat links explicitly.");
-    const result = await session.rpc.tools.execute({ name: "list_sessions_and_chats", arguments: {} });
-    const groups = groupSessions(parseNativeResult(result), session.sessionId);
-    if (metadata.tools.some(x => x.name === "get_sessions_status")) {
-        const status = await readActivity();
-        for (const group of groups) for (const chat of group.chats) {
-            const entry = status.sessions.find(x => x.id === chat.id);
-            Object.assign(chat, entry || chatActivity(null));
-        }
-    }
-    return groups;
 }
 
 async function refresh(id, manual = false) {
