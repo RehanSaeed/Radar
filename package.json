@@ -6,7 +6,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.provider.json && esbuild provider/requests.mts provider/fixes.mts provider/pr-status.mts provider/work.mts provider/groups.mts provider/calendar.mts --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && esbuild provider/estimates.mts provider/avatars.mts provider/github.mts provider/discovery.mts provider/autocomplete.mts provider/work-record.mts --bundle --minify --external:./model.mjs --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && vite build",
+    "build": "tsc -p tsconfig.provider.json && esbuild provider/requests.mts provider/fixes.mts provider/pr-status.mts provider/work.mts provider/groups.mts provider/calendar.mts --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && esbuild provider/estimates.mts provider/avatars.mts provider/github.mts provider/discovery.mts provider/autocomplete.mts provider/work-record.mts provider/config.mts --bundle --minify --external:./model.mjs --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && vite build",
     "dev": "vite",
     "preview": "node scripts/check-package.ts --preview",
     "test": "vitest run",

@@ -6,6 +6,7 @@ export { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
 export { activityCalendar, githubCalendar } from "./calendar.mjs";
 export { chatActivity, groupSessions, parseResult, parseNativeValue, parseNativeResult } from "./discovery.mjs";
 export { autocompleteArguments, changeAutocomplete } from "./autocomplete.mjs";
+export { validateConfig } from "./config.mjs";
 export { workItemRecord } from "./work-record.mjs";
 export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems, retainWorkItems } from "./work.mjs";
 
@@ -159,19 +160,5 @@ export function evidenceDetails(pr, threads, buildPage, scope, url) {
         mergeRevision: pr.lastMergeCommit?.commitId || null,
         autoCompleteBy: pr.autoCompleteSetBy?.displayName || null,
     };
-}
-
-export function validateConfig(config) {
-    if (!config || typeof config.title !== "string" || !config.title.trim()) throw new Error("A dashboard title is required.");
-    if (config.projects) {
-        if (!Array.isArray(config.projects) || config.projects.length > 20) throw new Error("Supply up to 20 project data sources.");
-        for (const project of config.projects) validateConfig(project);
-        return config;
-    }
-    if ((config.prs?.length || config.workItemIds?.length) && !["organization", "project", "repository"].every(key => typeof config[key] === "string" && config[key].trim())) throw new Error("Organization, project and repository are required for Azure DevOps records.");
-    if (!Array.isArray(config.prs) || config.prs.length > 30 || config.prs.some(x => !Number.isSafeInteger(x.id) || x.id <= 0 || (x.ui !== undefined && typeof x.ui !== "boolean"))) throw new Error("Supply up to 30 PRs with positive numeric IDs and an optional ui boolean.");
-    if (new Set(config.prs.map(x => x.id)).size !== config.prs.length) throw new Error("PR IDs must be unique.");
-    if (!Array.isArray(config.workItemIds) || config.workItemIds.length > 150 || config.workItemIds.some(x => !Number.isSafeInteger(x) || x <= 0)) throw new Error("Supply up to 150 positive work item IDs.");
-    return config;
 }
 
