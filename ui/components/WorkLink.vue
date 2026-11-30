@@ -4,8 +4,6 @@ import { workTypePresentation } from "../../.github/extensions/radar/model.mjs";
 import type { WorkItem } from "../contracts";
 import { formatWork, safeUrl, workTooltip, tint } from "../presentation";
 import { vTooltip } from "../tooltip";
-import SafeLink from "./SafeLink.vue";
-import ProgressMark from "./ProgressMark.vue";
 const props = defineProps<{
   /** Recorded work item, including estimate provenance and missing values. */
   item: WorkItem;

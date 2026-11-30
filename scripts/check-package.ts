@@ -11,8 +11,8 @@ import {
 } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { basename, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Locator } from "@playwright/test";
 import { z } from "zod";
 
@@ -65,14 +65,48 @@ let canvas: z.infer<typeof canvasSchema> | undefined;
 let opened: z.infer<typeof openedSchema> | undefined;
 let hooks: ReturnType<typeof registerHooks> | undefined;
 try {
-  await cp(
-    new URL("../.github/extensions/radar/", import.meta.url),
-    installed,
-    {
-      recursive: true,
-      filter: (path) => !path.endsWith(".test.mjs") && !path.endsWith(".d.mts"),
-    },
+  const version = z.string().regex(/^\d+\.\d+\.\d+$/);
+  const catalog = z
+    .object({
+      name: z.literal("radar-marketplace"),
+      owner: z.object({ name: z.string().min(1) }),
+      metadata: z.object({ version }),
+      plugins: z.tuple([
+        z.object({
+          name: z.literal("radar"),
+          version,
+          source: z.string(),
+        }),
+      ]),
+    })
+    .parse(
+      JSON.parse(
+        await readFile(
+          new URL("../.github/plugin/marketplace.json", import.meta.url),
+          "utf8",
+        ),
+      ),
+    );
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const source = resolve(root, catalog.plugins[0].source);
+  assert.equal(
+    relative(root, source),
+    ".github",
+    "Catalog paths resolve from the repository root, not the catalog directory",
   );
+  const plugin = z
+    .object({
+      name: z.literal("radar"),
+      version,
+      extensions: z.tuple([z.literal("./extensions")]),
+    })
+    .parse(JSON.parse(await readFile(join(source, "plugin.json"), "utf8")));
+  assert.equal(plugin.version, catalog.plugins[0].version);
+  assert.equal(plugin.version, catalog.metadata.version);
+  await cp(join(source, plugin.extensions[0], "radar"), installed, {
+    recursive: true,
+    filter: (path) => !path.endsWith(".test.mjs") && !path.endsWith(".d.mts"),
+  });
   assert.ok(!(await readdir(installed)).includes("node_modules"));
   const github = z
     .object({
@@ -324,6 +358,28 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   assert.equal(icon.toString("ascii", 12, 16), "IHDR");
   assert.equal(icon.readUInt32BE(16), 64);
   assert.equal(icon.readUInt32BE(20), 64);
+  await canvas.open({
+    instanceId: "fresh-install",
+    input: { dashboardId: "fresh-install" },
+  });
+  try {
+    const snapshotAction = canvas.actions.find(
+      (action) => action.name === "get_snapshot",
+    );
+    assert.ok(snapshotAction);
+    const fresh = z
+      .object({
+        config: z.null(),
+        rows: z.array(z.unknown()),
+        workItems: z.array(z.unknown()),
+      })
+      .parse(await snapshotAction.handler({ instanceId: "fresh-install" }));
+    assert.equal(fresh.config, null, "A new install has no project selection");
+    assert.deepEqual(fresh.rows, []);
+    assert.deepEqual(fresh.workItems, []);
+  } finally {
+    await canvas.onClose({ instanceId: "fresh-install" });
+  }
   opened = openedSchema.parse(
     await canvas.open({
       instanceId: "package-test",

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId } from "vue";
 import { useActions } from "../actions";
-import SafeLink from "./SafeLink.vue";
 const actions = useActions();
 const dialog = ref<HTMLDialogElement>();
 const cancel = ref<HTMLButtonElement>();
