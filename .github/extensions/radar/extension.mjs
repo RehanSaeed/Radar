@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/extension";
 import { avatarUrl, createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
@@ -14,6 +14,7 @@ import { createConnectorCall } from "./connector.mjs";
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
 import { createGithubActivityCache } from "./github-cache.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
+import { writeJsonAtomically } from "./persistence.mjs";
 import { changeAutocomplete, columns, classify, commentAuthors, dashboardGroups, evidenceDetails, light, prUrl, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, reviewParticipants, validateConfig } from "./model.mjs";
 
 const servers = new Map();
@@ -129,28 +130,23 @@ async function load(id) {
 async function save(id, data) {
     const path = filePath(id);
     await mkdir(join(session.workspacePath, "radar-dashboards"), { recursive: true });
-    const temporary = path + "." + randomBytes(6).toString("hex") + ".tmp";
-    await writeFile(temporary, JSON.stringify(data, null, 2), "utf8");
-    await rename(temporary, path);
+    await writeJsonAtomically(path, data, 2);
     if (data.rows?.some(row => !row.stale && row.status !== "Unavailable")) {
-        const backup = path + ".last-known.json", tempBackup = backup + "." + randomBytes(6).toString("hex") + ".tmp";
+        const backup = path + ".last-known.json";
         let last = { rows: [] };
         try { last = JSON.parse(await readFile(backup, "utf8")); }
         catch (error) { if (error.code !== "ENOENT") throw error; }
         const rows = new Map((last.rows || []).map(row => [row.url, row]));
         for (const row of data.rows) if (!row.stale && row.status !== "Unavailable") rows.set(row.url, row);
-        await writeFile(tempBackup, JSON.stringify({ rows: [...rows.values()], updatedAt: data.updatedAt }), "utf8");
-        await rename(tempBackup, backup);
+        await writeJsonAtomically(backup, { rows: [...rows.values()], updatedAt: data.updatedAt });
     }
     if (data.workItems?.length) {
-        const backup = path + ".metadata.json", tempBackup = backup + "." + randomBytes(6).toString("hex") + ".tmp";
-        await writeFile(tempBackup, JSON.stringify({ workItems: data.workItems, rows: data.rows, updatedAt: data.updatedAt }), "utf8");
-        await rename(tempBackup, backup);
+        const backup = path + ".metadata.json";
+        await writeJsonAtomically(backup, { workItems: data.workItems, rows: data.rows, updatedAt: data.updatedAt });
     }
     if (data.nextRefreshAt > Date.now()) {
-        const cooldown = path + ".cooldown.json", temporaryCooldown = cooldown + "." + randomBytes(6).toString("hex") + ".tmp";
-        await writeFile(temporaryCooldown, JSON.stringify({ until: data.nextRefreshAt }), "utf8");
-        await rename(temporaryCooldown, cooldown);
+        const cooldown = path + ".cooldown.json";
+        await writeJsonAtomically(cooldown, { until: data.nextRefreshAt });
     }
 }
 
@@ -358,10 +354,9 @@ async function startServer(dashboardId) {
             else if (req.method === "POST" && path === "/preferences") {
                 const preferences = await readJsonBody(req, 1024);
                 if (typeof preferences.autoRefreshEnabled !== "boolean" || Object.keys(preferences).length !== 1) throw new Error("Invalid refresh preference.");
-                const path = filePath(dashboardId) + ".preferences.json", temporary = path + "." + randomBytes(6).toString("hex") + ".tmp";
+                const path = filePath(dashboardId) + ".preferences.json";
                 await mkdir(join(session.workspacePath, "radar-dashboards"), { recursive: true });
-                await writeFile(temporary, JSON.stringify(preferences), "utf8");
-                await rename(temporary, path);
+                await writeJsonAtomically(path, preferences);
                 data = preferences;
             }
             else if (["GET", "DELETE", "POST"].includes(req.method) && path === "/avatar") {
@@ -444,9 +439,7 @@ session = await joinSession({
                         try { observations = JSON.parse(await readFile(path, "utf8")); }
                         catch (error) { if (error.code !== "ENOENT") throw error; }
                         observations[ctx.input.url] = { status: ctx.input.status, text: ctx.input.text, observedAt: new Date().toISOString() };
-                        const temporary = path + "." + randomBytes(6).toString("hex") + ".tmp";
-                        await writeFile(temporary, JSON.stringify(observations), "utf8");
-                        await rename(temporary, path);
+                        await writeJsonAtomically(path, observations);
                         return { recorded: true, ...observations[ctx.input.url] };
                     },
                 },
