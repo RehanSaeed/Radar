@@ -81,14 +81,31 @@ relative assets, source tree, npm modules or external CDN at runtime.
 `ui/` contains typed Vue components, the HTTP client, polling lifecycle,
 confirmation actions and Zod-validated snapshot contracts. Behavior-focused Vitest
 tests mount the real components rather than extracting functions from HTML.
-The existing pure `.mjs` model, validation, pacing, avatar and provider regression
-tests still run with Node. ESLint and Prettier cover the new frontend/tooling;
+One root Vitest configuration shares the Vite/Vue transforms and runs three
+isolated projects: `provider` and `tooling` use Node, while `ui` uses jsdom and
+Vue Test Utils. The `.mjs` model, validation, pacing, avatar and provider regression
+tests retain their native Node assertions; mocks use Vitest and are restored
+between tests. ESLint and Prettier cover the frontend/tooling;
 the existing provider/helper files retain their formatting to keep this migration
 focused. TypeScript uses strict checking plus unused/override/fallthrough checks.
 ESLint uses the type-aware `strictTypeChecked` rules for TypeScript/Vue and
 rejects warnings, alongside Vue accessibility, Playwright, public-property JSDoc
 and selected Unicorn checks; Prettier owns formatting. Run `npm run format` to format
 authored files.
+
+`npm test` runs every Vitest project once. Use `npm run test:provider`,
+`npm run test:lint` (the tooling project), or `npm run test:ui` for focused runs.
+`npm run test:watch` reruns affected tests during development; `npm run test:explore`
+opens Vitest's local UI. Append `-- --project ui` to either interactive command to
+focus on components. Neither command starts an installed canvas or uses real
+dashboard data.
+
+`npm run test:coverage` runs the same full suite with V8 coverage and writes
+text, HTML and LCOV reports to ignored `coverage/`. CI runs this command and
+uploads the report. Coverage includes UI and shared provider/helper modules;
+the bootstrapping `ui/main.ts` and host-SDK `extension.mjs` entry points are
+instead exercised by the separate compiled-package/browser checks below, which
+are not included in Vitest coverage. No coverage percentage gate is claimed.
 
 ## Component boundaries
 
