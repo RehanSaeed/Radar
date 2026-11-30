@@ -54,7 +54,7 @@ const activate = (event: MouseEvent) => {
     </button>
   </span>
 </template>
-<style>
+<style scoped>
 .action-button {
   position: absolute;
   inset-block-start: 0.625rem;

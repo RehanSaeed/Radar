@@ -90,6 +90,23 @@ rejects warnings, alongside Vue accessibility, Playwright, public-property JSDoc
 and selected Unicorn checks; Prettier owns formatting. Run `npm run format` to format
 authored files.
 
+## Component boundaries
+
+`App.vue` owns polling, selected coordination scope and the shared mutation
+provider. `GroupSelector` exposes an immutable selection model, `ProjectActivity`
+owns calendar selection, and `ConversationList` owns readiness filtering and
+collapse state while emitting the shared inventory query. `SectionHeading`
+provides their common chapter presentation.
+
+Components use explicit typed props, models and events. Their BEM styles are
+scoped; lint rejects unscoped SFC styles. Internal accessible labels use
+per-instance IDs so repeated components do not collide. Keep native DOM defaults,
+theme tokens and the documented `.u-muted`, `.u-eyebrow` and `radar-status` text/status
+utilities in `ui/style.css`, not a parent component. Public root layout classes
+and custom properties such as `--signal-icon-size` are intentional styling hooks;
+parents must not target a child's private classes. The application mounts one
+shared evidence-popover host and mutation-dialog host per document.
+
 The SDK entry point remains
 `.github/extensions/scheduling-work/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown

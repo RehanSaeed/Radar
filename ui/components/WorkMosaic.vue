@@ -189,7 +189,7 @@ const missing = computed(() =>
     </div>
   </div>
 </template>
-<style>
+<style scoped>
 .work-mosaic {
   margin: 0 var(--space-5) 1.125rem;
   padding-block-start: var(--space-3);

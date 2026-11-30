@@ -30,3 +30,16 @@ test("public component properties require JSDoc", async () => {
   );
   assert.ok(rules.includes("jsdoc/require-jsdoc"));
 });
+test("component styles must stay scoped rather than leaking into reused siblings", async () => {
+  const source = '<template><span class="sample">Sample</span></template>';
+  assert.ok(
+    (await rulesFor(source + "<style>.sample{color:red}</style>")).includes(
+      "vue/enforce-style-attribute",
+    ),
+  );
+  assert.ok(
+    !(
+      await rulesFor(source + "<style scoped>.sample{color:red}</style>")
+    ).includes("vue/enforce-style-attribute"),
+  );
+});

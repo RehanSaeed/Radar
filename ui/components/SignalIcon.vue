@@ -64,7 +64,7 @@ const paths: Record<string, string[]> = {
     <circle v-if="kind === 'person' || kind === 'reviewers'" v-bind="circle" />
   </svg>
 </template>
-<style>
+<style scoped>
 .signal-icon {
   flex: none;
 }

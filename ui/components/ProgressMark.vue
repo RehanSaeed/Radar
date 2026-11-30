@@ -31,7 +31,7 @@ const label = computed(
     aria-label="Work progress unavailable: missing estimates are not zero"
   ></span>
 </template>
-<style>
+<style scoped>
 .progress-mark {
   position: absolute;
   inset-inline-start: 0.3125rem;

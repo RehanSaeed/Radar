@@ -46,7 +46,7 @@ watch(
     />
   </span>
 </template>
-<style>
+<style scoped>
 .person-avatar {
   inline-size: 1.875rem;
   block-size: 1.875rem;

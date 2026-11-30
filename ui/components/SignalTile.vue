@@ -341,7 +341,7 @@ const autoDisabled = computed(
     </button>
   </section>
 </template>
-<style>
+<style scoped>
 .signal-tile {
   padding: var(--space-4);
   background: color-mix(in srgb, var(--status) 17%, var(--canvas-background));

@@ -47,7 +47,7 @@ const viewBox = computed(() => `0 0 ${String(extent.value)} 1`);
     />
   </svg>
 </template>
-<style>
+<style scoped>
 .value-bar {
   display: block;
   inline-size: 100%;
