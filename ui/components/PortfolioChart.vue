@@ -1,11 +1,26 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { visibleColumns } from "../../.github/extensions/scheduling-work/model.mjs";
-import { colors } from "../presentation";
+import { colors, statusClass } from "../presentation";
 import type { Color, Column, Row, Signal, Tooltip } from "../contracts";
 import { vTooltip } from "../tooltip";
-const props = defineProps<{ rows: Row[]; columns: Column[] }>();
-const emit = defineEmits<{ filter: [value: { key: Signal; color: Color }] }>();
+const props = defineProps<{
+  /** Distinct verified pull request records in the selected scope. */
+  rows: Row[];
+  /** Supported readiness signal order and display labels. */
+  columns: Column[];
+}>();
+const emit = defineEmits<{
+  /** Emitted with the signal and semantic status to filter conversations. */
+  filter: [
+    value: {
+      /** Readiness signal key selecting the recorded observation. */
+      key: Signal;
+      /** Semantic recorded status; unknown is distinct from passing. */
+      color: Color;
+    },
+  ];
+}>();
 const bars = computed(() =>
   props.columns
     .filter(([key, label]) =>
@@ -18,10 +33,27 @@ const bars = computed(() =>
       for (const row of props.rows)
         if (visibleColumns(row.checks, [[key, label]]).length)
           counts[row.checks[key].color]++;
-      return { key, label, counts };
+      let offset = 0;
+      const segments = colors.flatMap((color) => {
+        const count = counts[color];
+        const x = String((offset / Math.max(1, props.rows.length)) * 100) + "%";
+        offset += count;
+        return count
+          ? [
+              {
+                color,
+                count,
+                x,
+                width:
+                  String((count / Math.max(1, props.rows.length)) * 100) + "%",
+              },
+            ]
+          : [];
+      });
+      return { key, label, counts, segments };
     }),
 );
-function tip(label: string, count: number, color: Color): Tooltip {
+const tip = (label: string, count: number, color: Color): Tooltip => {
   return {
     source: "Signal distribution",
     title: label,
@@ -31,35 +63,42 @@ function tip(label: string, count: number, color: Color): Tooltip {
     ],
     note: "Counts, not estimated progress. Select to filter chat cards.",
   };
-}
+};
 </script>
 <template>
-  <figure class="viz reveal visible" aria-labelledby="portfolioTitle">
+  <figure class="portfolio-chart__body" aria-labelledby="portfolioTitle">
     <h2 id="portfolioTitle">{{ bars.length }} signals. Every selected PR.</h2>
     <div
-      class="portfolio-chart"
+      class="portfolio-chart__body"
       role="group"
       aria-label="Signal distribution by distinct pull request"
     >
-      <div v-for="bar in bars" :key="bar.key" class="portfolio-row">
+      <div v-for="bar in bars" :key="bar.key" class="portfolio-chart__row">
         <span>{{ bar.label }}</span>
-        <div class="portfolio-segments">
-          <template v-for="color in colors" :key="color">
+        <svg
+          class="portfolio-chart__segments"
+          role="group"
+          :aria-label="bar.label"
+        >
+          <foreignObject
+            v-for="segment in bar.segments"
+            :key="segment.color"
+            :x="segment.x"
+            y="0"
+            :width="segment.width"
+            height="100%"
+          >
             <button
-              v-if="bar.counts[color]"
-              v-tooltip="tip(bar.label, bar.counts[color], color)"
+              v-tooltip="tip(bar.label, segment.count, segment.color)"
+              class="portfolio-chart__button"
               type="button"
-              :class="color"
-              :style="{
-                width:
-                  (bar.counts[color] / Math.max(1, rows.length)) * 100 + '%',
-              }"
-              :aria-label="`${bar.label}: ${bar.counts[color]} ${color}. Filter chats.`"
-              @click="emit('filter', { key: bar.key, color })"
+              :class="statusClass(segment.color)"
+              :aria-label="`${bar.label}: ${segment.count} ${segment.color}. Filter chats.`"
+              @click="emit('filter', { key: bar.key, color: segment.color })"
             ></button>
-          </template>
-        </div>
-        <small
+          </foreignObject>
+        </svg>
+        <small class="portfolio-chart__note"
           >{{ bar.counts.green }} pass · {{ bar.counts.amber }} pending ·
           {{ bar.counts.red }} action · {{ bar.counts.gray }} unknown /
           N/A</small
@@ -74,3 +113,49 @@ function tip(label: string, count: number, color: Color): Tooltip {
     </figcaption>
   </figure>
 </template>
+<style>
+.portfolio-chart {
+  padding: var(--space-5) 0;
+}
+.portfolio-chart__body {
+  margin-block-start: var(--space-5);
+  display: grid;
+  gap: 1.125rem;
+}
+.portfolio-chart__row {
+  display: grid;
+  grid-template-columns: 11.875rem minmax(0, 1fr);
+  gap: var(--space-2) 0.9375rem;
+}
+.portfolio-chart__row > .portfolio-chart__note {
+  grid-column: 2;
+}
+.portfolio-chart__segments {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.portfolio-chart__segments .portfolio-chart__button {
+  padding: 0;
+  block-size: 1.125rem;
+  min-inline-size: 0.1875rem;
+  border: 0;
+  border-radius: 2px;
+  background: var(--status);
+}
+@media (max-width: 600px) {
+  .portfolio-chart__row {
+    grid-template-columns: 6.875rem minmax(0, 1fr);
+  }
+}
+.portfolio-chart__segments {
+  display: block;
+  inline-size: 100%;
+  block-size: 1.125rem;
+}
+.portfolio-chart__segments .portfolio-chart__button {
+  inline-size: 100%;
+  block-size: 100%;
+  border-inline-end: 2px solid var(--canvas-background);
+}
+</style>

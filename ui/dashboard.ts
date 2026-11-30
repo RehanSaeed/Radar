@@ -4,15 +4,19 @@ import {
   refreshInterval,
 } from "../.github/extensions/scheduling-work/model.mjs";
 import { errorMessage, request } from "./client";
-import type { Activity, GithubActivity, Snapshot } from "./contracts";
-
-export function permissionError(message: string) {
+import type { Activity, Snapshot } from "./contracts";
+import {
+  activitySchema,
+  githubActivitySchema,
+  preferencesSchema,
+  snapshotSchema,
+} from "./schemas";
+export const permissionError = (message: string) => {
   return /permission|\bdenied\b|user rejected|approval required|authentication|sign.in|unauthorized|forbidden/i.test(
     message,
   );
-}
-
-export function useDashboard() {
+};
+export const useDashboard = () => {
   const state = ref<Snapshot>();
   const activity = ref<Activity>();
   const autoRefreshEnabled = ref(true);
@@ -28,6 +32,7 @@ export function useDashboard() {
   let disposed = false,
     activityInFlight = false,
     githubInFlight = false;
+  const isDisposed = () => disposed;
   let activityFailures = 0,
     activityPaused = false;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -53,12 +58,12 @@ export function useDashboard() {
       stale.length ||
       clock.value - Date.parse(snapshot.updatedAt || "") > 600000 ||
       failures.value ||
-      snapshot.errors?.length;
+      snapshot.errors.length;
     const prefix = !autoRefreshEnabled.value
       ? "Automatic refresh off. "
       : (snapshot.nextRefreshAt || 0) > clock.value
         ? "Azure DevOps cooldown until " +
-          new Date(snapshot.nextRefreshAt!).toLocaleTimeString() +
+          new Date(snapshot.nextRefreshAt || 0).toLocaleTimeString() +
           ". "
         : stopped.value
           ? "Polling paused: permission or sign-in needed. "
@@ -82,7 +87,7 @@ export function useDashboard() {
         : "not yet refreshed")
     );
   });
-  function schedule() {
+  const schedule = () => {
     clearTimeout(pollTimer);
     if (
       !disposed &&
@@ -98,8 +103,8 @@ export function useDashboard() {
         Math.max(delay, (state.value?.nextRefreshAt || 0) - Date.now()),
       );
     }
-  }
-  function scheduleActivity() {
+  };
+  const scheduleActivity = () => {
     clearTimeout(activityTimer);
     if (
       !disposed &&
@@ -112,8 +117,8 @@ export function useDashboard() {
         Math.min(300000, 2000 * 2 ** activityFailures),
       );
     }
-  }
-  async function pollActivity(manual = false) {
+  };
+  const pollActivity = async (manual = false) => {
     if (
       disposed ||
       activityInFlight ||
@@ -128,8 +133,8 @@ export function useDashboard() {
     }
     activityInFlight = true;
     try {
-      const next = await request<Activity>("/activity");
-      if (disposed) return;
+      const next = await request("/activity", activitySchema);
+      if (isDisposed()) return;
       activity.value = next;
       activityFailures = 0;
       activityFreshness.value =
@@ -137,7 +142,7 @@ export function useDashboard() {
         new Date(next.observedAt).toLocaleTimeString() +
         ". Animated dots indicate working, not percentage complete.";
     } catch (error) {
-      if (disposed) return;
+      if (isDisposed()) return;
       activity.value = undefined;
       activityFailures++;
       activityPaused = permissionError(errorMessage(error));
@@ -151,8 +156,8 @@ export function useDashboard() {
       activityInFlight = false;
       scheduleActivity();
     }
-  }
-  async function updateGithub(manual = false) {
+  };
+  const updateGithub = async (manual = false) => {
     if (
       disposed ||
       !state.value ||
@@ -162,30 +167,33 @@ export function useDashboard() {
       return;
     githubInFlight = true;
     try {
-      const next = await request<GithubActivity>("/github-activity", "POST");
-      if (!disposed && state.value) {
+      const next = await request(
+        "/github-activity",
+        githubActivitySchema,
+        "POST",
+      );
+      if (!isDisposed()) {
         state.value.githubActivity = next;
         githubError.value = "";
       }
     } catch (error) {
-      if (!disposed) {
-        if (state.value?.githubActivity)
-          state.value.githubActivity.stale = true;
+      if (!isDisposed()) {
+        if (state.value.githubActivity) state.value.githubActivity.stale = true;
         githubError.value =
           "GitHub activity unavailable: " +
           errorMessage(error) +
-          (state.value?.githubActivity
+          (state.value.githubActivity
             ? " Showing last-known contributions."
             : "");
       }
     } finally {
       githubInFlight = false;
     }
-  }
-  async function load() {
+  };
+  const load = async () => {
     try {
-      const next = await request<Snapshot>("/state");
-      if (disposed) return;
+      const next = await request("/state", snapshotSchema);
+      if (isDisposed()) return;
       state.value = next;
       autoRefreshEnabled.value = next.autoRefreshEnabled !== false;
       if (autoRefreshEnabled.value) {
@@ -209,8 +217,8 @@ export function useDashboard() {
         schedule();
       }
     }
-  }
-  async function update(manual = false) {
+  };
+  const update = async (manual = false) => {
     if (disposed || (!autoRefreshEnabled.value && !manual)) return;
     if (!state.value) {
       await load();
@@ -229,11 +237,12 @@ export function useDashboard() {
       return;
     refreshing.value = true;
     try {
-      const next = await request<Snapshot>(
+      const next = await request(
         "/refresh" + (manual ? "?manual=true" : ""),
+        snapshotSchema,
         "POST",
       );
-      if (disposed) return;
+      if (isDisposed()) return;
       // A parallel contribution read must not be overwritten by an older PR snapshot.
       if (
         state.value.githubActivity &&
@@ -244,10 +253,10 @@ export function useDashboard() {
         next.githubActivity = state.value.githubActivity;
       state.value = next;
       refreshError.value = "";
-      failures.value = next.errors?.length ? failures.value + 1 : 0;
-      stopped.value = next.errors?.some(permissionError) || false;
+      failures.value = next.errors.length ? failures.value + 1 : 0;
+      stopped.value = next.errors.some(permissionError);
     } catch (error) {
-      if (disposed) return;
+      if (isDisposed()) return;
       failures.value++;
       refreshError.value = "Refresh failed: " + errorMessage(error);
       stopped.value = permissionError(errorMessage(error));
@@ -255,14 +264,14 @@ export function useDashboard() {
       refreshing.value = false;
       schedule();
     }
-  }
-  function refreshNow() {
+  };
+  const refreshNow = () => {
     stopped.value = false;
     activityPaused = false;
     void pollActivity(true);
     void update(true);
-  }
-  async function toggleRefresh() {
+  };
+  const toggleRefresh = async () => {
     if (savingPreference.value) return;
     savingPreference.value = true;
     const previous = autoRefreshEnabled.value;
@@ -270,7 +279,7 @@ export function useDashboard() {
     clearTimeout(pollTimer);
     clearTimeout(activityTimer);
     try {
-      await request("/preferences", "POST", {
+      await request("/preferences", preferencesSchema, "POST", {
         autoRefreshEnabled: autoRefreshEnabled.value,
       });
       if (!autoRefreshEnabled.value)
@@ -288,8 +297,8 @@ export function useDashboard() {
       schedule();
       scheduleActivity();
     }
-  }
-  function visibility() {
+  };
+  const visibility = () => {
     clearTimeout(pollTimer);
     clearTimeout(activityTimer);
     if (document.hidden) {
@@ -300,7 +309,7 @@ export function useDashboard() {
       if (!stopped.value) void update();
       void pollActivity();
     }
-  }
+  };
   onMounted(() => {
     void load();
     clockTimer = setInterval(() => {
@@ -331,4 +340,4 @@ export function useDashboard() {
     refreshNow,
     toggleRefresh,
   };
-}
+};

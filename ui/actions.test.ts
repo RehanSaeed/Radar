@@ -4,31 +4,39 @@ import { createActions } from "./actions";
 import { chat, row, snapshot } from "./test/fixtures";
 import type { Snapshot } from "./contracts";
 afterEach(() => vi.unstubAllGlobals());
-function setup() {
+const setup = () => {
   const state = ref<Snapshot | undefined>(snapshot());
   const mutation = ref(false);
   const actions = createActions(state, mutation);
   const button = document.createElement("button");
   button.id = "synthetic-action";
   return { actions, state, mutation, button };
-}
+};
+const requestBody = (call?: Parameters<typeof fetch>): unknown => {
+  const body = call?.[1]?.body;
+  if (typeof body !== "string") throw Error("Expected a JSON request body.");
+  const data: unknown = JSON.parse(body);
+  return data;
+};
 it("does not submit any estimate request until explicit confirmation and sends the reviewed scope once", async () => {
   const fetcher = vi
-    .fn()
+    .fn<typeof fetch>()
     .mockResolvedValue(
       new Response(JSON.stringify({ status: "submitted", count: 1 })),
     );
   vi.stubGlobal("fetch", fetcher);
   const { actions, state, mutation, button } = setup();
-  actions.estimates(chat, state.value!.workItems, button);
+  const items = state.value?.workItems || [];
+  actions.estimates(chat, items, button);
   expect(fetcher).not.toHaveBeenCalled();
   expect(mutation.value).toBe(true);
   await actions.confirm();
   await actions.confirm();
   expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
+  const body = requestBody(fetcher.mock.calls[0]);
+  expect(body).toMatchObject({
     chatUrl: chat.url,
-    expectedItems: [state.value!.workItems[0].url],
+    expectedItems: [items[0].url],
   });
   expect(actions.dialog?.result).toContain("does not confirm estimate updates");
   actions.close();
@@ -79,8 +87,10 @@ it("auto-complete explicitly warns about merging and reads the confirmed state a
   const data = snapshot();
   data.rows[0].checks.autocomplete.text = "On";
   const fetcher = vi
-    .fn()
-    .mockResolvedValueOnce(new Response("{}"))
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ enabled: true, verified: true })),
+    )
     .mockResolvedValueOnce(new Response(JSON.stringify(data)));
   vi.stubGlobal("fetch", fetcher);
   const { actions, state, button } = setup();
@@ -91,7 +101,8 @@ it("auto-complete explicitly warns about merging and reads the confirmed state a
   expect(fetcher).not.toHaveBeenCalled();
   await actions.confirm();
   expect(fetcher.mock.calls[0][0]).toBe("/autocomplete");
-  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({
+  const body = requestBody(fetcher.mock.calls[0]);
+  expect(body).toEqual({
     url: row().url,
     expectedHead: "revision",
     enabled: true,

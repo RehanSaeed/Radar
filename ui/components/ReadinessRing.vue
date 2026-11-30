@@ -3,12 +3,15 @@ import { computed, useId } from "vue";
 import { readinessArcs } from "../../.github/extensions/scheduling-work/model.mjs";
 import type { Color, Tooltip } from "../contracts";
 import { vTooltip } from "../tooltip";
-const props = defineProps<{ counts: Record<Color, number> }>();
+const props = defineProps<{
+  /** Recorded checks grouped by semantic status. */
+  counts: Record<Color, number>;
+}>();
 const id = useId();
 const arcs = computed(() => readinessArcs(props.counts));
 const tip = computed<Tooltip>(() => ({
   source: "PR readiness",
-  title: props.counts.red + " checks need action",
+  title: String(props.counts.red) + " checks need action",
   fields: [
     ["Passing", props.counts.green, "green"],
     ["Pending", props.counts.amber, "amber"],
@@ -17,11 +20,14 @@ const tip = computed<Tooltip>(() => ({
   ],
   note: "The center counts red checks, not builds, work items, or percentage complete.",
 }));
+const mask = computed(() =>
+  arcs.value.length > 1 ? `url(#${id})` : undefined,
+);
 </script>
 <template>
   <svg
     v-tooltip="tip"
-    class="ring"
+    class="readiness-ring"
     viewBox="0 0 72 72"
     role="img"
     tabindex="0"
@@ -46,7 +52,7 @@ const tip = computed<Tooltip>(() => ({
         />
       </mask>
     </defs>
-    <g :mask="arcs.length > 1 ? `url(#${id})` : undefined">
+    <g :mask="mask">
       <path
         v-for="arc in arcs"
         :key="arc.color"
@@ -55,16 +61,38 @@ const tip = computed<Tooltip>(() => ({
         fill-rule="evenodd"
       />
     </g>
-    <text x="36" y="35" text-anchor="middle">{{ counts.red }}</text>
+    <text class="readiness-ring__svg-text" x="36" y="35" text-anchor="middle">
+      {{ counts.red }}
+    </text>
     <text
       x="36"
       y="45"
       text-anchor="middle"
-      class="ring-caption"
-      style="font-size: 8px"
+      class="readiness-ring__caption readiness-ring__svg-text"
     >
       <tspan x="36">need</tspan>
       <tspan x="36" dy="9">action</tspan>
     </text>
   </svg>
 </template>
+<style>
+.readiness-ring {
+  inline-size: 5.75rem;
+  block-size: 5.75rem;
+  flex: none;
+}
+.readiness-ring .readiness-ring__svg-text {
+  fill: var(--canvas-text);
+  font: 600 1.1875rem var(--font-sans, system-ui);
+}
+.readiness-ring .readiness-ring__svg-text.readiness-ring__caption {
+  font-size: 0.35625rem;
+  font-weight: 500;
+  fill: var(--gray);
+}
+.readiness-ring:focus-visible {
+  outline: 2px solid var(--color-focus-outline, #0969da);
+  outline-offset: 0.1875rem;
+  border-radius: 50%;
+}
+</style>

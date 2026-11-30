@@ -1,12 +1,20 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createAvatarLoader, decodeAvatar, request } from "./client";
+import { receiptSchema, snapshotSchema, activitySchema } from "./schemas";
+import { snapshot } from "./test/fixtures";
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   document.head.innerHTML = "";
 });
-function avatarRequests(handler: (path: string, method?: string) => unknown) {
-  const calls: { path: string; method: string }[] = [];
+const avatarRequests = (
+  handler: (path: string, method?: string) => unknown,
+) => {
+  const calls: {
+    /** Local authenticated provider route for the guarded mutation. */
+    path: string;
+    method: string;
+  }[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, options: RequestInit) => {
@@ -16,14 +24,14 @@ function avatarRequests(handler: (path: string, method?: string) => unknown) {
     }),
   );
   return calls;
-}
+};
 it("avatar loading prefers persistent bytes and coalesces repeated renders", async () => {
   const calls = avatarRequests((path) => ({
     image: path.includes("cacheOnly=true")
       ? null
       : "data:image/png;base64,test",
   }));
-  const load = createAvatarLoader(request, async (value) => value);
+  const load = createAvatarLoader(request, (value) => Promise.resolve(value));
   expect(await load("https://dev.azure.com/example/avatar")).toBe(
     "data:image/png;base64,test",
   );
@@ -37,7 +45,9 @@ it("persistent cache hits decode without making a remote fetch", async () => {
     image: "data:image/png;base64,cached",
   }));
   expect(
-    await createAvatarLoader(request, async (value) => value)("source"),
+    await createAvatarLoader(request, (value) => Promise.resolve(value))(
+      "source",
+    ),
   ).toContain("cached");
   expect(calls).toHaveLength(1);
 });
@@ -49,9 +59,10 @@ it("failed server and browser avatar loads are retryable, not negative-cached", 
     if (unavailable) throw Error("Sign-in required");
     return { image: "data:image/png;base64,test" };
   });
-  const load = createAvatarLoader(request, async (value) => {
-    if (value.startsWith("https:")) throw Error("Browser image unavailable");
-    return value;
+  const load = createAvatarLoader(request, (value) => {
+    if (value.startsWith("https:"))
+      return Promise.reject(Error("Browser image unavailable"));
+    return Promise.resolve(value);
   });
   await expect(load("https://dev.azure.com/example/avatar")).rejects.toThrow(
     "Browser image unavailable",
@@ -68,7 +79,7 @@ it("browser authentication is optional and cannot bypass a server cooldown", asy
     if (path.includes("browser=true")) return { permitted: true };
     throw Error(error);
   });
-  const load = createAvatarLoader(request, async (value) => value);
+  const load = createAvatarLoader(request, (value) => Promise.resolve(value));
   expect(await load("https://dev.azure.com/example/avatar")).toMatch(/^https:/);
   expect(calls.at(-1)?.method).toBe("POST");
   error = "Azure DevOps requested a cooldown. Retry after 300 seconds.";
@@ -78,10 +89,12 @@ it("browser authentication is optional and cannot bypass a server cooldown", asy
   expect(calls.at(-1)?.path).not.toContain("browser=true");
 });
 it("undecodable cached photos are invalidated before retrying and fetched failures are surfaced", async () => {
-  const calls = avatarRequests(() => ({ image: "bad-image" }));
-  const load = createAvatarLoader(request, async () => {
-    throw Error("decode failed");
-  });
+  const calls = avatarRequests((_, method) =>
+    method === "DELETE" ? { invalidated: true } : { image: "bad-image" },
+  );
+  const load = createAvatarLoader(request, () =>
+    Promise.reject(Error("decode failed")),
+  );
   await expect(load("source")).rejects.toThrow("removed from the cache");
   expect(calls.map((call) => call.method)).toEqual([
     "GET",
@@ -92,37 +105,66 @@ it("undecodable cached photos are invalidated before retrying and fetched failur
 });
 it("browser photo loads time out rather than leaving promises pending forever", async () => {
   vi.useFakeTimers();
-  const image = { src: "", decode: () => new Promise(() => {}) };
+  const image = document.createElement("img");
+  image.decode = () => new Promise<void>(() => undefined);
   vi.stubGlobal(
     "Image",
-    class {
-      constructor() {
-        return image;
-      }
-    },
+    vi.fn(function () {
+      return image;
+    }),
   );
   const pending = expect(
     decodeAvatar("https://dev.azure.com/example/avatar"),
   ).rejects.toThrow("timed out");
   await vi.advanceTimersByTimeAsync(8000);
   await pending;
-  expect(image.src).toBe("");
+  expect(image.getAttribute("src")).toBe("");
   expect(vi.getTimerCount()).toBe(0);
 });
 it("requests use the injected per-instance token and preserve provider validation errors", async () => {
   document.head.innerHTML =
     '<meta name="dashboard-token" content="synthetic-token">';
-  const fetcher = vi.fn().mockResolvedValue(
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
     new Response(JSON.stringify({ error: "The PR revision changed." }), {
       status: 500,
     }),
   );
   vi.stubGlobal("fetch", fetcher);
   await expect(
-    request("/request-fix", "POST", { expectedHead: "old" }),
+    request("/request-fix", receiptSchema, "POST", { expectedHead: "old" }),
   ).rejects.toThrow("PR revision changed");
-  expect(fetcher.mock.calls[0][1].headers).toMatchObject({
+  expect(fetcher.mock.calls[0][1]?.headers).toMatchObject({
     "X-Dashboard-Token": "synthetic-token",
     "Content-Type": "application/json",
   });
+});
+it("rejects malformed successful responses without replacing the dashboard with unchecked JSON", async () => {
+  const data = snapshot();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ...data,
+          rows: [{ ...data.rows[0], checks: {} }],
+        }),
+      ),
+    ),
+  );
+  await expect(request("/state", snapshotSchema)).rejects.toThrow(
+    "invalid data for /state",
+  );
+});
+it("accepts live-activity identities without requiring discovery-only names and URLs", async () => {
+  const data = {
+    observedAt: new Date().toISOString(),
+    sessions: [
+      { id: "owner", activity: "busy", needsInput: false, busySeconds: 12 },
+    ],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+  );
+  await expect(request("/activity", activitySchema)).resolves.toEqual(data);
 });

@@ -3,6 +3,10 @@ import vue from "eslint-plugin-vue";
 import ts from "typescript-eslint";
 import globals from "globals";
 import prettier from "eslint-config-prettier";
+import accessibility from "eslint-plugin-vuejs-accessibility";
+import jsdoc from "eslint-plugin-jsdoc";
+import playwright from "eslint-plugin-playwright";
+import unicorn from "eslint-plugin-unicorn";
 
 export default ts.config(
   js.configs.recommended,
@@ -11,6 +15,7 @@ export default ts.config(
     files: ["ui/**/*.{ts,vue}", "vite.config.ts"],
   })),
   ...vue.configs["flat/recommended"],
+  ...accessibility.configs["flat/recommended"],
   {
     files: ["ui/**/*.{ts,vue}", "vite.config.ts"],
     languageOptions: {
@@ -25,8 +30,49 @@ export default ts.config(
     files: ["**/*.vue"],
     languageOptions: { parserOptions: { parser: ts.parser } },
     rules: {
-      "vue/multi-word-component-names": "off",
+      "vue/no-restricted-syntax": [
+        "error",
+        {
+          selector: "VExpressionContainer ConditionalExpression",
+          message: "Compute branching presentation in the component script.",
+        },
+        {
+          selector: "VAttribute[directive=false][key.name='style']",
+          message: "Use component CSS, not inline styles.",
+        },
+        {
+          selector: "VAttribute[directive=true][key.argument.name='style']",
+          message:
+            "Use component CSS or intrinsic HTML/SVG sizing, not :style.",
+        },
+      ],
     },
+  },
+  {
+    files: [
+      "ui/**/*.vue",
+      "ui/contracts.ts",
+      "ui/actions.ts",
+      "ui/tooltip.ts",
+      "ui/env.d.ts",
+    ],
+    plugins: { jsdoc },
+    rules: {
+      "jsdoc/require-jsdoc": ["error", { contexts: ["TSPropertySignature"] }],
+    },
+  },
+  {
+    files: ["ui/**/*.{ts,vue}", "scripts/**/*.mjs", "*.ts", "*.js"],
+    plugins: { unicorn },
+    rules: {
+      "unicorn/prefer-node-protocol": "error",
+      "unicorn/prefer-modern-dom-apis": "error",
+      "unicorn/no-new-array": "error",
+    },
+  },
+  {
+    ...playwright.configs["flat/recommended"],
+    files: ["scripts/check-package.mjs"],
   },
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   prettier,

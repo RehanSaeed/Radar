@@ -2,14 +2,19 @@
 import { computed, ref, watch } from "vue";
 import { workTypePresentation } from "../../.github/extensions/scheduling-work/model.mjs";
 import type { WorkItem } from "../contracts";
-import { formatWork, safeUrl, workTooltip } from "../presentation";
+import { formatWork, safeUrl, workTooltip, tint } from "../presentation";
 import { vTooltip } from "../tooltip";
 import SafeLink from "./SafeLink.vue";
 import ProgressMark from "./ProgressMark.vue";
 const props = defineProps<{
+  /** Recorded work item, including estimate provenance and missing values. */
   item: WorkItem;
+  /** Whether the link shows the full work-item title without a compact badge. */
   full?: boolean;
+  /** Whether the link is a compact label within a work mosaic. */
   mosaic?: boolean;
+  /** Whether a mosaic label needs the smaller presentation. */
+  compact?: boolean;
 }>();
 const failed = ref(false);
 const icon = computed(() =>
@@ -31,40 +36,102 @@ const estimate = computed(() =>
         ? "not estimated"
         : "estimate unavailable",
 );
-const color = computed(() => {
-  const value =
-    props.item.typeColor?.replace(/^#/, "") ||
-    workTypePresentation(props.item.type).color?.slice(1);
-  return /^[0-9a-f]{6}$/i.test(value || "") ? "#" + value : undefined;
-});
+const badgeClass = computed(() => ({
+  "work-link--badge": !props.full,
+  "work-link--mosaic": props.mosaic,
+  "work-link--compact": props.compact,
+}));
+const color = computed(() =>
+  tint(
+    (
+      props.item.typeColor || workTypePresentation(props.item.type).color
+    )?.replace(/^#?/, "#"),
+  ),
+);
+const tabIndex = computed(() => (props.item.url ? undefined : 0));
+const fullTitle = computed(() =>
+  props.full ? " · " + (props.item.title || "Metadata unavailable") : "",
+);
 </script>
 <template>
   <SafeLink
     v-tooltip="workTooltip(item)"
+    class="work-link"
     :href="item.url"
-    :class="mosaic ? 'work-badge mosaic-tag' : full ? '' : 'work-badge'"
-    :tabindex="!item.url ? 0 : undefined"
-    :style="
-      !full && !mosaic && color
-        ? {
-            borderColor: color,
-            backgroundColor: `color-mix(in srgb,${color} 9%,var(--background-color-default,#fff))`,
-          }
-        : undefined
-    "
+    :class="badgeClass"
+    :tabindex="tabIndex"
   >
+    <svg
+      v-if="!full && !mosaic"
+      class="work-link__type-frame"
+      width="100%"
+      height="100%"
+      aria-hidden="true"
+    >
+      <rect
+        width="100%"
+        height="100%"
+        rx="5"
+        :fill="color"
+        fill-opacity=".09"
+        :stroke="color"
+        stroke-width="2"
+      />
+    </svg>
     <slot>
       <img
         v-if="icon && !failed"
-        class="work-icon"
+        class="work-link__work-icon"
         :src="icon"
         :alt="item.type"
         referrerpolicy="no-referrer"
         @error="failed = true"
       /><span v-else>{{ item.type || "Work item" }} </span> #{{ item.id
-      }}{{ full ? " · " + (item.title || "Metadata unavailable") : "" }} ·
+      }}{{ fullTitle }} ·
       {{ estimate }}
       <ProgressMark v-if="!full" :items="[item]" />
     </slot>
   </SafeLink>
 </template>
+<style>
+.work-link__work-icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  display: inline-block;
+  vertical-align: -0.1875rem;
+  margin-inline-end: 0.3125rem;
+}
+.work-link {
+  position: relative;
+}
+.work-link--badge {
+  display: inline-block;
+  padding: var(--space-1) 0.375rem 0.5625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3125rem;
+  text-decoration: none;
+  font: 0.75rem var(--font-mono, Consolas, monospace);
+}
+.work-link__type-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.work-link--mosaic {
+  display: grid;
+  gap: 0.1875rem;
+  padding: 0.4375rem 0.5625rem;
+  border-radius: 0.4375rem;
+  background: var(--canvas-background);
+  color: var(--canvas-text);
+  text-align: center;
+  font: 0.75rem/1.3 var(--font-sans, system-ui);
+  white-space: nowrap;
+  box-shadow: 0 0.125rem 0.375rem #0001;
+}
+.work-link--compact {
+  font-size: 0.625rem;
+  padding: var(--space-1);
+}
+</style>

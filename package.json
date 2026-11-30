@@ -8,7 +8,9 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "test": "npm run test:provider && npm run test:ui",
+    "preview": "node scripts/check-package.mjs --preview",
+    "test": "npm run test:lint && npm run test:provider && npm run test:ui",
+    "test:lint": "node --test scripts/lint-config.test.mjs",
     "test:provider": "node --test .github/extensions/scheduling-work/*.test.mjs",
     "test:ui": "vitest run",
     "typecheck": "vue-tsc --noEmit",
@@ -19,7 +21,8 @@
     "test:browser": "node scripts/check-package.mjs --browser"
   },
   "dependencies": {
-    "vue": "^3.5.25"
+    "vue": "^3.5.25",
+    "zod": "^4.1.13"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
@@ -29,7 +32,11 @@
     "@vue/test-utils": "^2.4.6",
     "eslint": "^9.39.1",
     "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-jsdoc": "^61.0.0",
+    "eslint-plugin-playwright": "^2.3.0",
+    "eslint-plugin-unicorn": "^62.0.0",
     "eslint-plugin-vue": "^10.6.1",
+    "eslint-plugin-vuejs-accessibility": "^2.4.1",
     "globals": "^16.5.0",
     "jsdom": "^27.2.0",
     "prettier": "^3.7.3",

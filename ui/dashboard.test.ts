@@ -15,17 +15,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-function setup(data: Snapshot, fail?: (path: string) => string | undefined) {
-  const fetcher = vi.fn(async (path: string) => {
+const setup = (data: Snapshot, fail?: (path: string) => string | undefined) => {
+  const fetcher = vi.fn((path: string) => {
     const error = fail?.(path);
-    if (error) return new Response(JSON.stringify({ error }), { status: 500 });
+    if (error)
+      return Promise.resolve(
+        new Response(JSON.stringify({ error }), { status: 500 }),
+      );
     const response =
       path === "/activity"
         ? { observedAt: new Date().toISOString(), sessions: [] }
         : path === "/github-activity"
           ? { observedAt: new Date().toISOString(), sources: [] }
           : data;
-    return new Response(JSON.stringify(response));
+    return Promise.resolve(new Response(JSON.stringify(response)));
   });
   vi.stubGlobal("fetch", fetcher);
   let dashboard!: ReturnType<typeof useDashboard>;
@@ -43,7 +46,7 @@ function setup(data: Snapshot, fail?: (path: string) => string | undefined) {
     wrapper,
     paths: () => fetcher.mock.calls.map(([path]) => path),
   };
-}
+};
 it("rotates automatically at one PR per minute, uses two-second activity checks, and cleans timers on unmount", async () => {
   const { dashboard, paths, wrapper } = setup(
     snapshot({ autoRefreshEnabled: true }),

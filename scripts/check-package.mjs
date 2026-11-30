@@ -17,6 +17,18 @@ import { pathToFileURL } from "node:url";
 const temporary = await mkdtemp(join(tmpdir(), "radar-package-"));
 const installed = join(temporary, "scheduling-work");
 const workspace = join(temporary, "artifacts");
+const preview = process.argv.includes("--preview");
+if (preview) {
+  process.env.GH_CONFIG_DIR = join(temporary, "github");
+  process.env.AZURE_CONFIG_DIR = join(temporary, "azure");
+  for (const key of [
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+  ])
+    delete process.env[key];
+}
 let canvas, opened, hooks;
 try {
   await cp(
@@ -43,7 +55,7 @@ try {
     name: "Synthetic conversation",
     url: "ghapp://session/chat",
   };
-  const { columns } =
+  const { columns, workItemRecord } =
     await import("../.github/extensions/scheduling-work/model.mjs");
   await writeFile(
     join(workspace, "scheduling-dashboards", "synthetic.json"),
@@ -72,16 +84,21 @@ try {
         },
       ],
       workItems: [
-        {
-          id: 1,
-          title: "Synthetic work item",
-          type: "Synthetic task",
-          state: "Active",
-          url: "https://example.test/work/1",
-          originalEstimate: 4,
-          completedWork: 2,
-          remainingWork: 2,
-        },
+        workItemRecord(
+          {
+            id: 1,
+            fields: {
+              "System.Title": "Synthetic work item",
+              "System.WorkItemType": "Synthetic task",
+              "System.State": "Active",
+              "System.TeamProject": "synthetic",
+              "Microsoft.VSTS.Scheduling.OriginalEstimate": 4,
+              "Microsoft.VSTS.Scheduling.CompletedWork": 2,
+              "Microsoft.VSTS.Scheduling.RemainingWork": 2,
+            },
+          },
+          "synthetic",
+        ),
       ],
       errors: [],
       autoRefreshEnabled: false,
@@ -97,7 +114,8 @@ try {
   );
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, rpc: { tools: { getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }] }) } } }; }`;
+const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, rpc: { mcp: { callTool: denied }, tools: { execute: async ({name}) => { if(name === "get_sessions_status") return {sessions:[{id:"chat", activity:"idle"}]}; return denied(); }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }] }) } } }; }`;
   hooks = registerHooks({
     resolve(specifier, context, next) {
       return specifier === "@microsoft/copilot-sdk/extension"
@@ -146,7 +164,14 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     404,
   );
   if (process.argv.includes("--browser")) {
-    const { chromium, expect } = await import("@playwright/test");
+    const { chromium } = await import("@playwright/test");
+    const assertCount = async (locator, count) => {
+      await locator.waitFor({
+        state: count === 0 ? "detached" : "visible",
+        timeout: 5000,
+      });
+      assert.equal(await locator.count(), count);
+    };
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage();
@@ -156,7 +181,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page
         .getByRole("heading", { name: "Synthetic group", exact: false })
         .waitFor();
-      assert.equal(await page.locator(".chat-title").count(), 1);
+      assert.equal(await page.locator(".chat-card__title").count(), 1);
       await page
         .getByRole("button", { name: "Update estimates", exact: true })
         .click();
@@ -166,7 +191,57 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         /Synthetic conversation/,
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(page.locator("dialog")).toHaveCount(0);
+      await assertCount(page.locator("dialog"), 0);
+      const work = page.locator(".work-mosaic .work-link");
+      await work.focus();
+      const evidence = page.getByRole("dialog", {
+        name: "Synthetic work item",
+        exact: true,
+      });
+      await evidence.waitFor();
+      await page.clock.install();
+      await evidence
+        .getByRole("link", { name: "Open evidence source" })
+        .focus();
+      await page.clock.runFor(250);
+      assert.equal(
+        await evidence.isVisible(),
+        true,
+        "Evidence persists while its source link has focus",
+      );
+      await page.keyboard.press("Escape");
+      await assertCount(page.locator("#workTooltip"), 0);
+      assert.equal(
+        await work.evaluate((element) => element === document.activeElement),
+        true,
+        "Escape returns focus without reopening evidence",
+      );
+      await page.clock.resume();
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        const colors = await page.locator("body").evaluate((element) => {
+          const style = getComputedStyle(element);
+          return { background: style.backgroundColor, color: style.color };
+        });
+        assert.equal(
+          colors.background,
+          colorScheme === "dark" ? "rgb(13, 17, 23)" : "rgb(255, 255, 255)",
+        );
+        assert.notEqual(colors.color, colors.background);
+      }
+      await page.emulateMedia({
+        colorScheme: "light",
+        forcedColors: "active",
+        reducedMotion: "reduce",
+      });
+      assert.equal(await work.isVisible(), true);
+      await page.emulateMedia({
+        forcedColors: "none",
+        reducedMotion: "no-preference",
+      });
+      await page.evaluate(() => {
+        window.scrollTo(0, 0);
+      });
       await page
         .getByRole("button", {
           name: "Ask agent to fix broken builds for PR #1",
@@ -175,7 +250,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page.getByRole("dialog").waitFor();
       assert.match(await page.getByRole("dialog").innerText(), /not merge it/);
       await page.keyboard.press("Escape");
-      await expect(page.locator("dialog")).toHaveCount(0);
+      await assertCount(page.locator("dialog"), 0);
       await page
         .getByRole("button", { name: "Turn on auto-complete for PR #1" })
         .click();
@@ -185,7 +260,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         /may merge this PR automatically/,
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(page.locator("dialog")).toHaveCount(0);
+      await assertCount(page.locator("dialog"), 0);
       if (process.env.RADAR_SCREENSHOT)
         await page.screenshot({
           path: process.env.RADAR_SCREENSHOT,
@@ -194,22 +269,65 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page
         .getByRole("button", { name: "Collapse all", exact: true })
         .click();
-      await expect(page.locator(".card-body:visible")).toHaveCount(0);
+      await assertCount(page.locator(".chat-card__body:visible"), 0);
       await page
         .getByRole("button", { name: "Expand all", exact: true })
         .click();
-      await expect(page.locator(".card-body:visible")).toHaveCount(1);
+      await assertCount(page.locator(".chat-card__body:visible"), 1);
       await page.getByRole("searchbox").fill("no matching conversation");
-      await expect(page.locator(".chat-title")).toHaveCount(0);
+      await assertCount(page.locator(".chat-card__title"), 0);
       await page.getByRole("searchbox").fill("");
       await page.setViewportSize({ width: 390, height: 844 });
-      await expect(page.locator(".chat-title")).toHaveCount(1);
+      await assertCount(page.locator(".chat-card__title"), 1);
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
         true,
         "The mobile page must not overflow horizontally; calendars scroll inside their frames",
+      );
+      await page.setViewportSize({ width: 640, height: 450 });
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = "200%";
+      });
+      if (
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        )
+      ) {
+        process.stdout.write(
+          JSON.stringify(
+            await page.locator("body").evaluate((element) => ({
+              scrollWidth: document.documentElement.scrollWidth,
+              viewport: window.innerWidth,
+              overflowing: [...element.querySelectorAll("*")]
+                .filter(
+                  (node) =>
+                    node.getBoundingClientRect().right > window.innerWidth,
+                )
+                .map((node) => ({
+                  tag: node.tagName,
+                  class: node.getAttribute("class"),
+                  width: node.getBoundingClientRect().width,
+                }))
+                .slice(0, 20),
+            })),
+            null,
+            2,
+          ) + "\n",
+        );
+        if (process.env.RADAR_SCREENSHOT)
+          await page.screenshot({
+            path: process.env.RADAR_SCREENSHOT.replace(".png", "-zoom.png"),
+            fullPage: true,
+          });
+      }
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        true,
+        "200% zoom must reflow without horizontal page overflow",
       );
       assert.deepEqual(errors, []);
       await page.close();
@@ -222,6 +340,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       (process.argv.includes("--browser") ? " in Chromium" : "") +
       ".\n",
   );
+  if (preview) {
+    process.stdout.write(
+      `Synthetic compiled-provider preview: ${opened.url}\nAccount operations are disabled. Press Ctrl+C to stop.\n`,
+    );
+    await new Promise((resolve) => {
+      process.once("SIGINT", resolve);
+      process.once("SIGTERM", resolve);
+    });
+  }
 } finally {
   if (opened) await canvas.onClose({ instanceId: "package-test" });
   hooks?.deregister();

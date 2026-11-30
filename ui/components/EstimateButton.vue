@@ -3,7 +3,14 @@ import { computed } from "vue";
 import type { Chat, Tooltip, WorkItem } from "../contracts";
 import { useActions } from "../actions";
 import ActionButton from "./ActionButton.vue";
-const props = defineProps<{ chat: Chat; items: WorkItem[]; cardId: string }>();
+const props = defineProps<{
+  /** Discovered conversation associated with this work. */
+  chat: Chat;
+  /** Directly linked recorded work items, preserving unknown estimates. */
+  items: WorkItem[];
+  /** Stable parent identifier used to keep control IDs unique. */
+  cardId: string;
+}>();
 const actions = useActions();
 const reason = computed(() =>
   !actions.messaging
@@ -41,6 +48,7 @@ const tip = computed<Tooltip>(() => ({
     class="estimate-button"
     label="Update estimates"
     kind="estimates"
+    inline
     :reason="reason"
     :tip="tip"
     @activate="actions.estimates(chat, items, $event)"

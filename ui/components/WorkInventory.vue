@@ -4,7 +4,15 @@ import { groupWorkItems } from "../../.github/extensions/scheduling-work/model.m
 import type { Row, WorkItem } from "../contracts";
 import WorkLink from "./WorkLink.vue";
 import SafeLink from "./SafeLink.vue";
-const props = defineProps<{ items: WorkItem[]; rows: Row[]; query: string }>();
+import ValueBar from "./ValueBar.vue";
+const props = defineProps<{
+  /** Directly linked recorded work items, preserving unknown estimates. */
+  items: WorkItem[];
+  /** Distinct verified pull request records in the selected scope. */
+  rows: Row[];
+  /** User-entered case-insensitive work-item filter. */
+  query: string;
+}>();
 const collapsedTypes = reactive(new Set<string>());
 const workState = ref<string | null>(null);
 const counts = computed(() => {
@@ -32,12 +40,12 @@ const groups = computed(() =>
     ),
   ),
 );
-function toggle(type: string, event: Event) {
+const toggle = (type: string, event: Event) => {
   if (!(event.currentTarget instanceof HTMLDetailsElement)) return;
   if (event.currentTarget.open) collapsedTypes.delete(type);
   else collapsedTypes.add(type);
-}
-function linkedRows(item: WorkItem) {
+};
+const linkedRows = (item: WorkItem) => {
   return props.rows.filter(
     (row) =>
       row.workItemIds.includes(item.id) &&
@@ -46,31 +54,45 @@ function linkedRows(item: WorkItem) {
         item.scope.organization.toLowerCase() ===
           row.scope.organization.toLowerCase()),
   );
-}
+};
+const toggleState = (label: string) => {
+  workState.value = workState.value === label ? null : label;
+};
 </script>
 <template>
-  <figure class="work-viz reveal visible" aria-labelledby="workVizTitle">
+  <figure class="work-inventory__work-viz" aria-labelledby="workVizTitle">
     <h3 id="workVizTitle">Work by recorded state</h3>
-    <button v-if="workState" type="button" @click="workState = null">
+    <button
+      v-if="workState"
+      class="work-inventory__button"
+      type="button"
+      @click="workState = null"
+    >
       Clear state filter
     </button>
-    <div v-for="[label, count] in counts" :key="label" class="work-state">
+    <div
+      v-for="[label, count] in counts"
+      :key="label"
+      class="work-inventory__work-state"
+    >
       <button
+        class="work-inventory__button"
         type="button"
         :aria-pressed="workState === label"
-        @click="workState = workState === label ? null : label"
+        @click="toggleState(label)"
       >
         {{ label }}
       </button>
-      <div class="mini-track" aria-hidden="true">
-        <span
-          class="green"
-          :style="{ width: (count / max) * 100 + '%' }"
-        ></span>
-      </div>
+      <ValueBar
+        class="mini-track"
+        :parts="[{ color: 'green', count }]"
+        :maximum="max"
+      />
       <strong>{{ count }}</strong>
     </div>
-    <p v-if="!items.length" class="muted">No work-item records returned.</p>
+    <p v-if="!items.length" class="radar__muted work-inventory__description">
+      No work-item records returned.
+    </p>
     <figcaption>
       Bar lengths count selected work items in each state. Select a state to
       filter the linked cards below; state labels come directly from Azure
@@ -81,36 +103,42 @@ function linkedRows(item: WorkItem) {
     <details
       v-for="group in groups"
       :key="group.type"
-      class="work-type-group"
+      class="work-inventory__work-type-group work-inventory__details"
       :open="!collapsedTypes.has(group.type)"
       @toggle="toggle(group.type, $event)"
     >
-      <summary class="work-type-heading">
-        {{ group.type }} <small>{{ group.count }}</small>
+      <summary class="work-inventory__work-type-heading">
+        {{ group.type }}
+        <small class="work-inventory__note">{{ group.count }}</small>
       </summary>
       <section v-for="status in group.states" :key="status.state">
-        <h4 class="work-status-heading">
-          {{ status.state }} <small>{{ status.items.length }}</small>
+        <h4 class="work-inventory__work-status-heading">
+          {{ status.state }}
+          <small class="work-inventory__note">{{ status.items.length }}</small>
         </h4>
-        <div class="inventory">
+        <div class="work-inventory__inventory">
           <article
             v-for="item in status.items"
             :key="item.url || item.id"
-            class="work-item reveal visible"
+            class="work-inventory__work-item"
           >
-            <WorkLink :item="item" full />
-            <p>
+            <WorkLink class="work-inventory__link" :item="item" full />
+            <p class="work-inventory__description">
               {{ item.state }} ·
               <template v-if="linkedRows(item).length"
                 ><SafeLink
                   v-for="row in linkedRows(item)"
                   :key="row.url"
+                  class="work-inventory__link"
                   :href="row.url"
                   >#{{ row.id }}
                 </SafeLink></template
               ><span v-else>No direct PR association</span
               ><sup
-                ><SafeLink :href="item.url" aria-label="Open work item source"
+                ><SafeLink
+                  class="work-inventory__link"
+                  :href="item.url"
+                  aria-label="Open work item source"
                   >↗</SafeLink
                 ></sup
               >
@@ -121,3 +149,85 @@ function linkedRows(item: WorkItem) {
     </details>
   </section>
 </template>
+<style>
+.work-inventory__work-type-group {
+  margin: 1.75rem 0 2.25rem;
+}
+.work-inventory__work-type-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--line);
+  font-size: 1.1875rem;
+  cursor: pointer;
+  list-style: none;
+}
+.work-inventory__work-type-heading::-webkit-details-marker {
+  display: none;
+}
+.work-inventory__work-type-heading::before {
+  content: "▸";
+  inline-size: 1rem;
+  color: var(--gray);
+}
+.work-inventory__details[open] > .work-inventory__work-type-heading::before {
+  content: "▾";
+}
+.work-inventory__work-type-heading .work-inventory__image {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+.work-inventory__work-type-heading .work-inventory__note,
+.work-inventory__work-status-heading .work-inventory__note {
+  border-radius: 0.75rem;
+  padding: 2px var(--space-2);
+  background: var(--surface);
+  color: var(--gray);
+  font: 0.75rem var(--font-sans, system-ui);
+}
+.work-inventory__work-status-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 1.25rem 0 var(--space-3);
+  font-size: 0.8125rem;
+}
+.work-inventory__work-viz {
+  margin: 1.25rem 0;
+}
+.work-inventory__work-state {
+  display: grid;
+  grid-template-columns: minmax(5.9375rem, 9.375rem) 1fr 1.875rem;
+  gap: var(--space-3);
+  align-items: center;
+  margin: var(--space-3) 0;
+  font-size: 0.75rem;
+}
+.work-inventory__work-state .work-inventory__button {
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+}
+.work-inventory__inventory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-3);
+}
+.work-inventory__work-item {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.9375rem;
+}
+.work-inventory__work-item > .work-inventory__link {
+  font-weight: 600;
+  text-decoration: none;
+}
+.work-inventory__work-item > .work-inventory__link:hover {
+  text-decoration: underline;
+}
+.work-inventory__work-item .work-inventory__description {
+  font-size: 0.75rem;
+  color: var(--gray);
+  margin-block-start: 0.5625rem;
+}
+</style>

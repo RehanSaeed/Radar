@@ -1,38 +1,44 @@
 import { nextTick, shallowRef, type Directive } from "vue";
 import type { Tooltip } from "./contracts";
-
-export const tooltip = shallowRef<{ anchor: Element; content: Tooltip }>();
+export const tooltip = shallowRef<{
+  /** Element that opened the evidence popover. */
+  anchor: Element;
+  /** Structured evidence associated with the focused or hovered control. */
+  content: Tooltip;
+}>();
 let timer: ReturnType<typeof setTimeout>;
-export function hideTooltip() {
+export const hideTooltip = () => {
   clearTimeout(timer);
   tooltip.value?.anchor.removeAttribute("aria-describedby");
   tooltip.value = undefined;
-}
-export function holdTooltip() {
+};
+export const holdTooltip = () => {
   clearTimeout(timer);
-}
-export function delayHideTooltip() {
-  timer = setTimeout(hideTooltip, 200);
-}
-export function showTooltip(anchor: Element, content: Tooltip) {
+};
+export const delayHideTooltip = () => {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const panel = document.getElementById("workTooltip");
+    if (panel?.matches(":hover") || panel?.contains(document.activeElement)) {
+      delayHideTooltip();
+      return;
+    }
+    hideTooltip();
+  }, 200);
+};
+export const showTooltip = (anchor: Element, content: Tooltip) => {
   hideTooltip();
   tooltip.value = { anchor, content };
   anchor.setAttribute("aria-describedby", "workTooltip");
   void nextTick(() => {
     const tip = document.getElementById("workTooltip");
     if (!tip || tooltip.value?.anchor !== anchor) return;
-    const rect = anchor.getBoundingClientRect();
-    tip.style.left =
-      Math.max(
-        12,
-        Math.min(rect.left, window.innerWidth - tip.offsetWidth - 12),
-      ) + "px";
-    tip.style.top =
-      (rect.bottom + 10 + tip.offsetHeight < window.innerHeight
-        ? rect.bottom + 10
-        : Math.max(12, rect.top - tip.offsetHeight - 10)) + "px";
+    // Popover supplies an implicit anchor; unsupported anchor positioning uses
+    // the stylesheet's viewport-safe fallback rather than injecting inline CSS.
+    if (typeof tip.showPopover === "function")
+      tip.showPopover({ source: anchor });
   });
-}
+};
 const contents = new WeakMap<Element, Tooltip | undefined>();
 const cleanups = new WeakMap<Element, () => void>();
 export const vTooltip: Directive<Element, Tooltip | undefined> = {
