@@ -9,9 +9,7 @@ export const columns = [
     ["diff", "Screenshot diff"],
 ];
 
-export function isRemovedWorkItem(item) {
-    return typeof item.state === "string" && item.state.trim().toLowerCase() === "removed";
-}
+export { isRemovedWorkItem, prPresentation } from "./pr-status.mjs";
 
 export function dashboardGroups(snapshot) {
     let groups = snapshot.groups;
@@ -405,17 +403,6 @@ export function classify(pr, threads, buildPage, options, url) {
 
 export function visibleColumns(checks, definitions = columns) {
     return definitions.filter(([key]) => checks[key]?.text !== "Unknown" && checks[key]?.text !== "Required approval count unavailable" && !(["diff", "screenshots", "autocomplete", "requested"].includes(key) && checks[key]?.text === "Not applicable") && !(checks.requested?.text === "Draft" && ["autocomplete", "requested"].includes(key)));
-}
-
-export function prPresentation(status, mergeStatus) {
-    const normalized = String(status || "").toLowerCase();
-    const merge = String(mergeStatus || "").toLowerCase();
-    return {
-        label: normalized === "active" ? "Active" : normalized === "draft" ? "Draft" : normalized === "completed" ? "Completed" : normalized === "abandoned" ? "Abandoned" : "Unavailable",
-        tone: normalized === "active" ? "active" : normalized === "completed" ? "completed" : normalized === "abandoned" ? "abandoned" : "neutral",
-        conflict: merge === "conflicts",
-        mergeLabel: merge === "conflicts" ? "Merge conflicts" : merge === "succeeded" ? "No merge conflicts" : merge === "queued" ? "Checking merge conflicts" : merge === "failure" ? "Merge check failed" : merge === "rejectedbypolicy" ? "Merge rejected by policy" : "Merge state unavailable",
-    };
 }
 
 export function evidenceDetails(pr, threads, buildPage, scope, url) {

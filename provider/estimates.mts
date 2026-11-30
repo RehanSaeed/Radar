@@ -2,19 +2,21 @@ import { z } from "zod";
 import type { Chat, Row, Scope, Snapshot, WorkItem } from "../ui/contracts";
 import { groupChatPrs, isRemovedWorkItem } from "./model.mjs";
 
+const errorSchema = z.union([
+    z.string(),
+    z.object({ message: z.string().nullish() }),
+]);
 const deliveryResultSchema = z.object({
     resultType: z.string(),
-    error: z.string().optional(),
-    textResultForLlm: z.string().optional(),
+    error: errorSchema.nullish(),
+    textResultForLlm: z.string().nullish(),
 });
 const receiptSchema = z.object({
-    error: z
-        .union([z.string(), z.object({ message: z.string().optional() })])
-        .optional(),
-    isError: z.boolean().optional(),
-    success: z.boolean().optional(),
-    status: z.string().optional(),
-    message: z.string().optional(),
+    error: errorSchema.nullish(),
+    isError: z.boolean().nullish(),
+    success: z.boolean().nullish(),
+    status: z.string().nullish(),
+    message: z.string().nullish(),
 });
 
 const organizationKey = (scope: Partial<Scope> | undefined) =>
@@ -127,12 +129,17 @@ export async function deliverChatRequest(
         delivery_mode: "immediate",
     });
     const result = deliveryResultSchema.parse(raw);
-    if (result.resultType !== "success")
+    if (result.resultType !== "success") {
+        const reason =
+            typeof result.error === "object" && result.error
+                ? result.error.message
+                : result.error;
         throw new Error(
-            result.error ||
+            reason ||
                 result.textResultForLlm ||
                 "Copilot did not confirm request submission. Check the target chat before trying again.",
         );
+    }
     const text = result.textResultForLlm?.trim();
     if (text?.startsWith("{")) {
         const receipt = receiptSchema.parse(JSON.parse(text) as unknown);
@@ -145,7 +152,7 @@ export async function deliverChatRequest(
             )
         ) {
             const reason =
-                typeof receipt.error === "object"
+                typeof receipt.error === "object" && receipt.error
                     ? receipt.error.message
                     : receipt.error;
             throw new Error(

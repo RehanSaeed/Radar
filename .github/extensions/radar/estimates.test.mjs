@@ -74,3 +74,8 @@ test("malformed native delivery responses are rejected", async () => {
     await assert.rejects(deliverEstimateRequest(prepare(), async () => ({ resultType: "success", textResultForLlm: '{"status":123}' })));
     await assert.rejects(deliverEstimateRequest(prepare(), async () => null));
 });
+test("native delivery accepts nullable optional fields and reports structured errors", async () => {
+    const receipt = await deliverEstimateRequest(prepare(), async () => ({ resultType: "success", error: null, textResultForLlm: '{"status":"accepted","error":null}' }));
+    assert.equal(receipt.status, "submitted");
+    await assert.rejects(deliverEstimateRequest(prepare(), async () => ({ resultType: "failure", error: { message: "Denied" } })), /Denied/);
+});

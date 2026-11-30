@@ -74,6 +74,80 @@ try {
     },
   );
   assert.ok(!(await readdir(installed)).includes("node_modules"));
+  const github = z
+    .object({
+      readGithubActivity: z.custom<
+        (
+          env: Record<string, string>,
+          query: (text: string) => Promise<unknown>,
+        ) => unknown
+      >((value) => typeof value === "function"),
+    })
+    .parse(
+      (await import(
+        pathToFileURL(join(installed, "github.mjs")).href
+      )) as unknown,
+    );
+  const activity = z
+    .object({
+      sources: z.array(z.object({ organization: z.string() })),
+    })
+    .parse(
+      await github.readGithubActivity({}, (text) =>
+        Promise.resolve(
+          text.includes("organization(login:")
+            ? {
+                org0: {
+                  id: "org",
+                  login: "synthetic",
+                  url: "https://example.test/org",
+                },
+              }
+            : {
+                viewer: {
+                  login: "synthetic",
+                  url: "https://example.test/user",
+                  org0: {
+                    restrictedContributionsCount: 0,
+                    contributionCalendar: { weeks: [] },
+                  },
+                },
+              },
+        ),
+      ),
+    );
+  assert.equal(activity.sources[0]?.organization, "synthetic");
+  const avatars = z
+    .object({
+      createAvatarCache: z.custom<
+        (
+          directory: string,
+          fetchImage: (
+            source: string,
+            options?: RequestInit,
+          ) => Promise<Response>,
+        ) => (source: string) => Promise<unknown>
+      >((value) => typeof value === "function"),
+    })
+    .parse(
+      (await import(
+        pathToFileURL(join(installed, "avatars.mjs")).href
+      )) as unknown,
+    );
+  const image = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP9sAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const cache = avatars.createAvatarCache(join(temporary, "avatar-cache"), () =>
+    Promise.resolve(
+      new Response(image, { headers: { "content-type": "image/png" } }),
+    ),
+  );
+  const cached = z
+    .object({ content: z.string(), type: z.string() })
+    .parse(await cache("https://avatars.githubusercontent.com/u/123"));
+  assert.equal(cached.type, "image/png");
+  assert.deepEqual(Buffer.from(cached.content, "base64"), image);
   for (const entry of await readdir(installed, {
     recursive: true,
     withFileTypes: true,
