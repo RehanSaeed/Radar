@@ -150,7 +150,12 @@ async function save(id, data) {
 
 async function call(toolName, args) {
     const invoke = () => remoteRequests.run(args.orgName, async () => {
-        const result = await session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args });
+        let result;
+        try { result = await session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args }); }
+        catch (error) {
+            remoteRequests.observe(args.orgName, { isError: true, headers: error?.headers || error?._meta?.headers, content: [{ type: "text", text: error?.message || String(error) }] });
+            throw error;
+        }
         remoteRequests.observe(args.orgName, result);
         return parseResult(result);
     });

@@ -509,9 +509,11 @@ it("offers actionable setup for discovered chats without PR associations", async
   const app = render(App);
   await flushPromises();
   expect(app.get("#pr-setup").attributes("open")).toBeDefined();
-  expect(app.get("#pr-setup").text()).toContain("PR URLs");
   expect(app.get("#pr-setup").text()).toContain(
-    "preserve my existing selections",
+    "Automatic discovery is incomplete",
+  );
+  expect(app.get("#pr-setup").text()).toContain(
+    "Azure DevOps chat-to-PR associations are not automatically discovered",
   );
   expect(app.get(".chat-card").text()).toContain("checks are unknown");
   expect(app.get('.chat-card a[href="#pr-setup"]').text()).toBe(

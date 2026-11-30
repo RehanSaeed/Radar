@@ -54,7 +54,7 @@ transferred between users or artifact workspaces.
    automatically install or connect these servers.
 2. Ask Copilot to open the `radar` canvas with `dashboardId` set
    to `default`, discover your coordination groups, and configure the
-   project and PRs you want to monitor.
+   sources you want to monitor.
 3. Optional GitHub contribution calendars use your own GitHub CLI accounts.
    Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
@@ -63,11 +63,13 @@ transferred between users or artifact workspaces.
 Radar discovers each user's own coordination groups through that user's
 Copilot session; no project is preselected or embedded in the installed files.
 
-Chat discovery alone does not discover Azure DevOps PRs. To set them up, provide
-Copilot with the PR URLs and their corresponding conversations and ask it to
-configure Radar, preserving any existing selections, and refresh. The `configure`
-canvas action replaces the entire selection, so read `get_snapshot` first when
-updating it. For each Azure DevOps repository the action accepts a source such as:
+Automatic discovery is incomplete: the session list consumed by Radar does not
+expose an Azure DevOps PR identity, and the inspected Azure DevOps session
+metadata did not expose one either. A branch or repository match alone does not
+prove that a PR belongs to a conversation. Existing explicit selections remain
+supported; the `configure` canvas action replaces the entire selection, so read
+`get_snapshot` first when updating it. For each Azure DevOps repository the
+action accepts a source such as:
 
 ```json
 {
@@ -102,8 +104,10 @@ For GitHub.com, explicitly select the connected GitHub MCP account and a reposit
 adding a source such as `{ "title": "Example", "provider": "github",
 "account": "example-user", "organization": "example-org", "repository":
 "example-repo", "prs": [], "workItemIds": [] }`. Radar verifies the selected
-MCP identity with `get_me`, then reads only PRs which the native session list identifies in
-that repository. It does not search by branch or guess associations. Sign-in
+MCP identity with `get_me`, then reads a session's created PR when its identity
+is present in the native session list and matches that repository. This single
+field does not establish a complete list of all PRs associated with a chat.
+Radar does not search by branch or guess associations. Sign-in
 and access errors are displayed; no other account is selected automatically.
 GitHub PR metadata is shown, but its readiness checks are not yet evaluated.
 Azure DevOps sources still require explicit PR and conversation selections.

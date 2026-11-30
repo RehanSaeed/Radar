@@ -124,6 +124,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     return denied();
   }
   if (preview || args.orgName !== "synthetic") return denied();
+  globalThis.__radarAdoMock.calls++;
+  if (globalThis.__radarAdoMock.throttle) { const error = new Error("429 throttled"); error.headers = {"retry-after":"120"}; throw error; }
   if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[],workItemRefs:[]}};
   if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[]};
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
@@ -134,6 +136,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   return denied();
 }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
   globalThis.__radarGithubMock = { calls: 0, throttle: false };
+  globalThis.__radarAdoMock = { calls: 0, throttle: false };
   hooks = registerHooks({
     resolve(specifier, context, next) {
       return specifier === "@microsoft/copilot-sdk/extension"
@@ -257,7 +260,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await page.goto(fresh.url);
         await page.getByText("No linked PR data").first().waitFor();
         assert.equal(await page.locator("#pr-setup").getAttribute("open"), "");
-        assert.match(await page.locator("#pr-setup").innerText(), /PR URLs/);
+        assert.match(
+          await page.locator("#pr-setup").innerText(),
+          /Automatic discovery is incomplete/,
+        );
       } finally {
         await browser.close();
       }
@@ -298,6 +304,31 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await browser.close();
       }
     }
+    const adoSnapshotPath = join(workspace, "radar-dashboards", "fresh.json");
+    const ageAdoSnapshot = async () => {
+      const current = JSON.parse(await readFile(adoSnapshotPath, "utf8"));
+      current.updatedAt = new Date(Date.now() - 61000).toISOString();
+      await writeFile(adoSnapshotPath, JSON.stringify(current));
+    };
+    const adoCalls = globalThis.__radarAdoMock.calls;
+    await refresh.handler({ instanceId: "fresh-test" });
+    assert.equal(globalThis.__radarAdoMock.calls, adoCalls);
+    await ageAdoSnapshot();
+    globalThis.__radarAdoMock.throttle = true;
+    await refresh.handler({ instanceId: "fresh-test" });
+    const throttledAdo = await getSnapshot.handler({
+      instanceId: "fresh-test",
+    });
+    assert.equal(throttledAdo.rows[0].stale, true);
+    assert.equal(throttledAdo.rows[0].title, "Synthetic configured PR");
+    assert.match(throttledAdo.errors.join(" "), /429 throttled/);
+    assert.ok(throttledAdo.nextRefreshAt > Date.now());
+    const throttledAdoCalls = globalThis.__radarAdoMock.calls;
+    await ageAdoSnapshot();
+    const blockedAdo = await refresh.handler({ instanceId: "fresh-test" });
+    assert.match(blockedAdo.errors.join(" "), /cooldown/);
+    assert.equal(globalThis.__radarAdoMock.calls, throttledAdoCalls);
+    globalThis.__radarAdoMock.throttle = false;
     githubPanel = await canvas.open({
       instanceId: "github-test",
       input: { dashboardId: "github-fresh" },
@@ -610,6 +641,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   hooks?.deregister();
   delete globalThis.__radarPackageCanvas;
   delete globalThis.__radarGithubMock;
+  delete globalThis.__radarAdoMock;
   // Remove only the uniquely-created synthetic package and artifacts.
   assert.ok(basename(temporary).startsWith("radar-package-"));
   await rm(temporary, { recursive: true, force: true });

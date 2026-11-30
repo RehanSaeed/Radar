@@ -250,12 +250,11 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
         <details id="pr-setup" :open="rows.length === 0 && !!state">
           <summary>Set up pull requests</summary>
           <p>
-            In Copilot, ask: “Configure Radar for my pull requests, preserve my
-            existing selections, and refresh.” For Azure DevOps, provide PR URLs
-            and their corresponding conversations. For GitHub, select your
-            GitHub MCP account and repositories; Radar uses only PR associations
-            exposed by Copilot. Connect Azure DevOps MCP with your own account
-            if needed.
+            Automatic discovery is incomplete. In selected GitHub repositories,
+            Radar can show a session's created PR when Copilot exposes its
+            identity. Other GitHub associations and Azure DevOps chat-to-PR
+            associations are not automatically discovered. Existing explicit
+            selections remain available.
           </p>
           <p>
             Only the PRs and associations you select are monitored. A missing
