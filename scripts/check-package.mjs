@@ -29,7 +29,7 @@ if (preview) {
   ])
     delete process.env[key];
 }
-let canvas, opened, hooks;
+let canvas, opened, fresh, hooks;
 try {
   await cp(
     new URL("../.github/extensions/radar/", import.meta.url),
@@ -115,7 +115,18 @@ try {
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, rpc: { mcp: { callTool: denied }, tools: { execute: async ({name}) => { if(name === "get_sessions_status") return {sessions:[{id:"chat", activity:"idle"}]}; return denied(); }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }] }) } } }; }`;
+const preview = ${JSON.stringify(preview)};
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "self", rpc: { mcp: { callTool: async ({toolName, arguments: args}) => {
+  if (preview || args.orgName !== "synthetic") return denied();
+  if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[],workItemRefs:[]}};
+  if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[]};
+  if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
+  return denied();
+} }, tools: { execute: async ({name}) => {
+  if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:"idle"}]});
+  if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent"},{id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent"}]);
+  return denied();
+}, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
   hooks = registerHooks({
     resolve(specifier, context, next) {
       return specifier === "@microsoft/copilot-sdk/extension"
@@ -204,6 +215,72 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     ).status,
     404,
   );
+  if (!preview) {
+    fresh = await canvas.open({
+      instanceId: "fresh-test",
+      input: { dashboardId: "fresh" },
+    });
+    const refresh = canvas.actions.find((action) => action.name === "refresh");
+    const configure = canvas.actions.find(
+      (action) => action.name === "configure",
+    );
+    const getSnapshot = canvas.actions.find(
+      (action) => action.name === "get_snapshot",
+    );
+    const initial = await refresh.handler({ instanceId: "fresh-test" });
+    assert.deepEqual(initial.errors, []);
+    assert.deepEqual(initial.rows, []);
+    assert.equal(initial.groups[0].chats.length, 2);
+    if (process.argv.includes("--browser")) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(fresh.url);
+        await page.getByText("No linked PR data").first().waitFor();
+        assert.equal(await page.locator("#pr-setup").getAttribute("open"), "");
+        assert.match(await page.locator("#pr-setup").innerText(), /PR URLs/);
+      } finally {
+        await browser.close();
+      }
+    }
+    await configure.handler({
+      instanceId: "fresh-test",
+      input: {
+        config: {
+          title: "Synthetic",
+          organization: "synthetic",
+          project: "project",
+          repository: "repo",
+          prs: [{ id: 123, sessions: [chat] }],
+          workItemIds: [],
+        },
+      },
+    });
+    const configured = await refresh.handler({ instanceId: "fresh-test" });
+    assert.deepEqual(configured.errors, []);
+    assert.equal(configured.rows[0].title, "Synthetic configured PR");
+    const freshSnapshot = await getSnapshot.handler({
+      instanceId: "fresh-test",
+    });
+    const { groupChatPrs } =
+      await import("../.github/extensions/radar/model.mjs");
+    const cards = groupChatPrs(freshSnapshot.groups, freshSnapshot.rows);
+    assert.equal(cards.find((card) => card.chat.id === "chat").prs.length, 1);
+    assert.equal(cards.find((card) => card.chat.id === "other").prs.length, 0);
+    if (process.argv.includes("--browser")) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(fresh.url);
+        await page.getByText("Synthetic configured PR").first().waitFor();
+        assert.equal(await page.getByText("No linked PR data").count(), 1);
+      } finally {
+        await browser.close();
+      }
+    }
+  }
   if (process.argv.includes("--browser")) {
     const { chromium } = await import("@playwright/test");
     const assertCount = async (locator, count) => {
@@ -414,6 +491,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     });
   }
 } finally {
+  if (fresh) await canvas.onClose({ instanceId: "fresh-test" });
   if (opened) await canvas.onClose({ instanceId: "package-test" });
   hooks?.deregister();
   delete globalThis.__radarPackageCanvas;

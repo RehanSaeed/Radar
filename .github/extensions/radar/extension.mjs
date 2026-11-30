@@ -566,7 +566,7 @@ session = await joinSession({
                 },
                 {
                     name: "configure",
-                    description: "Set this session dashboard's project and PR selection; stores configuration outside the shareable extension.",
+                    description: "Replace this dashboard's configuration, stored outside the shareable extension. Read get_snapshot first and preserve existing selections unless the user asks to replace them. Use {title, organization, project, repository, prs:[{id, sessions:[{id, name, url}]}], workItemIds:[]} or {title, projects:[...]} for multiple sources; each source has its own title and fields. Associate only conversations and Azure DevOps PRs the user identified or that are reliably exposed. Then call refresh.",
                     inputSchema: { type: "object", properties: { config: { type: "object" } }, required: ["config"], additionalProperties: false },
                     handler: async ctx => {
                         const entry = servers.get(ctx.instanceId);

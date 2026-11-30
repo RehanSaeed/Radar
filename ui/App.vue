@@ -258,6 +258,20 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
             DevOps.</small
           >
         </p>
+        <details id="pr-setup" :open="rows.length === 0 && !!state">
+          <summary>Set up Azure DevOps pull requests</summary>
+          <p>
+            Chat discovery does not automatically find Azure DevOps PRs. In
+            Copilot, ask: “Configure Radar for my Azure DevOps PRs, preserve my
+            existing selections, and refresh.” Provide the PR URLs and the
+            corresponding Copilot conversations. Connect the Azure DevOps MCP
+            server with your own account if needed.
+          </p>
+          <p>
+            Only the PRs and associations you select are monitored. A missing
+            association does not mean that checks are passing.
+          </p>
+        </details>
         <dl class="radar__overview" aria-label="Project overview">
           <div class="radar__stat">
             <dt class="radar__field-label">linked chats</dt>

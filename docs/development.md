@@ -58,6 +58,41 @@ transferred between users or artifact workspaces.
 Radar discovers each user's own coordination groups through that user's
 Copilot session; no project is preselected or embedded in the installed files.
 
+Chat discovery alone does not discover Azure DevOps PRs. To set them up, provide
+Copilot with the PR URLs and their corresponding conversations and ask it to
+configure Radar, preserving any existing selections, and refresh. The `configure`
+canvas action replaces the entire selection, so read `get_snapshot` first when
+updating it. For each Azure DevOps repository the action accepts a source such as:
+
+```json
+{
+  "title": "Example",
+  "organization": "example-org",
+  "project": "example-project",
+  "repository": "example-repo",
+  "prs": [
+    {
+      "id": 123,
+      "sessions": [
+        {
+          "id": "chat-id",
+          "name": "Example chat",
+          "url": "ghapp://sessions/chat-id"
+        }
+      ]
+    }
+  ],
+  "workItemIds": []
+}
+```
+
+For multiple repositories use `{ "title": "Radar", "projects": [source1,
+source2] }`, with each source shaped as above. Session identities must come
+from the user's selection or the native session list; a shared repository,
+branch name or chat title alone does not establish a PR association. PRs
+without an associated selected chat or group will not appear in that scope.
+Connector permission and sign-in failures remain visible on refresh.
+
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
 PRs linked directly to a project still contribute to that project's overview
