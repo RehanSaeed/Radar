@@ -52,6 +52,7 @@ export default mergeConfig(
           "ui/main.ts",
           ".github/extensions/radar/extension.mjs",
           ".github/extensions/radar/requests.mjs",
+          ".github/extensions/radar/fixes.mjs",
         ],
       },
     },

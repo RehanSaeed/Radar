@@ -6,7 +6,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.provider.json && vite build",
+    "build": "tsc -p tsconfig.provider.json && esbuild provider/requests.mts provider/fixes.mts --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && vite build",
     "dev": "vite",
     "preview": "node scripts/check-package.mjs --preview",
     "test": "vitest run",
@@ -42,6 +42,7 @@
     "eslint-plugin-unicorn": "^62.0.0",
     "eslint-plugin-vue": "^10.6.1",
     "eslint-plugin-vuejs-accessibility": "^2.4.1",
+    "esbuild": "^0.28.2",
     "globals": "^16.5.0",
     "jsdom": "^27.2.0",
     "prettier": "^3.7.3",

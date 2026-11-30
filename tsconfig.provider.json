@@ -1,9 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "noEmit": false,
-    "rootDir": "provider",
-    "outDir": ".github/extensions/radar"
+    "noEmit": true
   },
   "include": ["provider/**/*.mts"],
   "exclude": ["provider/**/*.test.mts"]

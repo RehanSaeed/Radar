@@ -161,9 +161,9 @@ and custom properties such as `--signal-icon-size` are intentional styling hooks
 parents must not target a child's private classes. The application mounts one
 shared evidence-popover host and mutation-dialog host per document.
 
-The request scheduler is authored in `provider/requests.mts`. The build emits
-the committed `requests.mjs` into the extension folder, and CI checks that it
-matches its TypeScript source. The SDK entry point remains
+The request scheduler and fix helper are authored in `provider/`. The build
+typechecks and emits their committed MJS modules into the extension folder;
+CI checks that those modules match their TypeScript source. The SDK entry point remains
 `.github/extensions/radar/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown
 and confirmation boundaries. **The SDK is supplied by Copilot, never bundled
