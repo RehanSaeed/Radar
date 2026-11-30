@@ -12,6 +12,7 @@ import { readJsonBody } from "./http.mjs";
 import { createWorkItemFetcher } from "./work-fetch.mjs";
 import { createConnectorCall } from "./connector.mjs";
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
+import { createGithubActivityCache } from "./github-cache.mjs";
 import { changeAutocomplete, columns, classify, commentAuthors, dashboardGroups, evidenceDetails, light, prUrl, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, reviewParticipants, validateConfig } from "./model.mjs";
 
 const servers = new Map();
@@ -27,7 +28,6 @@ const idSchema = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
 const inputSchema = { type: "object", properties: { dashboardId: idSchema }, required: ["dashboardId"], additionalProperties: false };
 let session;
 let cachedAvatar;
-let githubPending;
 const organizationBackoff = new Map();
 const remoteRequests = createRequestScheduler(organizationBackoff);
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
@@ -35,6 +35,7 @@ const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
+const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 let fetchAvatar;
 
 function filePath(id) {
@@ -152,23 +153,6 @@ async function save(id, data) {
         await writeFile(temporaryCooldown, JSON.stringify({ until: data.nextRefreshAt }), "utf8");
         await rename(temporaryCooldown, cooldown);
     }
-}
-
-async function githubActivity(id) {
-    if (githubPending) return githubPending;
-    githubPending = (async () => {
-        const path = filePath(id) + ".github-activity.json";
-        const previous = (await load(id)).githubActivity;
-        if (previous && Date.now() - Date.parse(previous.observedAt) < 3600000) return previous;
-        const current = await readGithubActivity();
-        const temporary = path + "." + randomBytes(6).toString("hex") + ".tmp";
-        await mkdir(join(session.workspacePath, "radar-dashboards"), { recursive: true });
-        await writeFile(temporary, JSON.stringify(current), "utf8");
-        await rename(temporary, path);
-        return current;
-    })();
-    try { return await githubPending; }
-    finally { githubPending = undefined; }
 }
 
 async function fetchProject(config, previous, selection) {
