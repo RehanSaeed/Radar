@@ -7,6 +7,62 @@ import { setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
+type Session = {
+  rpc: {
+    extensions: { list: () => Promise<unknown> };
+    canvas: {
+      list: () => Promise<unknown>;
+      open: (input: {
+        canvasId: string;
+        instanceId: string;
+        input: { dashboardId: string };
+      }) => Promise<unknown>;
+      close: (input: { instanceId: string }) => Promise<unknown>;
+      action: {
+        invoke: (input: {
+          instanceId: string;
+          actionName: string;
+        }) => Promise<unknown>;
+      };
+    };
+  };
+  disconnect: () => Promise<unknown>;
+};
+type Client = {
+  start: () => Promise<unknown>;
+  stop: () => Promise<unknown>;
+  createSession: (input: {
+    workingDirectory: string;
+    configDirectory: string;
+    enableConfigDiscovery: boolean;
+    extensions: { enabled: boolean };
+    canvases: { requestRenderer: boolean };
+    tools: { availableTools: string[] };
+  }) => Promise<Session>;
+  rpc: { extensions: { discover: () => Promise<unknown> } };
+};
+type RuntimeOptions = {
+  path: string;
+  args: string[];
+  baseDirectory: string;
+  workingDirectory: string;
+  env: NodeJS.ProcessEnv;
+};
+const sdkSchema = z.object({
+  CopilotClient: z.custom<
+    new (input: {
+      mode: string;
+      runtime: unknown;
+      github: { useLoggedInUser: boolean };
+    }) => Client
+  >((value) => typeof value === "function"),
+  RuntimeConnection: z.object({
+    forSpawnedStdio: z.custom<(input: RuntimeOptions) => unknown>(
+      (value) => typeof value === "function",
+    ),
+  }),
+});
+
 // Only audited local source, with no inherited Copilot session or account profile.
 const temporary = await mkdtemp(join(tmpdir(), "radar-marketplace-"));
 try {
@@ -58,7 +114,7 @@ try {
   const cli = process.env.COPILOT_TEST_CLI || "copilot";
   const command = cli.endsWith(".js") ? process.execPath : cli;
   const prefix = cli.endsWith(".js") ? [cli] : [];
-  const run = (...args) => {
+  const run = (...args: string[]) => {
     const result = spawnSync(command, [...prefix, ...args], {
       cwd: home,
       env,
@@ -114,12 +170,14 @@ try {
   assert.deepEqual(
     installed
       .filter(({ name }) => name !== "radar")
-      .toSorted((left, right) => left.name.localeCompare(right.name)),
-    before.toSorted((left, right) => left.name.localeCompare(right.name)),
+      .sort((left, right) => left.name.localeCompare(right.name)),
+    [...before].sort((left, right) => left.name.localeCompare(right.name)),
   );
   if (process.env.COPILOT_TEST_SDK) {
-    const { CopilotClient, RuntimeConnection } = await import(
-      pathToFileURL(process.env.COPILOT_TEST_SDK).href
+    const { CopilotClient, RuntimeConnection } = sdkSchema.parse(
+      (await import(
+        pathToFileURL(process.env.COPILOT_TEST_SDK).href
+      )) as unknown,
     );
     const client = new CopilotClient({
       mode: "coding-agent",
