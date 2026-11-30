@@ -424,7 +424,7 @@ async function startServer(dashboardId) {
         });
     });
     const token = randomBytes(24).toString("hex");
-    const html = await readFile(new URL("./page.html", import.meta.url), "utf8");
+    const html = await readFile(new URL("./web/index.html", import.meta.url), "utf8");
     const metadata = await session.rpc.tools.getCurrentMetadata();
     const estimateMessagingAvailable = metadata.tools?.some(tool => tool.name === "send_session_message") === true;
     const server = createServer(async (req, res) => {
@@ -437,11 +437,6 @@ async function startServer(dashboardId) {
         if (req.method === "GET" && path === "/") {
             res.setHeader("Content-Type", "text/html; charset=utf-8");
             res.end(html.replaceAll("__REQUEST_TOKEN__", token).replaceAll("__ESTIMATE_MESSAGING_AVAILABLE__", String(estimateMessagingAvailable)));
-            return;
-        }
-        if (req.method === "GET" && ["/model.mjs", "/estimates.mjs", "/fixes.mjs"].includes(path)) {
-            res.setHeader("Content-Type", "text/javascript; charset=utf-8");
-            res.end(await readFile(new URL("." + path, import.meta.url), "utf8"));
             return;
         }
         if (req.headers["x-dashboard-token"] !== token) { res.writeHead(403); res.end(); return; }

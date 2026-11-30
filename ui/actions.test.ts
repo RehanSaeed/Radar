@@ -1,0 +1,102 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { ref } from "vue";
+import { createActions } from "./actions";
+import { chat, row, snapshot } from "./test/fixtures";
+import type { Snapshot } from "./contracts";
+afterEach(() => vi.unstubAllGlobals());
+function setup() {
+  const state = ref<Snapshot | undefined>(snapshot());
+  const mutation = ref(false);
+  const actions = createActions(state, mutation);
+  const button = document.createElement("button");
+  button.id = "synthetic-action";
+  return { actions, state, mutation, button };
+}
+it("does not submit any estimate request until explicit confirmation and sends the reviewed scope once", async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(
+      new Response(JSON.stringify({ status: "submitted", count: 1 })),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, state, mutation, button } = setup();
+  actions.estimates(chat, state.value!.workItems, button);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(mutation.value).toBe(true);
+  await actions.confirm();
+  await actions.confirm();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
+    chatUrl: chat.url,
+    expectedItems: [state.value!.workItems[0].url],
+  });
+  expect(actions.dialog?.result).toContain("does not confirm estimate updates");
+  actions.close();
+  expect(mutation.value).toBe(false);
+});
+it("rejects changed estimate/fix scope before opening a dialog", () => {
+  const { actions, button } = setup();
+  actions.estimates(chat, [{ id: 99 }], button);
+  expect(actions.dialog).toBeNull();
+  expect(actions.error).toContain("linked work items changed");
+  actions.fix(row({ sessions: [] }), chat, button, "build");
+  // The actual snapshot, not an arbitrary supplied row, validates the head.
+  actions.close();
+  actions.fix(row({ head: "obsolete" }), chat, button, "build");
+  expect(actions.dialog).toBeNull();
+  expect(actions.error).toContain("revision changed");
+});
+it("failed fix submissions are explicit and cannot be automatically retried", async () => {
+  const fetcher = vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ error: "The PR revision changed." }), {
+      status: 500,
+    }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, button } = setup();
+  actions.fix(row(), chat, button, "build");
+  await actions.confirm();
+  await actions.confirm();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(actions.dialog?.result).toContain("No automatic retry");
+  expect(actions.dialog?.finished).toBe(true);
+});
+it("unconfirmed delivery status is not reported as a successful fix", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ status: "unconfirmed" })),
+      ),
+  );
+  const { actions, button } = setup();
+  actions.fix(row(), chat, button, "build");
+  await actions.confirm();
+  expect(actions.dialog?.result).toContain("did not confirm");
+});
+it("auto-complete explicitly warns about merging and reads the confirmed state after the guarded POST", async () => {
+  const data = snapshot();
+  data.rows[0].checks.autocomplete.text = "On";
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response("{}"))
+    .mockResolvedValueOnce(new Response(JSON.stringify(data)));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, state, button } = setup();
+  actions.autocomplete(row(), button);
+  expect(actions.dialog?.description).toContain(
+    "may merge this PR automatically",
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+  await actions.confirm();
+  expect(fetcher.mock.calls[0][0]).toBe("/autocomplete");
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({
+    url: row().url,
+    expectedHead: "revision",
+    enabled: true,
+    expectedEnabled: false,
+  });
+  expect(fetcher.mock.calls[1][0]).toBe("/state");
+  expect(state.value?.rows[0].checks.autocomplete.text).toBe("On");
+});

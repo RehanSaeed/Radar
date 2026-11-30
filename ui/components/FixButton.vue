@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { fixAvailable } from "../../.github/extensions/scheduling-work/fixes.mjs";
+import type { Chat, FixKind, Row, Snapshot, Tooltip } from "../contracts";
+import { fixOwner } from "../presentation";
+import { useActions } from "../actions";
+import ActionButton from "./ActionButton.vue";
+const props = defineProps<{
+  row: Row;
+  chat: Chat;
+  state: Snapshot;
+  cardId: string;
+  kind: FixKind;
+}>();
+const actions = useActions();
+const owner = computed(() => fixOwner(props.state, props.row, props.chat));
+const issue = computed(() =>
+  props.kind === "build" ? "broken builds" : "merge conflicts",
+);
+const reason = computed(() =>
+  !actions.messaging
+    ? "This Copilot host does not expose chat messaging."
+    : !owner.value
+      ? "No verified owning chat is available."
+      : !props.row.head
+        ? "Refresh the dashboard to identify the PR revision."
+        : actions.busy
+          ? "A request is being submitted."
+          : "",
+);
+const tip = computed<Tooltip>(() => ({
+  source: "Agent action",
+  title: "Ask agent to fix " + issue.value,
+  fields: [
+    [
+      "Issue",
+      props.kind === "build" ? props.row.checks.build.text : "Merge conflicts",
+      "red",
+    ],
+    ["PR", "#" + props.row.id],
+    [
+      "Associated chat",
+      owner.value?.name || "Unavailable",
+      owner.value ? "green" : "gray",
+    ],
+    [
+      "Request",
+      reason.value || "Review, fix and validate",
+      reason.value ? "amber" : "green",
+    ],
+  ],
+  note: "Opens a confirmation with the exact request. It asks the associated agent to update this existing PR; it does not merge it or change auto-complete. Submission does not mean the issue is fixed.",
+}));
+function activate(button: HTMLButtonElement) {
+  if (owner.value) actions.fix(props.row, owner.value, button, props.kind);
+}
+</script>
+<template>
+  <ActionButton
+    v-if="fixAvailable(row, kind)"
+    :id="cardId + '-fix-' + kind"
+    class="fix-button"
+    :label="'Ask agent to fix ' + issue + ' for PR #' + row.id"
+    kind="fix"
+    :reason="reason"
+    :tip="tip"
+    @activate="activate"
+  />
+</template>

@@ -12,3 +12,5 @@
 *.pem
 *.pfx
 *.key
+coverage/
+.impeccable/
