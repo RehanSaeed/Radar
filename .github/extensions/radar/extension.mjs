@@ -8,6 +8,7 @@ import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } fr
 import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
+import { readJsonBody } from "./http.mjs";
 import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, connectionInterrupted, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, parseResult, prUrl, refreshInterval, refreshSelection, retainChecks, retainWorkItems, retryInterruptedRead, reviewApprovalColor, reviewParticipants, validateConfig, workItemRecord } from "./model.mjs";
 
 const servers = new Map();
@@ -450,12 +451,7 @@ async function startServer(dashboardId) {
                 return;
             }
             else if (req.method === "POST" && path === "/preferences") {
-                let body = "";
-                for await (const chunk of req) {
-                    body += chunk;
-                    if (Buffer.byteLength(body) > 1024) throw new Error("Request body is too large.");
-                }
-                const preferences = JSON.parse(body);
+                const preferences = await readJsonBody(req, 1024);
                 if (typeof preferences.autoRefreshEnabled !== "boolean" || Object.keys(preferences).length !== 1) throw new Error("Invalid refresh preference.");
                 const path = filePath(dashboardId) + ".preferences.json", temporary = path + "." + randomBytes(6).toString("hex") + ".tmp";
                 await mkdir(join(session.workspacePath, "radar-dashboards"), { recursive: true });
@@ -494,23 +490,13 @@ async function startServer(dashboardId) {
             }
             else if (req.method === "POST" && path === "/refresh") data = await refresh(dashboardId, new URL(req.url, "http://127.0.0.1").searchParams.get("manual") === "true");
             else if (req.method === "POST" && path === "/autocomplete") {
-                let body = "";
-                for await (const chunk of req) {
-                    body += chunk;
-                    if (Buffer.byteLength(body) > 4096) throw new Error("Request body is too large.");
-                }
-                data = await setAutocomplete(dashboardId, JSON.parse(body));
+                data = await setAutocomplete(dashboardId, await readJsonBody(req, 4096));
                 res.setHeader("Content-Type", "application/json; charset=utf-8");
                 res.end(JSON.stringify(data));
                 return;
             }
             else if (req.method === "POST" && ["/estimates", "/request-fix"].includes(path)) {
-                let body = "";
-                for await (const chunk of req) {
-                    body += chunk;
-                    if (Buffer.byteLength(body) > 65536) throw new Error("Request body is too large.");
-                }
-                data = await (path === "/estimates" ? requestEstimates : requestFix)(dashboardId, JSON.parse(body));
+                data = await (path === "/estimates" ? requestEstimates : requestFix)(dashboardId, await readJsonBody(req, 65536));
                 res.setHeader("Content-Type", "application/json; charset=utf-8");
                 res.end(JSON.stringify(data));
                 return;
