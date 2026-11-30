@@ -24,6 +24,23 @@ const activitySchema = z.nullish(
         awaiting_plan_approval: z.optional(z.unknown()),
     }),
 );
+const connectorResultSchema = z.looseObject({
+    isError: z.optional(z.boolean()),
+    structuredContent: z.optional(z.unknown()),
+    content: z.optional(
+        z.array(
+            z.looseObject({
+                type: z.string(),
+                text: z.optional(z.string()),
+            }),
+        ),
+    ),
+});
+const nativeResultSchema = z.looseObject({
+    resultType: z.string(),
+    textResultForLlm: z.optional(z.string()),
+    error: z.optional(z.string()),
+});
 type Session = z.infer<typeof sessionSchema>;
 type DiscoveredGroup = {
     id: string;
@@ -37,6 +54,61 @@ type DiscoveredGroup = {
         containerName: string | null;
     }[];
 };
+
+export function parseResult(input: unknown): unknown {
+    if (!input) throw new Error("The connector returned an error.");
+    const result = z.parse(connectorResultSchema, input);
+    if (result.isError) {
+        throw new Error(
+            result.content
+                ?.filter((item) => item.type === "text")
+                .map((item) => item.text)
+                .join("\n") || "The connector returned an error.",
+        );
+    }
+    if (result.structuredContent) return result.structuredContent;
+    const blocks = (result.content || [])
+        .filter((item) => item.type === "text")
+        .map((item) => {
+            if (item.text === undefined)
+                throw new Error(
+                    "The connector returned a text block without text.",
+                );
+            return item.text.trim();
+        });
+    const text = blocks.find(
+        (item) => item.startsWith("{") || item.startsWith("["),
+    );
+    if (!text) throw new Error("The connector returned no JSON data.");
+    return JSON.parse(text) as unknown;
+}
+
+export function parseNativeValue(input: unknown): unknown {
+    const result =
+        typeof input === "string" ? input : z.parse(nativeResultSchema, input);
+    if (typeof result !== "string" && result.resultType !== "success")
+        throw new Error(
+            result.error ||
+                result.textResultForLlm ||
+                "Copilot discovery was denied or failed.",
+        );
+    const text = typeof result === "string" ? result : result.textResultForLlm;
+    if (text === undefined)
+        throw new Error("Copilot discovery returned no text.");
+    const trimmed = text.trim();
+    const json =
+        trimmed.startsWith("[") || trimmed.startsWith("{")
+            ? trimmed
+            : trimmed.slice(trimmed.indexOf("\n[") + 1);
+    return JSON.parse(json) as unknown;
+}
+
+export function parseNativeResult(input: unknown): unknown[] {
+    const data = parseNativeValue(input);
+    if (!Array.isArray(data))
+        throw new Error("Expected Copilot's session list.");
+    return data as unknown[];
+}
 
 export function chatActivity(input: unknown) {
     const entry = z.parse(activitySchema, input);

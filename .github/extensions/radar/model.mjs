@@ -4,7 +4,7 @@ export { refreshInterval, workItemRefreshInterval, refreshSelection, prUrl } fro
 export { isRemovedWorkItem, prPresentation, reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
 export { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
 export { activityCalendar, githubCalendar } from "./calendar.mjs";
-export { chatActivity, groupSessions } from "./discovery.mjs";
+export { chatActivity, groupSessions, parseResult, parseNativeValue, parseNativeResult } from "./discovery.mjs";
 export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems, retainWorkItems } from "./work.mjs";
 
 export function connectionInterrupted(error) {
@@ -44,17 +44,6 @@ export function workItemRecord(record, organization) {
         originalEstimate: Number.isFinite(original) && original >= 0 ? original : null,
         url: `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(f["System.TeamProject"])}/_workitems/edit/${record.id}`,
     };
-}
-
-export function parseResult(result) {
-    if (!result || result.isError) {
-        throw new Error(result?.content?.filter(x => x.type === "text").map(x => x.text).join("\n") || "The connector returned an error.");
-    }
-    if (result.structuredContent) return result.structuredContent;
-    const blocks = result.content?.filter(x => x.type === "text").map(x => x.text.trim()) || [];
-    const text = blocks.find(x => x.startsWith("{") || x.startsWith("["));
-    if (!text) throw new Error("The connector returned no JSON data.");
-    return JSON.parse(text);
 }
 
 export function commentAuthors(pr, threads) {
@@ -235,19 +224,5 @@ export function validateConfig(config) {
     if (new Set(config.prs.map(x => x.id)).size !== config.prs.length) throw new Error("PR IDs must be unique.");
     if (!Array.isArray(config.workItemIds) || config.workItemIds.length > 150 || config.workItemIds.some(x => !Number.isSafeInteger(x) || x <= 0)) throw new Error("Supply up to 150 positive work item IDs.");
     return config;
-}
-
-export function parseNativeValue(result) {
-    if (typeof result !== "string" && result.resultType !== "success") throw new Error(result.error || result.textResultForLlm || "Copilot discovery was denied or failed.");
-    const text = typeof result === "string" ? result : result.textResultForLlm;
-    const trimmed = text.trim();
-    const json = trimmed.startsWith("[") || trimmed.startsWith("{") ? trimmed : trimmed.slice(trimmed.indexOf("\n[") + 1);
-    return JSON.parse(json);
-}
-
-export function parseNativeResult(result) {
-    const data = parseNativeValue(result);
-    if (!Array.isArray(data)) throw new Error("Expected Copilot's session list.");
-    return data;
 }
 
