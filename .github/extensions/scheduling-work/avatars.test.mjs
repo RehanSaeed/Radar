@@ -1,0 +1,151 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, readdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
+
+test("Azure avatar fetch coalesces sign-in reads and never sends its token to GitHub or redirects", async () => {
+    let reads = 0;
+    const fetchImage = createAzureAvatarFetch(async () => { reads++; return { accessToken: "test-placeholder" }; }, async (url, options) => {
+        if (url.includes("dev.azure.com")) {
+            assert.equal(options.headers.Authorization, "Bearer test-placeholder");
+            assert.equal(options.redirect, "manual");
+        } else assert.equal(options.headers?.Authorization, undefined);
+        return new Response("test");
+    });
+    await Promise.all([fetchImage("https://dev.azure.com/example/avatar/one"), fetchImage("https://dev.azure.com/example/avatar/two")]);
+    await fetchImage("https://avatars.githubusercontent.com/u/123");
+    assert.equal(reads, 1);
+    await assert.rejects(fetchImage("https://attacker.invalid/avatar"), /Unsupported avatar source/);
+});
+test("Azure sign-in failures are not remembered and do not become successful image responses", async () => {
+    let calls = 0;
+    const fetchImage = createAzureAvatarFetch(async () => {
+        if (++calls === 1) throw Error("Sign in required");
+        return { accessToken: "test-placeholder" };
+    }, async () => new Response("test"));
+    await assert.rejects(fetchImage("https://dev.azure.com/example/avatar"), /Sign in required/);
+    assert.equal((await fetchImage("https://dev.azure.com/example/avatar")).status, 200);
+    assert.equal(calls, 2);
+});
+
+const source = "https://avatars.githubusercontent.com/u/123";
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP9sAAAAASUVORK5CYII=", "base64");
+
+test("photo download timeouts start after request pacing and token acquisition", async context => {
+    const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
+    let downloadTimers = 0;
+    context.mock.method(AbortSignal, "timeout", () => { downloadTimers++; return new AbortController().signal; });
+    context.mock.method(globalThis, "fetch", async (_source, options) => {
+        assert.equal(downloadTimers, 1);
+        assert.equal(options.signal.aborted, false);
+        return new Response(png, { headers: { "content-type": "image/png" } });
+    });
+    const authenticated = createAzureAvatarFetch(async () => {
+        assert.equal(downloadTimers, 0, "token acquisition must not consume the image download budget");
+        return { accessToken: "test-placeholder" };
+    });
+    const cache = createAvatarCache(directory, async (source, options) => {
+        await Promise.resolve();
+        assert.equal(downloadTimers, 0, "waiting for request pacing must not consume the image download budget");
+        return authenticated(source, options);
+    });
+    try { assert.equal((await cache("https://dev.azure.com/example/avatar")).type, "image/png"); }
+    finally { await rm(directory, { recursive: true }); }
+});
+
+test("avatar requests coalesce and successful images survive cache recreation", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
+    let calls = 0;
+    const fetchImage = async () => { calls++; return new Response(png, { headers: { "content-type": "image/png" } }); };
+    try {
+        const cache = createAvatarCache(directory, fetchImage);
+        const [first, second] = await Promise.all([cache(source), cache(source)]);
+        assert.deepEqual(first, second);
+        assert.deepEqual(Buffer.from(first.content, "base64"), png);
+        assert.equal(calls, 1);
+        assert.deepEqual(await createAvatarCache(directory, fetchImage)(source), first);
+        assert.equal(calls, 1);
+    } finally { await rm(directory, { recursive: true }); }
+});
+
+test("cache-only avatar reads do not request credentials or consume remote request capacity", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
+    let calls = 0;
+    const cache = createAvatarCache(directory, async () => { calls++; return new Response(png, { headers: { "content-type": "image/png" } }); });
+    try {
+        assert.equal(await cache.peek(source), null);
+        assert.equal(calls, 0);
+        const image = await cache(source);
+        assert.deepEqual(await cache.peek(source), image);
+        assert.equal(calls, 1);
+    } finally { await rm(directory, { recursive: true }); }
+});
+test("sign-in failures are not retained and a subsequent successful request recovers immediately", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
+    let calls = 0;
+    const fetchImage = async (_url, options) => {
+        calls++;
+        assert.equal(options.redirect, "manual");
+        return calls === 1 ? new Response("<html>Sign in</html>", { status: 203, headers: { "content-type": "text/html" } }) : new Response(png, { headers: { "content-type": "image/png" } });
+    };
+    try {
+        const cache = createAvatarCache(directory, fetchImage);
+        await assert.rejects(cache(source), /signed-in image connection/);
+        assert.deepEqual(await readdir(directory), []);
+        assert.equal((await cache(source)).type, "image/png");
+        assert.equal(calls, 2);
+    } finally { await rm(directory, { recursive: true }); }
+});
+
+test("legacy negative records are evicted and undecodable photos can be invalidated", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
+    let calls = 0;
+    try {
+        await writeFile(join(directory, createHash("sha256").update(source).digest("hex") + ".json"), JSON.stringify({ error: "Old sign-in failure", until: Date.now() + 600000 }));
+        const cache = createAvatarCache(directory, async () => { calls++; return new Response(png, { headers: { "content-type": "image/png" } }); });
+        assert.equal((await cache(source)).error, undefined);
+        assert.equal(calls, 1);
+        await cache.invalidate(source);
+        assert.deepEqual(await readdir(directory), []);
+        await cache(source);
+        assert.equal(calls, 2);
+    } finally { await rm(directory, { recursive: true }); }
+});
+
+test("Azure DevOps SVG avatars are cached across restarts without accepting HTML or XML entities", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="16" fill="#287d36"/></svg>';
+    let calls = 0, content = svg;
+    const fetchImage = async () => { calls++; return new Response(content, { headers: { "content-type": "image/svg+xml" } }); };
+    try {
+        const cache = createAvatarCache(directory, fetchImage);
+        const image = await cache(source);
+        assert.equal(image.type, "image/svg+xml");
+        assert.equal(Buffer.from(image.content, "base64").toString(), svg);
+        assert.deepEqual(await createAvatarCache(directory, fetchImage)(source), image);
+        assert.equal(calls, 1);
+        await cache.invalidate(source);
+        for (content of ["<html>Sign in</html>", '<!DOCTYPE svg [<!ENTITY file SYSTEM "file:///test">]>' + svg]) {
+            await assert.rejects(cache(source), /not a valid image/);
+        }
+    } finally { await rm(directory, { recursive: true }); }
+});
+
+test("avatar caching rejects unsafe sources and HTML disguised as an image", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
+    let calls = 0;
+    try {
+        const cache = createAvatarCache(directory, async () => {
+            calls++;
+            return new Response("<html>Not a photo</html>", { headers: { "content-type": "image/png" } });
+        });
+        for (const url of ["http://dev.azure.com/avatar", "https://dev.azure.com.attacker.invalid/avatar", "https://user:password@dev.azure.com/avatar", "https://dev.azure.com:8443/avatar"]) {
+            await assert.rejects(cache(url), /Unsupported avatar source/);
+        }
+        assert.equal(calls, 0);
+        await assert.rejects(cache(source), /not a valid image/);
+    } finally { await rm(directory, { recursive: true }); }
+});
