@@ -148,6 +148,47 @@ try {
     .parse(await cache("https://avatars.githubusercontent.com/u/123"));
   assert.equal(cached.type, "image/png");
   assert.deepEqual(Buffer.from(cached.content, "base64"), image);
+  const estimates = z
+    .object({
+      deliverChatRequest: z.custom<
+        (
+          request: {
+            chat: { id: string; url: string; name: string };
+            message: string;
+          },
+          execute: (input: {
+            session_id: string | undefined;
+            message: string;
+            delivery_mode: "immediate";
+          }) => Promise<unknown>,
+        ) => unknown
+      >((value) => typeof value === "function"),
+    })
+    .parse(
+      (await import(
+        pathToFileURL(join(installed, "estimates.mjs")).href
+      )) as unknown,
+    );
+  const delivery = z
+    .object({ status: z.string() })
+    .parse(
+      await estimates.deliverChatRequest(
+        {
+          chat: {
+            id: "synthetic",
+            url: "ghapp://session/synthetic",
+            name: "Synthetic",
+          },
+          message: "Synthetic request",
+        },
+        () =>
+          Promise.resolve({
+            resultType: "success",
+            textResultForLlm: '{"status":"accepted"}',
+          }),
+      ),
+    );
+  assert.equal(delivery.status, "submitted");
   for (const entry of await readdir(installed, {
     recursive: true,
     withFileTypes: true,
