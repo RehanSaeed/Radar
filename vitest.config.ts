@@ -6,6 +6,7 @@ export default mergeConfig(
   defineConfig({
     root: ".",
     test: {
+      maxWorkers: 2,
       restoreMocks: true,
       unstubGlobals: true,
       projects: [
