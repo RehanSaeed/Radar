@@ -168,3 +168,23 @@ it("accepts live-activity identities without requiring discovery-only names and 
   );
   await expect(request("/activity", activitySchema)).resolves.toEqual(data);
 });
+it("accepts native ungrouped snapshots with a null coordination-group link", async () => {
+  const original = snapshot();
+  const data = {
+    ...original,
+    groups: [
+      {
+        id: "ungrouped",
+        name: "Ungrouped chats",
+        url: null,
+        kind: "No exposed project association",
+        chats: original.groups?.flatMap((group) => group.chats),
+      },
+    ],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+  );
+  await expect(request("/state", snapshotSchema)).resolves.toEqual(data);
+});

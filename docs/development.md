@@ -115,6 +115,24 @@ owns calendar selection, and `ConversationList` owns readiness filtering and
 collapse state while emitting the shared inventory query. `SectionHeading`
 provides their common chapter presentation.
 
+`ChatCard` owns conversation presentation and selected-PR navigation, emitting
+collapse requests to `ConversationList`.
+`PullRequestPanel` renders the selected PR's status, conflict action and signal
+grid without owning its caller's tab selection. Its native root accepts the
+caller's tab-panel attributes, while evidence/action IDs are generated internally.
+Its grid layout uses its own public root class on each signal, never a private
+`SignalTile` selector. `AutocompleteButton` owns its confirmation trigger,
+revision/freshness guards and focus-return identity; read-only signal evidence
+does not require a mutation provider. Its parent positions the otherwise inline
+button through a public root layout class.
+
+Conversation searches use the same scoped work-item associations as card
+summaries and estimate requests. A numeric work-item ID is not a cross-organization
+identity; do not rebuild that relationship with an ID-only filter.
+Native ungrouped/coordinator-without-link records use a nullable group URL.
+Validate that representation without inventing a destination or dropping chats;
+`SafeLink` renders the heading as text when no link is exposed.
+
 Components use explicit typed props, models and events. Their BEM styles are
 scoped; lint rejects unscoped SFC styles. Internal accessible labels use
 per-instance IDs so repeated components do not collide. Keep native DOM defaults,

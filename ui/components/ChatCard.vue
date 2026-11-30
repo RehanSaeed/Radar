@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from "vue";
 import { linkedChatWorkItems } from "../../.github/extensions/scheduling-work/estimates.mjs";
-import {
-  prPresentation,
-  remainingWorkTotal,
-  visibleColumns,
-} from "../../.github/extensions/scheduling-work/model.mjs";
+import { remainingWorkTotal } from "../../.github/extensions/scheduling-work/model.mjs";
 import type { Activity, Card, Row, Snapshot } from "../contracts";
 import { distribution, formatWork, statusClass } from "../presentation";
 import { hideTooltip } from "../tooltip";
@@ -15,10 +11,7 @@ import ChatActivity from "./ChatActivity.vue";
 import WorkMosaic from "./WorkMosaic.vue";
 import ProgressMark from "./ProgressMark.vue";
 import EstimateButton from "./EstimateButton.vue";
-import FixButton from "./FixButton.vue";
-import SignalTile from "./SignalTile.vue";
-import SignalIcon from "./SignalIcon.vue";
-import ValueBar from "./ValueBar.vue";
+import PullRequestPanel from "./PullRequestPanel.vue";
 const props = defineProps<{
   /** Primary workstream identity, related conversations and associated PRs. */
   card: Card;
@@ -54,11 +47,6 @@ const counts = computed(() =>
   active.value
     ? distribution(active.value)
     : { green: 0, amber: 0, red: 0, gray: 8 },
-);
-const presentation = computed(() =>
-  active.value
-    ? prPresentation(active.value.status, active.value.mergeStatus)
-    : null,
 );
 const chat = computed(() => {
   const entry =
@@ -103,12 +91,6 @@ const original = computed(() =>
     ? (total.value.originalUnknown ? "≥ " : "") +
       formatWork(total.value.originalEstimate)
     : "?",
-);
-const meterParts = computed(() =>
-  Object.entries(counts.value).map(([color, count]) => ({
-    color: color as keyof typeof counts.value,
-    count,
-  })),
 );
 const tabs = computed(() =>
   props.card.prs.map((row) => {
@@ -260,48 +242,13 @@ const tabKey = (event: KeyboardEvent, index: number) => {
             >
           </button>
         </div>
-        <div
+        <PullRequestPanel
           :id="id + '-pr-panel'"
-          class="chat-card__pr-panel"
           v-bind="panelAttrs"
-        >
-          <div class="chat-card__pr chat-card__pr-title">
-            <span
-              class="chat-card__pr-badge"
-              :class="'chat-card__pr-badge--' + presentation?.tone"
-              >{{ presentation?.label }}</span><SafeLink
-              class="chat-card__link"
-              :href="active.url"
-              >#{{ active.id }} · {{ active.title }}</SafeLink
-            >
-          </div>
-          <div v-if="presentation?.conflict" class="chat-card__merge-warning">
-            <SignalIcon kind="diff" /><span>Merge conflicts</span
-            ><FixButton
-              :row="active"
-              :chat="card.chat"
-              :state="state"
-              :card-id="id"
-              kind="conflicts"
-            />
-          </div>
-          <ValueBar class="chat-card__meter" :parts="meterParts" />
-          <div class="chat-card__checks">
-            <SignalTile
-              v-for="[key, label] in visibleColumns(
-                active.checks,
-                state.columns,
-              )"
-              :key="active.url + key"
-              :row="active"
-              :signal="key"
-              :label="label"
-              :chat="card.chat"
-              :state="state"
-              :card-id="id"
-            />
-          </div>
-        </div>
+          :row="active"
+          :chat="card.chat"
+          :state="state"
+        />
       </template>
       <div v-else class="chat-card__pr">
         <p class="u-muted">No linked PR data</p>
@@ -363,26 +310,6 @@ const tabKey = (event: KeyboardEvent, index: number) => {
 .chat-card__pr {
   padding: 0 1.375rem;
 }
-.chat-card__pr .chat-card__link {
-  display: block;
-  text-decoration: none;
-  font-weight: 600;
-  line-height: 1.45;
-}
-.chat-card__pr .chat-card__link:hover {
-  text-decoration: underline;
-}
-.chat-card__pr-title {
-  margin-block-end: 0.875rem;
-}
-.chat-card__pr-title > .chat-card__link {
-  display: inline;
-}
-.chat-card__pr-title .chat-card__pr-badge {
-  margin-inline-end: var(--space-2);
-  vertical-align: middle;
-  white-space: nowrap;
-}
 .chat-card__pr-tabs {
   display: flex;
   gap: var(--space-1);
@@ -424,40 +351,6 @@ const tabKey = (event: KeyboardEvent, index: number) => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chat-card__pr-badge {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 1.375rem;
-  padding: 2px 0.625rem;
-  border-radius: 0.75rem;
-  background: #656565;
-  color: #fff;
-  font:
-    600 0.75rem/1.125rem "Segoe UI",
-    sans-serif;
-}
-.chat-card__pr-badge.chat-card__pr-badge--active {
-  background: #0078d4;
-}
-.chat-card__pr-badge.chat-card__pr-badge--completed {
-  background: #107c10;
-}
-.chat-card__pr-badge.chat-card__pr-badge--abandoned {
-  background: #605e5c;
-}
-.chat-card__merge-warning {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5625rem;
-  margin: 0 1.375rem 0.875rem;
-  padding: var(--space-3);
-  border: 1px solid #d13438;
-  border-radius: 0.25rem;
-  background: color-mix(in srgb, #fde7e9 85%, var(--canvas-background));
-  color: #a4262c;
-  font-weight: 600;
-}
 .chat-card__work-links {
   display: flex;
   flex-wrap: wrap;
@@ -495,22 +388,6 @@ const tabKey = (event: KeyboardEvent, index: number) => {
   gap: 0.375rem;
   margin-block-start: 0.375rem;
   font-size: 0.6875rem;
-}
-.chat-card__meter {
-  display: flex;
-  block-size: 0.625rem;
-  background: var(--surface);
-}
-.chat-card__checks {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  background: var(--line);
-  border-block-start: 1px solid var(--line);
-  border-block-end: 1px solid var(--line);
-}
-.chat-card__checks > .signal-tile:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
 }
 .chat-card {
   transition:
