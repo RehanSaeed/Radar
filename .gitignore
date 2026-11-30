@@ -33,6 +33,7 @@ tests/e2e/**/*-snapshots/
 
 # Personal/runtime material is never part of the extension source.
 **/scheduling-dashboards/
+**/radar-dashboards/
 **/azure-auth/
 **/.azure/
 **/artifacts/

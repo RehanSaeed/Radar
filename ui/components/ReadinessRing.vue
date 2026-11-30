@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
-import { readinessArcs } from "../../.github/extensions/scheduling-work/model.mjs";
+import { readinessArcs } from "../../.github/extensions/radar/model.mjs";
 import type { Color, Tooltip } from "../contracts";
 import { vTooltip } from "../tooltip";
 const props = defineProps<{

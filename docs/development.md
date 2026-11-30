@@ -11,7 +11,7 @@ connections; this repository is not a shared dashboard backend.
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/scheduling-work
+> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/radar
 > for my user.
 
 Use the repository-folder installer, not the Gist installer.
@@ -31,13 +31,32 @@ Do not make the repository public to work around an account-access policy.
 
 ## First use
 
+The provider declares **Radar** as its canvas discovery label and panel title,
+with a bundled `radar.png` icon resolved relative to `extension.mjs` by the SDK's
+canvas `icon` metadata. Keep that file in manual installation copies as well as
+`web/`. This does not add a custom top-level navigation item to Copilot.
+App-wide sidebar listing and host icon rendering are not verified; metadata
+registration alone does not establish that the app displays them. The extension
+folder, manifest name and canvas ID are all `radar`.
+
+When replacing the older extension, stop/remove its installed copy through
+Copilot's extension controls before installing Radar. Old open panels must be
+reopened using the `radar` canvas ID. Radar starts fresh in `radar-dashboards`
+without reading, migrating or deleting the older extension's saved state.
+Discover and configure your own projects in the new dashboard; state is not
+transferred between users or artifact workspaces.
+
 1. Connect the Azure DevOps MCP server using your own account.
-2. Ask Copilot to open the `scheduling-work` canvas with `dashboardId` set
-   to `scheduling`, discover your coordination groups, and configure the
+2. Ask Copilot to open the `radar` canvas with `dashboardId` set
+   to `default`, discover your coordination groups, and configure the
    project and PRs you want to monitor.
 3. Optional GitHub contribution calendars use your own GitHub CLI accounts.
    Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
+
+`default` is only a neutral local dashboard ID, not a project selection.
+Radar discovers each user's own coordination groups through that user's
+Copilot session; no project is preselected or embedded in the installed files.
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
@@ -73,7 +92,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Commit updated `.github/extensions/scheduling-work/web/index.html` whenever
+Commit updated `.github/extensions/radar/web/index.html` whenever
 UI source or build dependencies change. CI rebuilds and rejects drift. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
@@ -143,7 +162,7 @@ parents must not target a child's private classes. The application mounts one
 shared evidence-popover host and mutation-dialog host per document.
 
 The SDK entry point remains
-`.github/extensions/scheduling-work/extension.mjs`. It serves the compiled
+`.github/extensions/radar/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown
 and confirmation boundaries. **The SDK is supplied by Copilot, never bundled
 or installed by npm.** Declaration files type the shared model's UI-facing
@@ -151,7 +170,8 @@ contracts without converting the runtime entry point to TypeScript.
 
 `npm run check:package` copies the extension into an isolated temporary
 installation, substitutes only the SDK connection, and opens the real provider.
-It checks self-contained assets, loopback/token/CSP behavior and API responses
+It checks Radar discovery/panel metadata, the packaged PNG, preserved dashboard
+labels, self-contained assets, loopback/token/CSP behavior and API responses
 without reading user state or connecting to Azure DevOps. `npm run test:browser`
 also drives that built page in Chromium with synthetic data. This does not claim
 to exercise the Copilot app's installer, real SDK routing or authenticated ADO

@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 // Exercise only an isolated copy, never the user's installed extension or state.
 const temporary = await mkdtemp(join(tmpdir(), "radar-package-"));
-const installed = join(temporary, "scheduling-work");
+const installed = join(temporary, "radar");
 const workspace = join(temporary, "artifacts");
 const preview = process.argv.includes("--preview");
 if (preview) {
@@ -32,7 +32,7 @@ if (preview) {
 let canvas, opened, hooks;
 try {
   await cp(
-    new URL("../.github/extensions/scheduling-work/", import.meta.url),
+    new URL("../.github/extensions/radar/", import.meta.url),
     installed,
     {
       recursive: true,
@@ -49,16 +49,16 @@ try {
     /<script[^>]+src=|<link[^>]+(?:href=.*\.css|rel="modulepreload")|@microsoft\/copilot-sdk|sourceMappingURL/,
   );
   assert.doesNotMatch(html, /localhost:5173|\/@vite|\/main\.ts/);
-  await mkdir(join(workspace, "scheduling-dashboards"), { recursive: true });
+  await mkdir(join(workspace, "radar-dashboards"), { recursive: true });
   const chat = {
     id: "chat",
     name: "Synthetic conversation",
     url: "ghapp://session/chat",
   };
   const { columns, workItemRecord } =
-    await import("../.github/extensions/scheduling-work/model.mjs");
+    await import("../.github/extensions/radar/model.mjs");
   await writeFile(
-    join(workspace, "scheduling-dashboards", "synthetic.json"),
+    join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify({
       config: null,
       rows: [
@@ -129,10 +129,25 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   await import(pathToFileURL(join(installed, "extension.mjs")).href);
   canvas = globalThis.__radarPackageCanvas;
   assert.ok(canvas, "MJS provider registers against the SDK runtime boundary");
+  assert.equal(canvas.id, "radar");
+  assert.equal(canvas.displayName, "Radar");
+  assert.equal(
+    JSON.parse(
+      await readFile(join(installed, "copilot-extension.json"), "utf8"),
+    ).name,
+    "radar",
+  );
+  assert.equal(canvas.icon, "radar.png");
+  const icon = await readFile(join(installed, canvas.icon));
+  assert.equal(icon.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(icon.toString("ascii", 12, 16), "IHDR");
+  assert.equal(icon.readUInt32BE(16), 64);
+  assert.equal(icon.readUInt32BE(20), 64);
   opened = await canvas.open({
     instanceId: "package-test",
     input: { dashboardId: "synthetic" },
   });
+  assert.equal(opened.title, "Radar");
   assert.match(opened.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
   const response = await fetch(opened.url);
   assert.match(
@@ -153,6 +168,32 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     })
   ).json();
   assert.equal(state.groups[0].name, "Synthetic group");
+  const saved = JSON.parse(
+    await readFile(
+      join(workspace, "radar-dashboards", "synthetic.json"),
+      "utf8",
+    ),
+  );
+  saved.config = { title: "Synthetic portfolio", prs: [], workItemIds: [] };
+  await writeFile(
+    join(workspace, "radar-dashboards", "synthetic.json"),
+    JSON.stringify(saved),
+  );
+  assert.equal(
+    (
+      await canvas.open({
+        instanceId: "package-test",
+        input: { dashboardId: "synthetic" },
+      })
+    ).title,
+    "Radar",
+  );
+  const snapshot = await canvas.actions
+    .find((action) => action.name === "get_snapshot")
+    .handler({ instanceId: "package-test" });
+  assert.equal(snapshot.config.title, "Synthetic portfolio");
+  assert.equal(snapshot.groups[0].name, "Synthetic group");
+  assert.deepEqual(await readdir(workspace), ["radar-dashboards"]);
   assert.equal((await fetch(opened.url + "web/index.html")).status, 403);
   assert.equal((await fetch(opened.url + "model.mjs")).status, 403);
   assert.equal(
@@ -178,6 +219,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(opened.url);
+      assert.equal(await page.title(), "GitHub Copilot Radar");
+      await page
+        .getByRole("navigation", { name: "Page navigation" })
+        .getByRole("link", { name: "Radar", exact: true })
+        .waitFor();
+      assert.deepEqual(
+        await page.evaluate(
+          async (source) => {
+            const image = new Image();
+            image.src = source;
+            await image.decode();
+            return [image.naturalWidth, image.naturalHeight];
+          },
+          "data:image/png;base64," + icon.toString("base64"),
+        ),
+        [64, 64],
+      );
       await page
         .getByRole("heading", { name: "Synthetic group", exact: false })
         .waitFor();

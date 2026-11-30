@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { reviewApprovalText } from "../../.github/extensions/scheduling-work/model.mjs";
+import { reviewApprovalText } from "../../.github/extensions/radar/model.mjs";
 import type { Chat, Color, Row, Signal, Snapshot, Tooltip } from "../contracts";
 import { evidenceSource, statusClass } from "../presentation";
 import { vTooltip } from "../tooltip";

@@ -60,3 +60,6 @@
 *.md text eol=lf
 *.[cC][mM][dD] text eol=crlf
 *.[bB][aA][tT] text eol=crlf
+
+# The repository-folder installer needs the icon bytes, not an LFS pointer.
+.github/extensions/radar/radar.png -filter -diff -merge -text
