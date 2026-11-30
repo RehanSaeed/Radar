@@ -3,6 +3,7 @@ import {
   refreshInterval,
   workItemRefreshInterval,
   refreshSelection,
+  refreshProjectSelection,
   prUrl
 } from "./requests.mjs";
 import {
@@ -96,6 +97,7 @@ export {
   prUrl,
   readinessArcs,
   refreshInterval,
+  refreshProjectSelection,
   refreshSelection,
   remainingWorkTotal,
   retainChecks,

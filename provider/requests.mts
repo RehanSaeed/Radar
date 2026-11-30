@@ -41,9 +41,23 @@ export function refreshSelection(
     manual = false,
     now = Date.now(),
 ) {
+    return refreshProjectSelection(
+        config.projects || [config],
+        previous,
+        manual,
+        now,
+    );
+}
+
+export function refreshProjectSelection(
+    projects: RefreshProject[],
+    previous: RefreshSnapshot,
+    manual = false,
+    now = Date.now(),
+) {
     const urls = [
         ...new Set(
-            (config.projects || [config]).flatMap((project) =>
+            projects.flatMap((project) =>
                 project.prs.map((pr) => prUrl(project, pr.id)),
             ),
         ),

@@ -4,9 +4,17 @@ function prUrl(config, id) {
   return `https://dev.azure.com/${encodeURIComponent(config.organization)}/${encodeURIComponent(config.project)}/_git/${encodeURIComponent(config.repository)}/pullrequest/${String(id)}`;
 }
 function refreshSelection(config, previous, manual = false, now = Date.now()) {
+  return refreshProjectSelection(
+    config.projects || [config],
+    previous,
+    manual,
+    now
+  );
+}
+function refreshProjectSelection(projects, previous, manual = false, now = Date.now()) {
   const urls = [
     ...new Set(
-      (config.projects || [config]).flatMap(
+      projects.flatMap(
         (project) => project.prs.map((pr) => prUrl(project, pr.id))
       )
     )
@@ -92,6 +100,7 @@ export {
   createRequestScheduler,
   prUrl,
   refreshInterval,
+  refreshProjectSelection,
   refreshSelection,
   workItemRefreshInterval
 };

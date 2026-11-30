@@ -3,6 +3,7 @@ export {
     refreshInterval,
     workItemRefreshInterval,
     refreshSelection,
+    refreshProjectSelection,
     prUrl,
 } from "./requests.mjs";
 export {

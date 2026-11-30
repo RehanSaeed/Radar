@@ -18,7 +18,8 @@ import { writeJsonAtomically } from "./persistence.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
-import { columns, refreshInterval, refreshSelection, validateConfig } from "./model.mjs";
+import { createRefreshController } from "./refresh-controller.mjs";
+import { columns, validateConfig } from "./model.mjs";
 
 const servers = new Map();
 const pending = new Map();
@@ -38,6 +39,7 @@ const setAutocomplete = createAutocompleteController(call, load, save, pending, 
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
+const refresh = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff);
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
@@ -47,50 +49,6 @@ function filePath(id) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) throw new CanvasError("invalid_dashboard_id", "Invalid dashboard ID.");
     if (!session.workspacePath) throw new CanvasError("workspace_unavailable", "The runtime did not provide an artifact workspace.");
     return join(session.workspacePath, "radar-dashboards", id + ".json");
-}
-
-async function refresh(id, manual = false) {
-    if (pending.has(id)) return pending.get(id);
-    if (mutatingDashboards.has(id)) return load(id);
-    const job = (async () => {
-        const old = await load(id);
-        const config = validateConfig(old.config || { title: "Radar", prs: [], workItemIds: [] });
-        if (old.nextRefreshAt > Date.now()) {
-            for (const project of config.projects || [config]) organizationBackoff.set(project.organization?.toLowerCase(), old.nextRefreshAt);
-            return { ...old, errors: [...new Set([...(old.errors || []), "Azure DevOps requested a cooldown; cached records remain visible until " + new Date(old.nextRefreshAt).toLocaleTimeString() + "."])] };
-        }
-        if (!manual && old.autoRefreshEnabled === false) return old;
-        const cacheInterval = manual ? 60000 : refreshInterval;
-        if (old.updatedAt && Date.now() - Date.parse(old.updatedAt) < cacheInterval) return old;
-        const startedAt = new Date().toISOString();
-        const rows = [], workItems = [], errors = [];
-        let groups = old.groups || [];
-        try { groups = await discoverProjects(); }
-        catch (error) { errors.push(`Copilot group discovery: ${error.message}`); }
-        const projects = config.projects || [config];
-        const selection = refreshSelection(config, old, manual);
-        for (const project of projects) {
-            const data = await fetchProject(project, old, selection);
-            rows.push(...data.rows);
-            workItems.push(...data.workItems);
-            errors.push(...data.errors);
-        }
-        const byUrl = new Map();
-        for (const row of rows) {
-            const previous = byUrl.get(row.url);
-            if (previous) row.sessions = [...new Map([...previous.sessions, ...row.sessions].map(chat => [chat.url, chat])).values()];
-            byUrl.set(row.url, row);
-        }
-        const uniqueRows = [...byUrl.values()];
-        const uniqueItems = [...new Map(workItems.map(item => [item.url, item])).values()];
-        const nextRefreshAt = Math.max(0, ...projects.map(project => organizationBackoff.get(project.organization?.toLowerCase()) || 0));
-        const workItemsAttemptedAt = selection.refreshWorkItems ? startedAt : old.workItemsAttemptedAt || old.updatedAt || startedAt;
-        const data = { config, groups, rows: uniqueRows, workItems: uniqueItems, errors, startedAt, updatedAt: new Date().toISOString(), nextRefreshAt, workItemsAttemptedAt };
-        await save(id, data);
-        return load(id);
-    })();
-    pending.set(id, job);
-    try { return await job; } finally { pending.delete(id); }
 }
 
 async function requestEstimates(dashboardId, input) {
