@@ -70,9 +70,13 @@ export async function retryInterruptedRead<T>(
 }
 
 type RetainedCheck = {
+    color?: string;
+    text?: string;
     detail?: string;
     observedAt?: string;
     revision?: string;
+    stale?: boolean;
+    refreshError?: string;
 };
 
 export function retainChecks<T extends RetainedCheck>(
@@ -82,7 +86,7 @@ export function retainChecks<T extends RetainedCheck>(
     observedAt?: string,
     revision?: string,
 ) {
-    const retained = { ...checks };
+    const retained: Partial<Record<string, T & RetainedCheck>> = { ...checks };
     for (const key of keys) {
         if (!previous?.[key]) continue;
         retained[key] = {

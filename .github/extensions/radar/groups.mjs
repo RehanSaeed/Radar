@@ -1,6 +1,6 @@
 function dashboardGroups(snapshot) {
-  let groups = snapshot.groups;
-  if (!groups?.length) {
+  let groups = snapshot.groups || [];
+  if (!groups.length) {
     const chats = [
       ...new Map(
         (snapshot.rows || []).flatMap((row) => row.sessions || []).map((chat) => [chat.url, chat])

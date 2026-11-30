@@ -1,10 +1,33 @@
-import type { Card, Chat, Group, Row, Snapshot } from "../ui/contracts";
+import type { Group, Row, Snapshot } from "../ui/contracts";
+
+type ChatIdentity = { id?: string; url?: string | null };
+type GroupIdentity<C extends ChatIdentity> = {
+    id: string;
+    name?: string;
+    kind?: string;
+    url?: string | null;
+    chats: C[];
+};
+type RowIdentity = { url?: string; sessions?: ChatIdentity[] };
+type GroupSnapshot<C extends ChatIdentity> = {
+    groups?: GroupIdentity<C>[];
+    rows?: { sessions?: C[] }[];
+    config?: {
+        projectSession?: { name?: string; url?: string | null };
+    } | null;
+};
 
 export function dashboardGroups(
     snapshot: Omit<Snapshot, "rows"> & { rows?: Row[] },
-): Group[] {
-    let groups = snapshot.groups;
-    if (!groups?.length) {
+): Group[];
+export function dashboardGroups<C extends ChatIdentity>(
+    snapshot: GroupSnapshot<C>,
+): GroupIdentity<C>[];
+export function dashboardGroups<C extends ChatIdentity>(
+    snapshot: GroupSnapshot<C>,
+): GroupIdentity<C>[] {
+    let groups: GroupIdentity<C>[] = snapshot.groups || [];
+    if (!groups.length) {
         const chats = [
             ...new Map(
                 (snapshot.rows || [])
@@ -35,7 +58,10 @@ export function dashboardGroups(
     }));
 }
 
-export function selectedGroupRows(groups: Group[], rows: Row[]): Row[] {
+export function selectedGroupRows<R extends RowIdentity>(
+    groups: GroupIdentity<ChatIdentity>[],
+    rows: R[],
+): R[] {
     const urls = new Set(
         groups
             .flatMap((group) => [
@@ -59,8 +85,13 @@ export function selectedGroupRows(groups: Group[], rows: Row[]): Row[] {
     );
 }
 
-export function groupChatPrs(groups: Group[], rows: Row[]): Card[] {
-    const indexed = new Map<string | Chat, Omit<Card, "chats">>();
+export function groupChatPrs<C extends ChatIdentity, R extends RowIdentity>(
+    groups: GroupIdentity<C>[],
+    rows: R[],
+) {
+    type Entry = { chat: C; groupId: string; prs: R[] };
+    type Card = Entry & { chats: C[] };
+    const indexed = new Map<string | C, Entry>();
     for (const group of groups)
         for (const chat of group.chats) {
             const key = chat.id || chat.url || chat,

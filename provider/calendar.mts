@@ -5,8 +5,9 @@ export function githubCalendar(
         | (Omit<GithubActivity, "sources"> & {
               sources?: GithubActivity["sources"];
           })
+        | null
         | undefined,
-    dates: Day[],
+    dates: Pick<Day, "date">[],
 ) {
     if (!activity?.sources?.length) return null;
     const sources = [
@@ -49,7 +50,10 @@ export function githubCalendar(
     };
 }
 
-export function activityCalendar(rows: Row[], now = new Date()) {
+export function activityCalendar(
+    rows: Pick<Row, "evidence">[],
+    now = new Date(),
+) {
     const today = new Date(
         Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
     );
