@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId, watch } from "vue";
+import { linkedChatWorkItems } from "../../.github/extensions/scheduling-work/estimates.mjs";
 import type {
   Activity,
   Card,
@@ -50,9 +51,9 @@ const visible = computed(() =>
               row.title,
               ...chats.map((item) => item.name),
               ...row.workItemIds,
-              ...(props.state?.workItems || [])
-                .filter((item) => row.workItemIds.includes(item.id))
-                .map((item) => item.title),
+              ...linkedChatWorkItems([row], props.state?.workItems || []).map(
+                (item) => item.title,
+              ),
             ]
               .join(" ")
               .toLowerCase()

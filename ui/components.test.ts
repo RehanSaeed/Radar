@@ -15,6 +15,10 @@ import SafeLink from "./components/SafeLink.vue";
 import GroupSelector from "./components/GroupSelector.vue";
 import ProjectActivity from "./components/ProjectActivity.vue";
 import ConversationList from "./components/ConversationList.vue";
+import PullRequestPanel from "./components/PullRequestPanel.vue";
+import AutocompleteButton from "./components/AutocompleteButton.vue";
+import SignalTile from "./components/SignalTile.vue";
+import ConfirmationDialog from "./components/ConfirmationDialog.vue";
 import {
   dashboardGroups,
   groupChatPrs,
@@ -331,6 +335,12 @@ it("keyed cards preserve open evidence, PR selection and focus on incremental re
   expect(wrapper.findAll('[role="tab"]')[1].attributes("aria-selected")).toBe(
     "true",
   );
+  const selectedTab = wrapper.findAll('[role="tab"]')[1];
+  const panel = wrapper.get('[role="tabpanel"]');
+  expect(panel.attributes("id")).toBe(selectedTab.attributes("aria-controls"));
+  expect(panel.attributes("aria-labelledby")).toBe(
+    selectedTab.attributes("id"),
+  );
   const evidence = wrapper.get<HTMLDetailsElement>(
     '[data-signal="build"] details',
   );
@@ -355,6 +365,140 @@ it("keyed cards preserve open evidence, PR selection and focus on incremental re
   );
   expect(evidence.element.open).toBe(true);
   expect(document.activeElement).toBe(focused.element);
+});
+it("PR panels own unique evidence controls and preserve open details across row refreshes", async () => {
+  const data = snapshot();
+  const current = ref(row({ mergeStatus: "conflicts" }));
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(PullRequestPanel, { row: current.value, chat, state: data }),
+          h(PullRequestPanel, { row: data.rows[0], chat, state: data }),
+        ]),
+    ),
+    provided(data),
+  );
+  const [first, second] = host.findAllComponents(PullRequestPanel);
+  const ids = host.findAll("[id]").map((element) => element.attributes("id"));
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(first.text()).toContain("Merge conflicts");
+  expect(second.text()).not.toContain("Merge conflicts");
+  const evidence = first.get<HTMLDetailsElement>(
+    '[data-signal="build"] details',
+  );
+  evidence.element.open = true;
+  current.value = {
+    ...current.value,
+    title: "Refreshed selected PR",
+    mergeStatus: "succeeded",
+    status: "Completed",
+  };
+  await flushPromises();
+  expect(first.text()).toContain("Refreshed selected PR");
+  expect(first.text()).not.toContain("Merge conflicts");
+  expect(second.text()).not.toContain("Refreshed selected PR");
+  expect(first.get('[data-signal="build"] details').element).toBe(
+    evidence.element,
+  );
+  expect(evidence.element.open).toBe(true);
+  expect(
+    first.getComponent(AutocompleteButton).get<HTMLButtonElement>("button")
+      .element.disabled,
+  ).toBe(true);
+  expect(
+    second.getComponent(AutocompleteButton).get<HTMLButtonElement>("button")
+      .element.disabled,
+  ).toBe(false);
+});
+it("auto-complete controls open only their own confirmation and restore focus to the invoking instance", async () => {
+  const firstRow = row();
+  const secondRow = row({
+    id: 2,
+    url: "https://example.test/pr/2",
+    checks: {
+      ...firstRow.checks,
+      autocomplete: { color: "green", text: "On" },
+    },
+  });
+  const { actions, global } = provided(
+    snapshot({ rows: [firstRow, secondRow] }),
+  );
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(AutocompleteButton, { row: firstRow }),
+          h(AutocompleteButton, { row: secondRow }),
+          actions.dialog ? h(ConfirmationDialog) : null,
+        ]),
+    ),
+    { global, attachTo: document.body },
+  );
+  const [first, second] = host.findAllComponents(AutocompleteButton);
+  expect(first.attributes("id")).not.toBe(second.attributes("id"));
+  expect(first.attributes("aria-pressed")).toBe("false");
+  expect(second.attributes("aria-pressed")).toBe("true");
+  await second.trigger("click");
+  expect(actions.dialog?.body).toMatchObject({
+    url: secondRow.url,
+    enabled: false,
+    expectedEnabled: true,
+    expectedHead: secondRow.head,
+  });
+  expect(actions.dialog?.returnId).toBe(second.attributes("id"));
+  await host.getComponent(ConfirmationDialog).get("button").trigger("click");
+  await flushPromises();
+  expect(actions.dialog).toBeNull();
+  expect(document.activeElement).toBe(second.element);
+  await first.trigger("click");
+  expect(actions.dialog?.body).toMatchObject({
+    url: firstRow.url,
+    enabled: true,
+    expectedEnabled: false,
+  });
+});
+it("auto-complete controls retain freshness, revision, status and shared-busy guards when reused alone", async () => {
+  const { actions, global } = provided();
+  const button = render(AutocompleteButton, { props: { row: row() }, global });
+  const control = button.get<HTMLButtonElement>("button");
+  expect(control.element.disabled).toBe(false);
+  actions.busy = true;
+  await flushPromises();
+  expect(control.element.disabled).toBe(true);
+  actions.busy = false;
+  for (const current of [
+    row({ stale: true }),
+    row({
+      checks: {
+        ...row().checks,
+        autocomplete: { color: "red", text: "Off", stale: true },
+      },
+    }),
+    row({ head: undefined }),
+    row({ status: "Draft" }),
+    row({ status: "Completed" }),
+  ]) {
+    await button.setProps({ row: current });
+    expect(control.element.disabled).toBe(true);
+  }
+  await button.setProps({ row: row() });
+  expect(control.element.disabled).toBe(false);
+});
+it("read-only signal evidence does not require the mutation provider", () => {
+  const data = snapshot();
+  const tile = render(SignalTile, {
+    props: {
+      row: data.rows[0],
+      signal: "comments",
+      label: "Active comments",
+      chat,
+      state: data,
+      cardId: "standalone-evidence",
+    },
+  });
+  expect(tile.get("summary").text()).toContain("0 active comments");
+  expect(tile.find("button").exists()).toBe(false);
 });
 it("project coordinators remain headings while project-owned PRs count in overview and work items", async () => {
   const project = {
@@ -515,6 +659,40 @@ it("conversation lists announce initial read failures without requiring a snapsh
   expect(
     list.get('button[aria-controls$="-cards"]').attributes("disabled"),
   ).toBeDefined();
+});
+it("conversation search respects organization scope when work-item IDs collide", async () => {
+  const scope = {
+    organization: "synthetic-one",
+    project: "project",
+    repository: "repo",
+  };
+  const data = snapshot({
+    rows: [row({ scope })],
+    workItems: [
+      {
+        id: 1,
+        title: "Unrelated organization work",
+        scope: { ...scope, organization: "synthetic-two" },
+      },
+      { id: 1, title: "Directly linked work", scope },
+    ],
+  });
+  const groups = dashboardGroups(data);
+  const list = render(ConversationList, {
+    props: {
+      groups,
+      cards: groupChatPrs(groups, data.rows),
+      state: data,
+      now: Date.now(),
+      query: "Unrelated organization work",
+      metricFilter: null,
+      errors: [],
+    },
+    ...provided(data),
+  });
+  expect(list.findAllComponents(ChatCard)).toHaveLength(0);
+  await list.setProps({ query: "Directly linked work" });
+  expect(list.findAllComponents(ChatCard)).toHaveLength(1);
 });
 it("unsafe link protocols become inert text instead of executable anchors", () => {
   const link = render(SafeLink, {

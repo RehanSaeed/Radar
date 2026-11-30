@@ -4,12 +4,12 @@ import { reviewApprovalText } from "../../.github/extensions/scheduling-work/mod
 import type { Chat, Color, Row, Signal, Snapshot, Tooltip } from "../contracts";
 import { evidenceSource, statusClass } from "../presentation";
 import { vTooltip } from "../tooltip";
-import { useActions } from "../actions";
 import PersonAvatar from "./PersonAvatar.vue";
 import SafeLink from "./SafeLink.vue";
 import SignalIcon from "./SignalIcon.vue";
 import FixButton from "./FixButton.vue";
 import ValueBar from "./ValueBar.vue";
+import AutocompleteButton from "./AutocompleteButton.vue";
 const props = defineProps<{
   /** Verified pull request record being rendered. */
   row: Row;
@@ -24,7 +24,6 @@ const props = defineProps<{
   /** Latest validated dashboard snapshot. */
   state: Snapshot;
 }>();
-const actions = useActions();
 const check = computed(() => props.row.checks[props.signal]);
 const people = computed(() =>
   props.signal === "comments"
@@ -186,22 +185,6 @@ const threadsLabel = computed(() =>
     ? String(props.row.evidence.threads.other) + " other threads"
     : "No other threads",
 );
-const autoLabel = computed(
-  () =>
-    (check.value.text === "On"
-      ? "Turn off auto-complete"
-      : "Turn on auto-complete") +
-    " for PR #" +
-    String(props.row.id),
-);
-const autoDisabled = computed(
-  () =>
-    actions.busy ||
-    props.row.stale ||
-    check.value.stale ||
-    !props.row.head ||
-    props.row.status.toLowerCase() !== "active",
-);
 </script>
 <template>
   <section
@@ -325,20 +308,11 @@ const autoDisabled = computed(
       :card-id="cardId"
       kind="build"
     />
-    <button
+    <AutocompleteButton
       v-if="signal === 'autocomplete'"
-      :id="cardId + '-toggle'"
-      class="signal-tile__toggle"
-      type="button"
-      :aria-label="autoLabel"
-      :aria-pressed="check.text === 'On'"
-      :disabled="!!autoDisabled"
-      @click="
-        actions.autocomplete(row, $event.currentTarget as HTMLButtonElement)
-      "
-    >
-      <SignalIcon kind="power" />
-    </button>
+      class="signal-tile__autocomplete"
+      :row="row"
+    />
   </section>
 </template>
 <style scoped>
@@ -358,23 +332,10 @@ const autoDisabled = computed(
 .signal-tile.signal-tile--has-control .signal-tile__label {
   padding-inline-end: 1.875rem;
 }
-.signal-tile__toggle {
+.signal-tile__autocomplete {
   position: absolute;
   inset-block-start: 0.625rem;
   inset-inline-end: 0.625rem;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  display: grid;
-  place-items: center;
-  padding: var(--space-1);
-  background: transparent;
-  border-color: transparent;
-  border-radius: 0.3125rem;
-  --signal-icon-size: 1.0625rem;
-}
-.signal-tile__toggle:hover:not(:disabled) {
-  background: var(--canvas-background);
-  border-color: var(--line);
 }
 .signal-tile__mini {
   margin-block-start: var(--space-3);
