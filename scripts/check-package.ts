@@ -169,26 +169,42 @@ try {
         pathToFileURL(join(installed, "estimates.mjs")).href
       )) as unknown,
     );
-  const delivery = z
-    .object({ status: z.string() })
-    .parse(
-      await estimates.deliverChatRequest(
-        {
-          chat: {
-            id: "synthetic",
-            url: "ghapp://session/synthetic",
-            name: "Synthetic",
-          },
-          message: "Synthetic request",
+  const delivery = z.object({ status: z.string() }).parse(
+    await estimates.deliverChatRequest(
+      {
+        chat: {
+          id: "synthetic",
+          url: "ghapp://session/synthetic",
+          name: "Synthetic",
         },
-        () =>
-          Promise.resolve({
-            resultType: "success",
-            textResultForLlm: '{"status":"accepted"}',
-          }),
-      ),
-    );
+        message: "Synthetic request",
+      },
+      () =>
+        Promise.resolve({
+          resultType: "success",
+          textResultForLlm: '{"status":"accepted"}',
+        }),
+    ),
+  );
   assert.equal(delivery.status, "submitted");
+  const fixes = z
+    .object({
+      fixAvailable: z.custom<
+        (row: { status: string; mergeStatus: string }, kind: string) => unknown
+      >((value) => typeof value === "function"),
+    })
+    .parse(
+      (await import(
+        pathToFileURL(join(installed, "fixes.mjs")).href
+      )) as unknown,
+    );
+  assert.equal(
+    fixes.fixAvailable(
+      { status: "Active", mergeStatus: "conflicts" },
+      "conflicts",
+    ),
+    true,
+  );
   for (const entry of await readdir(installed, {
     recursive: true,
     withFileTypes: true,
