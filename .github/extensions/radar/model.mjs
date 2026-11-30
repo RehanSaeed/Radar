@@ -6,6 +6,7 @@ export { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
 export { activityCalendar, githubCalendar } from "./calendar.mjs";
 export { chatActivity, groupSessions, parseResult, parseNativeValue, parseNativeResult } from "./discovery.mjs";
 export { autocompleteArguments, changeAutocomplete } from "./autocomplete.mjs";
+export { workItemRecord } from "./work-record.mjs";
 export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems, retainWorkItems } from "./work.mjs";
 
 export function connectionInterrupted(error) {
@@ -24,27 +25,6 @@ export async function retryInterruptedRead(read, report, pause = ms => new Promi
 
 export function light(color, text, detail = text, url) {
     return { color, text, detail, ...(url ? { url } : {}) };
-}
-
-export function workItemRecord(record, organization) {
-    const f = record.fields;
-    const assigned = f["System.AssignedTo"];
-    const remaining = f["Microsoft.VSTS.Scheduling.RemainingWork"];
-    const completed = f["Microsoft.VSTS.Scheduling.CompletedWork"];
-    const original = f["Microsoft.VSTS.Scheduling.OriginalEstimate"];
-    return {
-        id: record.id, title: f["System.Title"], state: f["System.State"], type: f["System.WorkItemType"],
-        assignedTo: typeof assigned === "string" ? assigned : assigned?.displayName || "Unassigned",
-        assignedAvatar: typeof assigned === "object" ? assigned?.imageUrl || assigned?._links?.avatar?.href || null : null,
-        area: f["System.AreaPath"] || null, iteration: f["System.IterationPath"] || null,
-        changedAt: f["System.ChangedDate"] || null, priority: f["Microsoft.VSTS.Common.Priority"] ?? null,
-        severity: f["Microsoft.VSTS.Common.Severity"] || null,
-        remainingWork: Number.isFinite(remaining) && remaining >= 0 ? remaining : null,
-        remainingWorkState: remaining == null ? "not estimated" : Number.isFinite(remaining) && remaining >= 0 ? "estimated" : "invalid estimate",
-        completedWork: Number.isFinite(completed) && completed >= 0 ? completed : null,
-        originalEstimate: Number.isFinite(original) && original >= 0 ? original : null,
-        url: `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(f["System.TeamProject"])}/_workitems/edit/${record.id}`,
-    };
 }
 
 export function commentAuthors(pr, threads) {

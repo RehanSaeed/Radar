@@ -62,6 +62,7 @@ export default mergeConfig(
           ".github/extensions/radar/groups.mjs",
           ".github/extensions/radar/pr-status.mjs",
           ".github/extensions/radar/work.mjs",
+          ".github/extensions/radar/work-record.mjs",
         ],
       },
     },
