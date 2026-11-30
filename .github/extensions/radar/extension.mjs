@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/extension";
 import { createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
 import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } from "./estimates.mjs";
@@ -97,6 +98,7 @@ async function startServer(dashboardId) {
     const estimateMessagingAvailable = metadata.tools?.some(tool => tool.name === "send_session_message") === true;
     return startDashboardServer({
         dashboardId, html, estimateMessagingAvailable, filePath,
+        assetsDirectory: fileURLToPath(new URL("./web/assets", import.meta.url)),
         directory: () => join(session.workspacePath, "radar-dashboards"),
         load, refresh, githubActivity, readActivity, setAutocomplete,
         requestEstimates, requestFix,

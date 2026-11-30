@@ -127,7 +127,8 @@ for each update rather than assuming it is current.
       extension.mjs           # SDK entry point
       *.mjs                   # Bundled helpers
       radar.png               # Icon relative to extension.mjs
-      web/index.html          # Published self-contained production UI
+      web/index.html          # Production HTML
+      web/assets/             # Published production JS and CSS
 ```
 
 The legacy Copilot plugin manifest deliberately uses
@@ -142,8 +143,8 @@ include the repository's development dependencies or any user runtime state.
 The host resolves `@microsoft/copilot-sdk/extension` and routes the provider's
 `joinSession` canvas registration to the desktop renderer. Never install or
 bundle that SDK into Radar. The renderer loads the returned loopback URL;
-`web/index.html` contains the production Vue/JS/CSS, without npm, a dev server,
-source files outside the extension folder or a UI CDN. The icon and web paths
+`web/` contains the production HTML, JavaScript and CSS, without npm, a dev
+server, source files outside the extension folder or a UI CDN. The icon and web paths
 stay relative to `extension.mjs`. `copilot-extension.json`'s numeric version is
 an installer format version, not the plugin's semantic release version.
 
