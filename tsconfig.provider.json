@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "provider",
+    "outDir": ".github/extensions/scheduling-work"
+  },
+  "include": ["provider/**/*.mts"],
+  "exclude": ["provider/**/*.test.mts"]
+}

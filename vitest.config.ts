@@ -14,7 +14,10 @@ export default mergeConfig(
           test: {
             name: "provider",
             environment: "node",
-            include: [".github/extensions/scheduling-work/*.test.mjs"],
+            include: [
+              ".github/extensions/scheduling-work/*.test.mjs",
+              "provider/**/*.test.mts",
+            ],
           },
         },
         {
@@ -22,7 +25,7 @@ export default mergeConfig(
           test: {
             name: "tooling",
             environment: "node",
-            include: ["scripts/**/*.test.mjs"],
+            include: ["scripts/**/*.test.{mjs,ts}"],
           },
         },
         {
@@ -40,6 +43,7 @@ export default mergeConfig(
         include: [
           "ui/**/*.{ts,vue}",
           ".github/extensions/scheduling-work/*.mjs",
+          "provider/**/*.mts",
         ],
         exclude: [
           "**/*.test.*",

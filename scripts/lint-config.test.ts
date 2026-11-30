@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeAll, test } from "vitest";
 import { ESLint } from "eslint";
 const eslint = new ESLint();
-const rulesFor = async (text) => {
+const rulesFor = async (text: string) => {
   const [result] = await eslint.lintText(text, {
     filePath: "ui/components/WorkLink.vue",
   });

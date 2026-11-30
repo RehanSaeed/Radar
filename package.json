@@ -6,7 +6,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "vite build",
+    "build": "tsc -p tsconfig.provider.json && vite build",
     "dev": "vite",
     "preview": "node scripts/check-package.mjs --preview",
     "test": "vitest run",
@@ -17,7 +17,7 @@
     "test:explore": "vitest --ui --watch",
     "test:coverage": "vitest run --coverage",
     "typecheck": "vue-tsc --noEmit",
-    "lint": "eslint ui scripts vite.config.ts vitest.config.ts eslint.config.js --max-warnings 0",
+    "lint": "eslint ui provider scripts vite.config.ts vitest.config.ts eslint.config.js --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:package": "node scripts/check-package.mjs",
