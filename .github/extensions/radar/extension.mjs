@@ -16,12 +16,12 @@ import { createGithubActivityCache } from "./github-cache.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
 import { writeJsonAtomically } from "./persistence.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
-import { changeAutocomplete, columns, classify, dashboardGroups, light, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, validateConfig } from "./model.mjs";
+import { createAutocompleteController } from "./autocomplete-controller.mjs";
+import { columns, dashboardGroups, light, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, validateConfig } from "./model.mjs";
 
 const servers = new Map();
 const pending = new Map();
 const typeIcons = new Map();
-const mutations = new Set();
 const mutatingDashboards = new Set();
 const idSchema = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" };
 const inputSchema = { type: "object", properties: { dashboardId: idSchema }, required: ["dashboardId"], additionalProperties: false };
@@ -32,6 +32,7 @@ const remoteRequests = createRequestScheduler(organizationBackoff);
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const fetchProject = createProjectFetcher(call, fetchWorkItems);
+const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
@@ -194,33 +195,6 @@ async function refresh(id, manual = false) {
     })();
     pending.set(id, job);
     try { return await job; } finally { pending.delete(id); }
-}
-
-async function setAutocomplete(dashboardId, input) {
-    if (!input || typeof input.url !== "string" || typeof input.enabled !== "boolean" || typeof input.expectedEnabled !== "boolean" || typeof input.expectedHead !== "string") throw new Error("Invalid auto-complete request.");
-    if (mutations.has(input.url)) throw new Error("An auto-complete update is already pending for this PR. Do not retry until its result is known.");
-    if (mutatingDashboards.has(dashboardId)) throw new Error("Another PR setting is being updated. Wait for its result.");
-    mutations.add(input.url);
-    mutatingDashboards.add(dashboardId);
-    try {
-        if (pending.has(dashboardId)) await pending.get(dashboardId);
-        const snapshot = await load(dashboardId);
-        const row = snapshot.rows.find(x => x.url === input.url);
-        if (!row?.scope) throw new Error("This PR is not part of the configured dashboard.");
-        const scope = row.scope;
-        const read = () => call("repo_pull_request", { action: "get", orgName: scope.organization, project: scope.project, repositoryId: scope.repository, pullRequestId: row.id });
-        const verified = await changeAutocomplete(row, input, read, args => call("repo_pull_request_write", args));
-        // Reload after the write so a simultaneous read refresh cannot be overwritten by an old snapshot.
-        if (pending.has(dashboardId)) await pending.get(dashboardId);
-        const latest = await load(dashboardId);
-        const saved = latest.rows.find(x => x.url === row.url);
-        if (saved) {
-            saved.checks.autocomplete = classify(verified, null, null, {}, row.url).autocomplete;
-            if (saved.evidence) saved.evidence.autoCompleteBy = verified.autoCompleteSetBy?.displayName || null;
-            await save(dashboardId, latest);
-        }
-        return { enabled: !!verified.autoCompleteSetBy, verified: true };
-    } finally { mutations.delete(input.url); mutatingDashboards.delete(dashboardId); }
 }
 
 async function requestEstimates(dashboardId, input) {

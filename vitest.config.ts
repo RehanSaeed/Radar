@@ -54,6 +54,7 @@ export default mergeConfig(
           ".github/extensions/radar/extension.mjs",
           ".github/extensions/radar/requests.mjs",
           ".github/extensions/radar/autocomplete.mjs",
+          ".github/extensions/radar/autocomplete-controller.mjs",
           ".github/extensions/radar/activity.mjs",
           ".github/extensions/radar/fixes.mjs",
           ".github/extensions/radar/estimates.mjs",
