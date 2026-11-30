@@ -2,9 +2,6 @@
 import { computed, reactive, ref, useId } from "vue";
 import { groupWorkItems } from "../../.github/extensions/radar/model.mjs";
 import type { Row, WorkItem } from "../contracts";
-import WorkLink from "./WorkLink.vue";
-import SafeLink from "./SafeLink.vue";
-import ValueBar from "./ValueBar.vue";
 const props = defineProps<{
   /** Directly linked recorded work items, preserving unknown estimates. */
   items: WorkItem[];

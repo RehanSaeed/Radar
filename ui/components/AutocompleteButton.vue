@@ -2,7 +2,6 @@
 import { computed, useId } from "vue";
 import { useActions } from "../actions";
 import type { Row } from "../contracts";
-import SignalIcon from "./SignalIcon.vue";
 const props = defineProps<{
   /** Current verified PR, including revision and setting freshness. */
   row: Row;

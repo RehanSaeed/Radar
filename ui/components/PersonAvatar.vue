@@ -2,7 +2,6 @@
 import { computed, ref, watch } from "vue";
 import { avatarFailures, avatarImage, errorMessage } from "../client";
 import type { Person } from "../contracts";
-import SignalIcon from "./SignalIcon.vue";
 const props = defineProps<{
   /** Recorded person identity and optional avatar from the validated snapshot. */
   person: Person;

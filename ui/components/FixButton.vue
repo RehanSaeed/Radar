@@ -4,7 +4,6 @@ import { fixAvailable } from "../../.github/extensions/radar/fixes.mjs";
 import type { Chat, FixKind, Row, Snapshot, Tooltip } from "../contracts";
 import { fixOwner } from "../presentation";
 import { useActions } from "../actions";
-import ActionButton from "./ActionButton.vue";
 const props = defineProps<{
   /** Verified pull request record being rendered. */
   row: Row;

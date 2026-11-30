@@ -6,11 +6,6 @@ import {
 } from "../../.github/extensions/radar/model.mjs";
 import type { Chat, Row, Snapshot } from "../contracts";
 import { colors, distribution } from "../presentation";
-import SafeLink from "./SafeLink.vue";
-import SignalIcon from "./SignalIcon.vue";
-import FixButton from "./FixButton.vue";
-import SignalTile from "./SignalTile.vue";
-import ValueBar from "./ValueBar.vue";
 const props = defineProps<{
   /** Selected PR whose metadata and recorded readiness evidence are displayed. */
   row: Row;
