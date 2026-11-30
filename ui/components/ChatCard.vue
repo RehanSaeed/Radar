@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from "vue";
-import { linkedChatWorkItems } from "../../.github/extensions/scheduling-work/estimates.mjs";
+import { linkedChatWorkItems } from "../../.github/extensions/radar/estimates.mjs";
 import {
   prPresentation,
   remainingWorkTotal,
   visibleColumns,
-} from "../../.github/extensions/scheduling-work/model.mjs";
+} from "../../.github/extensions/radar/model.mjs";
 import type { Activity, Card, Row, Snapshot } from "../contracts";
 import { distribution, formatWork, statusClass } from "../presentation";
 import { hideTooltip } from "../tooltip";

@@ -1,4 +1,4 @@
-# Copilot project radar
+# Radar
 
 A GitHub Copilot canvas for grouped conversations, linked work items and
 evidence-backed Azure DevOps pull request readiness.
@@ -11,7 +11,7 @@ connections; this repository is not a shared dashboard backend.
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/scheduling-work
+> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/radar
 > for my user.
 
 Use the repository-folder installer, not the Gist installer.
@@ -20,7 +20,7 @@ This is an install-by-URL flow, not a verified one-click deep link.
 
 The installed folder includes `web/index.html`, a committed production build
 containing Vue, JavaScript and CSS. **End users do not run npm, Vite or a
-development server.** Keep the entire extension folder, including `web/`,
+development server.** Keep the entire extension folder, including `radar.png` and `web/`,
 when installing manually. Build output deliberately does not use a `dist/`
 or `build/` directory, which extension sharing/install flows can skip.
 
@@ -31,13 +31,25 @@ Do not make the repository public to work around an account-access policy.
 
 ## First use
 
+Radar declares its discovery label, panel title and bundled icon through the
+supported canvas SDK. App-wide sidebar listing and host icon rendering are not
+verified; no custom top-level navigation item is added.
+
 1. Connect the Azure DevOps MCP server using your own account.
-2. Ask Copilot to open the `scheduling-work` canvas with `dashboardId` set
-   to `scheduling`, discover your coordination groups, and configure the
+2. Ask Copilot to open the `radar` canvas with `dashboardId` set
+   to `default`, discover your coordination groups, and configure the
    project and PRs you want to monitor.
 3. Optional GitHub contribution calendars use your own GitHub CLI accounts.
    Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
+
+`default` is a neutral dashboard ID, not a project selection. Each user discovers
+their own Copilot coordination groups and configures their own projects.
+For upgrades from the older extension, remove its installed copy and reopen
+panels with canvas ID `radar`. In the same artifact workspace, Radar migrates
+legacy saved dashboards to `radar-dashboards` without changing dashboard IDs or
+project names. See [development instructions](docs/development.md#first-use)
+for migration conflict handling.
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
@@ -73,7 +85,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Commit updated `.github/extensions/scheduling-work/web/index.html` whenever
+Commit updated `.github/extensions/radar/web/index.html` whenever
 UI source or build dependencies change. CI rebuilds and rejects drift. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
@@ -90,7 +102,7 @@ rejects warnings; Prettier owns formatting. Run `npm run format` to format
 authored files.
 
 The SDK entry point remains
-`.github/extensions/scheduling-work/extension.mjs`. It serves the compiled
+`.github/extensions/radar/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown
 and confirmation boundaries. **The SDK is supplied by Copilot, never bundled
 or installed by npm.** Declaration files type the shared model's UI-facing

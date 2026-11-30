@@ -18,7 +18,7 @@ import ConversationList from "./components/ConversationList.vue";
 import {
   dashboardGroups,
   groupChatPrs,
-} from "../.github/extensions/scheduling-work/model.mjs";
+} from "../.github/extensions/radar/model.mjs";
 import { actionsKey, createActions } from "./actions";
 import { hideTooltip, tooltip } from "./tooltip";
 import { calendarTooltip, fixOwner, tint } from "./presentation";

@@ -2,7 +2,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import {
   connectionInterrupted,
   refreshInterval,
-} from "../.github/extensions/scheduling-work/model.mjs";
+} from "../.github/extensions/radar/model.mjs";
 import { errorMessage, request } from "./client";
 import type { Activity, Snapshot } from "./contracts";
 import {

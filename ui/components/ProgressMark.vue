@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { workProgress } from "../../.github/extensions/scheduling-work/model.mjs";
+import { workProgress } from "../../.github/extensions/radar/model.mjs";
 import type { WorkItem } from "../contracts";
 const props = defineProps<{
   /** Completed and remaining estimates; missing values keep progress unknown. */

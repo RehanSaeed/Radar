@@ -1,7 +1,7 @@
 import {
   visibleColumns,
   workTypePresentation,
-} from "../.github/extensions/scheduling-work/model.mjs";
+} from "../.github/extensions/radar/model.mjs";
 import type {
   Color,
   Day,

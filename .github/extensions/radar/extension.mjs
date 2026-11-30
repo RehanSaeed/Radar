@@ -8,6 +8,7 @@ import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } fr
 import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
+import { migrateDashboardStorage } from "./storage.mjs";
 import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, connectionInterrupted, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, parseResult, prUrl, refreshInterval, refreshSelection, retainChecks, retainWorkItems, retryInterruptedRead, reviewApprovalColor, reviewParticipants, validateConfig, workItemRecord } from "./model.mjs";
 
 const servers = new Map();
@@ -28,11 +29,12 @@ let githubPending;
 const organizationBackoff = new Map();
 const remoteRequests = createRequestScheduler(organizationBackoff);
 let fetchAvatar;
+let storageMigration;
 
 function filePath(id) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) throw new CanvasError("invalid_dashboard_id", "Invalid dashboard ID.");
     if (!session.workspacePath) throw new CanvasError("workspace_unavailable", "The runtime did not provide an artifact workspace.");
-    return join(session.workspacePath, "scheduling-dashboards", id + ".json");
+    return join(session.workspacePath, "radar-dashboards", id + ".json");
 }
 
 async function load(id) {
@@ -120,7 +122,7 @@ async function load(id) {
 
 async function save(id, data) {
     const path = filePath(id);
-    await mkdir(join(session.workspacePath, "scheduling-dashboards"), { recursive: true });
+    await mkdir(join(session.workspacePath, "radar-dashboards"), { recursive: true });
     const temporary = path + "." + randomBytes(6).toString("hex") + ".tmp";
     await writeFile(temporary, JSON.stringify(data, null, 2), "utf8");
     await rename(temporary, path);
@@ -179,7 +181,7 @@ async function githubActivity(id) {
         if (previous && Date.now() - Date.parse(previous.observedAt) < 3600000) return previous;
         const current = await readGithubActivity();
         const temporary = path + "." + randomBytes(6).toString("hex") + ".tmp";
-        await mkdir(join(session.workspacePath, "scheduling-dashboards"), { recursive: true });
+        await mkdir(join(session.workspacePath, "radar-dashboards"), { recursive: true });
         await writeFile(temporary, JSON.stringify(current), "utf8");
         await rename(temporary, path);
         return current;
@@ -309,7 +311,7 @@ async function refresh(id, manual = false) {
     if (mutatingDashboards.has(id)) return load(id);
     const job = (async () => {
         const old = await load(id);
-        const config = validateConfig(old.config || { title: "Copilot project radar", prs: [], workItemIds: [] });
+        const config = validateConfig(old.config || { title: "Radar", prs: [], workItemIds: [] });
         if (old.nextRefreshAt > Date.now()) {
             for (const project of config.projects || [config]) organizationBackoff.set(project.organization?.toLowerCase(), old.nextRefreshAt);
             return { ...old, errors: [...new Set([...(old.errors || []), "Azure DevOps requested a cooldown; cached records remain visible until " + new Date(old.nextRefreshAt).toLocaleTimeString() + "."])] };
@@ -415,8 +417,8 @@ function avatarRequest(source, job) {
 }
 
 async function startServer(dashboardId) {
-    fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "scheduling-dashboards", "azure-auth") });
-    cachedAvatar ??= createAvatarCache(join(session.workspacePath, "scheduling-dashboards", "avatar-cache"), (source, options) => {
+    fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
+    cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"), (source, options) => {
         return avatarRequest(source, async organization => {
             const response = await fetchAvatar(source, options);
             if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
@@ -458,7 +460,7 @@ async function startServer(dashboardId) {
                 const preferences = JSON.parse(body);
                 if (typeof preferences.autoRefreshEnabled !== "boolean" || Object.keys(preferences).length !== 1) throw new Error("Invalid refresh preference.");
                 const path = filePath(dashboardId) + ".preferences.json", temporary = path + "." + randomBytes(6).toString("hex") + ".tmp";
-                await mkdir(join(session.workspacePath, "scheduling-dashboards"), { recursive: true });
+                await mkdir(join(session.workspacePath, "radar-dashboards"), { recursive: true });
                 await writeFile(temporary, JSON.stringify(preferences), "utf8");
                 await rename(temporary, path);
                 data = preferences;
@@ -533,8 +535,9 @@ async function startServer(dashboardId) {
 session = await joinSession({
     canvases: { definitions: [
         createCanvas({
-            id: "scheduling-work",
-            displayName: "Copilot project radar",
+            id: "radar",
+            displayName: "Radar",
+            icon: "radar.png",
             description: "Grouped Copilot chat cards with project filters and evidence-backed PR readiness visualizations.",
             inputSchema,
             actions: [
@@ -600,11 +603,15 @@ session = await joinSession({
                 let entry = servers.get(ctx.instanceId);
                 if (entry && entry.dashboardId !== ctx.input.dashboardId) throw new CanvasError("dashboard_mismatch", "Use a new panel for a different dashboard.");
                 if (!entry) {
+                    filePath(ctx.input.dashboardId);
+                    await (storageMigration ??= migrateDashboardStorage(session.workspacePath).catch(error => {
+                        storageMigration = undefined;
+                        throw error;
+                    }));
                     entry = await startServer(ctx.input.dashboardId);
                     servers.set(ctx.instanceId, entry);
                 }
-                const data = await load(entry.dashboardId);
-                return { title: data.config?.title || "Scheduling work", url: entry.url };
+                return { title: "Radar", url: entry.url };
             },
             onClose: async (ctx) => {
                 const entry = servers.get(ctx.instanceId);
