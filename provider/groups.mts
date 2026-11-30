@@ -1,6 +1,6 @@
 import type { Group, Row, Snapshot } from "../ui/contracts";
 
-type ChatIdentity = { id?: string; url?: string | null };
+type ChatIdentity = { id?: string | null; url?: string | null };
 type GroupIdentity<C extends ChatIdentity> = {
     id: string;
     name?: string;
@@ -13,7 +13,7 @@ type GroupSnapshot<C extends ChatIdentity> = {
     groups?: GroupIdentity<C>[];
     rows?: { sessions?: C[] }[];
     config?: {
-        projectSession?: { name?: string; url?: string | null };
+        projectSession?: { name?: string; url?: string | null } | null;
     } | null;
 };
 

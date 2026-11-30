@@ -17,7 +17,8 @@ import { createChatRequestGuard } from "./chat-requests.mjs";
 import { writeJsonAtomically } from "./persistence.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
-import { columns, dashboardGroups, light, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, validateConfig } from "./model.mjs";
+import { createSnapshotStore } from "./snapshot-store.mjs";
+import { columns, refreshInterval, refreshSelection, validateConfig } from "./model.mjs";
 
 const servers = new Map();
 const pending = new Map();
@@ -28,6 +29,7 @@ const inputSchema = { type: "object", properties: { dashboardId: idSchema }, req
 let session;
 let cachedAvatar;
 const organizationBackoff = new Map();
+const { load, save } = createSnapshotStore(filePath, () => join(session.workspacePath, "radar-dashboards"), organizationBackoff);
 const remoteRequests = createRequestScheduler(organizationBackoff);
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
@@ -45,112 +47,6 @@ function filePath(id) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) throw new CanvasError("invalid_dashboard_id", "Invalid dashboard ID.");
     if (!session.workspacePath) throw new CanvasError("workspace_unavailable", "The runtime did not provide an artifact workspace.");
     return join(session.workspacePath, "radar-dashboards", id + ".json");
-}
-
-async function load(id) {
-    try {
-        const data = JSON.parse(await readFile(filePath(id), "utf8"));
-        data.groups = dashboardGroups(data);
-        if (data.rows?.some(row => row.status === "Unavailable" || row.stale)) {
-            try {
-                const backup = JSON.parse(await readFile(filePath(id) + ".last-known.json", "utf8"));
-                for (const row of data.rows) {
-                    if (row.status !== "Unavailable" && !row.stale) continue;
-                    const last = backup.rows?.find(item => item.url === row.url);
-                    if (!last) continue;
-                    const checks = retainChecks(row.checks, last.checks, columns.map(([key]) => key), last.observedAt || backup.updatedAt, last.head);
-                    Object.assign(row, last, { checks, stale: true, refreshError: row.refreshError || "Latest PR read failed; showing last-known data." });
-                }
-            } catch (error) { if (error.code !== "ENOENT") throw error; }
-        }
-        if (!data.workItems?.length || data.rows?.some(row => row.status === "Unavailable")) {
-            try {
-                const backup = JSON.parse(await readFile(filePath(id) + ".metadata.json", "utf8"));
-                for (const row of data.rows || []) {
-                    if (row.status !== "Unavailable") continue;
-                    const last = backup.rows?.find(item => item.url === row.url);
-                    if (last) {
-                        row.title = last.title;
-                        if (!row.workItemIds?.length) row.workItemIds = last.workItemIds || [];
-                        row.stale = true;
-                    }
-                }
-                if (backup.workItems?.length) {
-                    const sources = data.config?.projects || (data.config ? [data.config] : []);
-                    const recovered = backup.workItems.filter(item => sources.some(source => {
-                        if (source.organization?.toLowerCase() !== item.scope?.organization?.toLowerCase()) return false;
-                        const ids = [...(source.workItemIds || []), ...(data.rows || []).filter(row => row.scope?.organization?.toLowerCase() === source.organization?.toLowerCase()).flatMap(row => row.workItemIds || [])];
-                        return ids.includes(item.id);
-                    })).map(item => ({ ...item, stale: true, observedAt: item.observedAt || backup.updatedAt }));
-                    if (!data.workItems?.length) data.workItems = recovered;
-                    if (recovered.length) data.errors = [...new Set([...(data.errors || []), "Latest work-item read failed; showing clearly marked last-known metadata until Azure DevOps recovers."])];
-                }
-            } catch (error) { if (error.code !== "ENOENT") throw error; }
-        }
-        try {
-            const cooldown = JSON.parse(await readFile(filePath(id) + ".cooldown.json", "utf8"));
-            data.nextRefreshAt = Math.max(data.nextRefreshAt || 0, cooldown.until || 0);
-            if (data.nextRefreshAt > Date.now()) for (const project of data.config?.projects || [data.config]) {
-                if (project?.organization) {
-                    const key = project.organization.toLowerCase();
-                    organizationBackoff.set(key, Math.max(organizationBackoff.get(key) || 0, data.nextRefreshAt));
-                }
-            }
-        } catch (error) { if (error.code !== "ENOENT") throw error; }
-        for (const row of data.rows || []) {
-            if (row.checks?.build?.text) row.checks.build.text = row.checks.build.text.replace(/failed \/ canceled/g, "unsuccessful");
-            const check = row.checks?.reviewers;
-            if (!check) continue;
-            const count = check.text?.match(/^(\d+) required approvals? remaining/);
-            if (count || check.text === "Required approval count unavailable") check.color = reviewApprovalColor(count ? Number(count[1]) : null, check.blockingCount > 0 || /changes requested/.test(check.text));
-        }
-        try {
-            const observations = JSON.parse(await readFile(filePath(id) + ".presence.json", "utf8"));
-            for (const row of data.rows || []) {
-                const observation = observations[row.url];
-                if (!observation) continue;
-                row.checks.presence = {
-                    ...light(observation.status === "required" ? "red" : "green", observation.status === "required" ? "Required" : "Verified", "Observed in the signed-in Azure DevOps PR page at " + observation.observedAt + ". " + observation.text, row.url),
-                    observedAt: observation.observedAt,
-                    stale: Date.now() - Date.parse(observation.observedAt) > 600000,
-                };
-            }
-        } catch (error) { if (error.code !== "ENOENT") throw error; }
-        try {
-            const preferences = JSON.parse(await readFile(filePath(id) + ".preferences.json", "utf8"));
-            data.autoRefreshEnabled = preferences.autoRefreshEnabled !== false;
-        } catch (error) { if (error.code !== "ENOENT") throw error; }
-        try { data.githubActivity = JSON.parse(await readFile(filePath(id) + ".github-activity.json", "utf8")); }
-        catch (error) { if (error.code !== "ENOENT") throw error; }
-        return data;
-    }
-    catch (error) {
-        if (error.code === "ENOENT") return { config: null, rows: [], workItems: [], errors: [], updatedAt: null };
-        throw error;
-    }
-}
-
-async function save(id, data) {
-    const path = filePath(id);
-    await mkdir(join(session.workspacePath, "radar-dashboards"), { recursive: true });
-    await writeJsonAtomically(path, data, 2);
-    if (data.rows?.some(row => !row.stale && row.status !== "Unavailable")) {
-        const backup = path + ".last-known.json";
-        let last = { rows: [] };
-        try { last = JSON.parse(await readFile(backup, "utf8")); }
-        catch (error) { if (error.code !== "ENOENT") throw error; }
-        const rows = new Map((last.rows || []).map(row => [row.url, row]));
-        for (const row of data.rows) if (!row.stale && row.status !== "Unavailable") rows.set(row.url, row);
-        await writeJsonAtomically(backup, { rows: [...rows.values()], updatedAt: data.updatedAt });
-    }
-    if (data.workItems?.length) {
-        const backup = path + ".metadata.json";
-        await writeJsonAtomically(backup, { workItems: data.workItems, rows: data.rows, updatedAt: data.updatedAt });
-    }
-    if (data.nextRefreshAt > Date.now()) {
-        const cooldown = path + ".cooldown.json";
-        await writeJsonAtomically(cooldown, { until: data.nextRefreshAt });
-    }
 }
 
 async function refresh(id, manual = false) {
