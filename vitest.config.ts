@@ -74,6 +74,7 @@ export default mergeConfig(
           ".github/extensions/radar/pr-status.mjs",
           ".github/extensions/radar/project-fetch.mjs",
           ".github/extensions/radar/refresh-controller.mjs",
+          ".github/extensions/radar/server.mjs",
           ".github/extensions/radar/snapshot-store.mjs",
           ".github/extensions/radar/work.mjs",
           ".github/extensions/radar/work-record.mjs",

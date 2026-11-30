@@ -1,14 +1,11 @@
-import { createServer } from "node:http";
-import { randomBytes } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/extension";
-import { avatarUrl, createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
+import { createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
 import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } from "./estimates.mjs";
 import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
-import { readJsonBody } from "./http.mjs";
 import { createWorkItemFetcher } from "./work-fetch.mjs";
 import { createConnectorCall } from "./connector.mjs";
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
@@ -19,7 +16,8 @@ import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
-import { columns, validateConfig } from "./model.mjs";
+import { startDashboardServer } from "./server.mjs";
+import { validateConfig } from "./model.mjs";
 
 const servers = new Map();
 const pending = new Map();
@@ -91,95 +89,17 @@ async function startServer(dashboardId) {
             return response;
         });
     });
-    const token = randomBytes(24).toString("hex");
     const html = await readFile(new URL("./web/index.html", import.meta.url), "utf8");
     const metadata = await session.rpc.tools.getCurrentMetadata();
     const estimateMessagingAvailable = metadata.tools?.some(tool => tool.name === "send_session_message") === true;
-    const server = createServer(async (req, res) => {
-        res.setHeader("Cache-Control", "no-store");
-        res.setHeader("X-Content-Type-Options", "nosniff");
-        res.setHeader("Referrer-Policy", "no-referrer");
-        res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://dev.azure.com https://*.visualstudio.com https://avatars.githubusercontent.com; base-uri 'none'; form-action 'none'");
-        const path = req.url?.split("?")[0];
-        if (req.headers.host !== `127.0.0.1:${server.address().port}`) { res.writeHead(403); res.end(); return; }
-        if (req.method === "GET" && path === "/") {
-            res.setHeader("Content-Type", "text/html; charset=utf-8");
-            res.end(html.replaceAll("__REQUEST_TOKEN__", token).replaceAll("__ESTIMATE_MESSAGING_AVAILABLE__", String(estimateMessagingAvailable)));
-            return;
-        }
-        if (req.headers["x-dashboard-token"] !== token) { res.writeHead(403); res.end(); return; }
-        try {
-            let data;
-            if (req.method === "GET" && path === "/state") data = await load(dashboardId);
-            else if (req.method === "POST" && path === "/github-activity") {
-                const activity = await githubActivity(dashboardId);
-                res.setHeader("Content-Type", "application/json; charset=utf-8");
-                res.end(JSON.stringify(activity));
-                return;
-            }
-            else if (req.method === "POST" && path === "/preferences") {
-                const preferences = await readJsonBody(req, 1024);
-                if (typeof preferences.autoRefreshEnabled !== "boolean" || Object.keys(preferences).length !== 1) throw new Error("Invalid refresh preference.");
-                const path = filePath(dashboardId) + ".preferences.json";
-                await mkdir(join(session.workspacePath, "radar-dashboards"), { recursive: true });
-                await writeJsonAtomically(path, preferences);
-                data = preferences;
-            }
-            else if (["GET", "DELETE", "POST"].includes(req.method) && path === "/avatar") {
-                const source = avatarUrl(new URL(req.url, "http://127.0.0.1").searchParams.get("url"));
-                const snapshot = await load(dashboardId);
-                const sources = [...(snapshot.workItems || []).map(item => item.assignedAvatar), ...(snapshot.rows || []).flatMap(row => [...(row.reviewers || []), ...(row.commentAuthors || []), ...(row.evidence?.reviewers || [])].map(person => person.avatarUrl))];
-                if (!sources.includes(source)) throw new Error("Avatar is not part of this dashboard.");
-                if (req.method === "POST") {
-                    if (new URL(req.url, "http://127.0.0.1").searchParams.get("browser") !== "true") throw new Error("Unsupported avatar operation.");
-                    await avatarRequest(source, () => undefined);
-                    res.setHeader("Content-Type", "application/json; charset=utf-8");
-                    res.end(JSON.stringify({ permitted: true }));
-                    return;
-                }
-                if (req.method === "DELETE") {
-                    await cachedAvatar.invalidate(source);
-                    res.setHeader("Content-Type", "application/json; charset=utf-8");
-                    res.end(JSON.stringify({ invalidated: true }));
-                    return;
-                }
-                const cached = new URL(req.url, "http://127.0.0.1").searchParams.get("cacheOnly") === "true" ? await cachedAvatar.peek(source) : await cachedAvatar(source);
-                res.setHeader("Content-Type", "application/json; charset=utf-8");
-                res.end(JSON.stringify({ image: cached ? `data:${cached.type};base64,${cached.content}` : null }));
-                return;
-            }
-            else if (req.method === "GET" && path === "/activity") {
-                data = await readActivity();
-                res.setHeader("Content-Type", "application/json; charset=utf-8");
-                res.end(JSON.stringify(data));
-                return;
-            }
-            else if (req.method === "POST" && path === "/refresh") data = await refresh(dashboardId, new URL(req.url, "http://127.0.0.1").searchParams.get("manual") === "true");
-            else if (req.method === "POST" && path === "/autocomplete") {
-                data = await setAutocomplete(dashboardId, await readJsonBody(req, 4096));
-                res.setHeader("Content-Type", "application/json; charset=utf-8");
-                res.end(JSON.stringify(data));
-                return;
-            }
-            else if (req.method === "POST" && ["/estimates", "/request-fix"].includes(path)) {
-                data = await (path === "/estimates" ? requestEstimates : requestFix)(dashboardId, await readJsonBody(req, 65536));
-                res.setHeader("Content-Type", "application/json; charset=utf-8");
-                res.end(JSON.stringify(data));
-                return;
-            }
-            else { res.writeHead(404); res.end(); return; }
-            res.setHeader("Content-Type", "application/json; charset=utf-8");
-            res.end(JSON.stringify({ ...data, columns, refreshing: pending.has(dashboardId) }));
-        } catch (error) {
-            res.writeHead(500, { "Content-Type": "application/json" });
-            res.end(JSON.stringify({ error: error.message }));
-        }
+    return startDashboardServer({
+        dashboardId, html, estimateMessagingAvailable, filePath,
+        directory: () => join(session.workspacePath, "radar-dashboards"),
+        load, refresh, githubActivity, readActivity, setAutocomplete,
+        requestEstimates, requestFix,
+        avatarRequest: source => avatarRequest(source, () => undefined),
+        cachedAvatar, pending,
     });
-    await new Promise((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(0, "127.0.0.1", resolve);
-    });
-    return { server, url: `http://127.0.0.1:${server.address().port}/`, dashboardId };
 }
 
 session = await joinSession({
