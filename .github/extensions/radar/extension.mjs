@@ -15,7 +15,8 @@ import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
 import { createGithubActivityCache } from "./github-cache.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
 import { writeJsonAtomically } from "./persistence.mjs";
-import { changeAutocomplete, columns, classify, commentAuthors, dashboardGroups, evidenceDetails, light, prUrl, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, reviewParticipants, validateConfig } from "./model.mjs";
+import { createProjectFetcher } from "./project-fetch.mjs";
+import { changeAutocomplete, columns, classify, dashboardGroups, light, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, validateConfig } from "./model.mjs";
 
 const servers = new Map();
 const pending = new Map();
@@ -30,6 +31,7 @@ const organizationBackoff = new Map();
 const remoteRequests = createRequestScheduler(organizationBackoff);
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
+const fetchProject = createProjectFetcher(call, fetchWorkItems);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
@@ -148,70 +150,6 @@ async function save(id, data) {
         const cooldown = path + ".cooldown.json";
         await writeJsonAtomically(cooldown, { until: data.nextRefreshAt });
     }
-}
-
-async function fetchProject(config, previous, selection) {
-        const common = { orgName: config.organization, project: config.project };
-        const errors = [];
-        const rows = [];
-        const configuredUrls = new Set(config.prs.map(options => prUrl(config, options.id)));
-        const knownIds = [...new Set([...config.workItemIds, ...(previous.rows || []).filter(row => configuredUrls.has(row.url)).flatMap(row => row.workItemIds || [])])];
-        const workItems = selection.refreshWorkItems ? await fetchWorkItems(config, knownIds, previous, errors) : (previous.workItems || []).filter(item => knownIds.includes(item.id) && item.scope?.organization?.toLowerCase() === config.organization.toLowerCase() && item.scope?.project?.toLowerCase() === config.project.toLowerCase());
-        // Bound connector concurrency; every invocation still uses runtime permission checks.
-        for (let offset = 0; offset < config.prs.length; offset += 3) {
-            const batch = await Promise.all(config.prs.slice(offset, offset + 3).map(async options => {
-                const url = prUrl(config, options.id);
-                const last = previous.rows?.find(x => x.url === url);
-                if (!selection.urls.has(url)) return last ? { ...last, sessions: options.sessions || [] } : {
-                    id: options.id, url, title: "Awaiting first PR read", status: "Unavailable", sessions: options.sessions || [], workItemIds: [],
-                    checks: Object.fromEntries(columns.map(([key]) => [key, light("gray", "Unknown", "This PR is waiting for its scheduled first read.")])),
-                };
-                const lastAttemptedAt = new Date().toISOString();
-                try {
-                    const pr = await call("repo_pull_request", { ...common, action: "get", repositoryId: config.repository, pullRequestId: options.id, includeWorkItemRefs: true });
-                    if (pr.pullRequestId !== options.id) throw new Error("Connector returned an unexpected PR.");
-                    const [threadResult, buildResult] = await Promise.allSettled([
-                        (async () => {
-                            const all = [];
-                            for (let skip = 0; ; skip += 100) {
-                                const page = await call("repo_pull_request_thread", { ...common, action: "list", repositoryId: config.repository, pullRequestId: options.id, skip, top: 100 });
-                                if (!Array.isArray(page)) throw new Error("Unexpected thread response.");
-                                all.push(...page);
-                                if (page.length < 100) return all;
-                                if (skip >= 1900) throw new Error("Comment results exceed the dashboard's pagination limit.");
-                            }
-                        })(),
-                        call("pipelines_build", { ...common, action: "list", branchName: `refs/pull/${options.id}/merge`, top: 100, queryOrder: "QueueTimeDescending" }),
-                    ]);
-                    for (const [name, result] of [["Comments", threadResult], ["Builds", buildResult]]) {
-                        if (result.status === "rejected") errors.push(`PR #${options.id} ${name}: ${result.reason.message}`);
-                    }
-                    let checks = classify(pr, threadResult.status === "fulfilled" ? threadResult.value : null, buildResult.status === "fulfilled" ? buildResult.value : null, options, url);
-                    const failedKeys = [...(threadResult.status === "rejected" ? ["comments"] : []), ...(buildResult.status === "rejected" ? ["build"] : [])];
-                    checks = retainChecks(checks, last?.checks, failedKeys, last?.observedAt || previous.updatedAt, last?.head);
-                    const threads = threadResult.status === "fulfilled" ? threadResult.value : null;
-                    const builds = buildResult.status === "fulfilled" ? buildResult.value : null;
-                    const evidence = evidenceDetails(pr, threads, builds, config, url);
-                    evidence.events = [...new Map([...(last?.evidence?.events || []), ...evidence.events].map(event => [event.id, event])).values()];
-                    if (threads === null && last?.evidence?.threads) evidence.threads = last.evidence.threads;
-                    if (builds === null && last?.evidence) {
-                        evidence.builds = last.evidence.builds;
-                        evidence.mergeRevision = last.evidence.mergeRevision;
-                    }
-                    return { id: options.id, title: pr.title, url, status: pr.isDraft ? "Draft" : pr.status, mergeStatus: pr.mergeStatus, head: pr.lastMergeSourceCommit?.commitId, lastAttemptedAt, observedAt: new Date().toISOString(), workItemIds: (pr.workItemRefs || []).map(x => Number(x.id)), sessions: options.sessions || [], reviewers: reviewParticipants(pr), commentAuthors: threads === null ? last?.commentAuthors : commentAuthors(pr, threads), evidence, checks };
-                } catch (error) {
-                    errors.push(`PR #${options.id}: ${error.message}`);
-                    const unknown = Object.fromEntries(columns.map(([key]) => [key, light("gray", "Unknown", error.message)]));
-                    return { ...last, id: options.id, title: last?.title || "Unable to read PR", url, lastAttemptedAt, status: last?.status || "Unavailable", stale: true, refreshError: error.message, workItemIds: last?.workItemIds || [], sessions: options.sessions || [], evidence: last?.evidence ? { ...last.evidence, activityPartial: true } : undefined, checks: retainChecks(unknown, last?.checks, columns.map(([key]) => key), last?.observedAt || previous.updatedAt, last?.head) };
-                }
-            }));
-            rows.push(...batch);
-        }
-        const ids = [...new Set([...config.workItemIds, ...rows.flatMap(x => x.workItemIds)])];
-        const newIds = ids.filter(id => !knownIds.includes(id));
-        if (newIds.length) workItems.push(...await fetchWorkItems(config, newIds, previous, errors));
-        const scope = { organization: config.organization, project: config.project, repository: config.repository };
-        return { rows: rows.map(row => ({ ...row, scope })), workItems: workItems.filter(item => ids.includes(item.id)).map(item => ({ ...item, scope })), errors };
 }
 
 async function refresh(id, manual = false) {
