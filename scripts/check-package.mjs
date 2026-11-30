@@ -49,7 +49,7 @@ try {
     /<script[^>]+src=|<link[^>]+(?:href=.*\.css|rel="modulepreload")|@microsoft\/copilot-sdk|sourceMappingURL/,
   );
   assert.doesNotMatch(html, /localhost:5173|\/@vite|\/main\.ts/);
-  await mkdir(join(workspace, "scheduling-dashboards"), { recursive: true });
+  await mkdir(join(workspace, "radar-dashboards"), { recursive: true });
   const chat = {
     id: "chat",
     name: "Synthetic conversation",
@@ -58,7 +58,7 @@ try {
   const { columns, workItemRecord } =
     await import("../.github/extensions/radar/model.mjs");
   await writeFile(
-    join(workspace, "scheduling-dashboards", "synthetic.json"),
+    join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify({
       config: null,
       rows: [

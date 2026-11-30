@@ -41,14 +41,10 @@ folder, manifest name and canvas ID are all `radar`.
 
 When replacing the older extension, stop/remove its installed copy through
 Copilot's extension controls before installing Radar. Old open panels must be
-reopened using the `radar` canvas ID. In the same artifact workspace, Radar
-renames the legacy dashboard directory to `radar-dashboards` on first open,
-preserving all dashboard IDs, project selections, snapshots and sidecars.
-Reuse the saved dashboard's existing ID when reopening it; `default` below
-is only an example for new dashboards.
-If both directories exist, opening reports a conflict without changing either;
-stop the old extension and consolidate the saved data before retrying.
-This does not transfer state between users or artifact workspaces.
+reopened using the `radar` canvas ID. Radar starts fresh in `radar-dashboards`
+without reading, migrating or deleting the older extension's saved state.
+Discover and configure your own projects in the new dashboard; state is not
+transferred between users or artifact workspaces.
 
 1. Connect the Azure DevOps MCP server using your own account.
 2. Ask Copilot to open the `radar` canvas with `dashboardId` set

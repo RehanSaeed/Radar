@@ -45,11 +45,10 @@ verified; no custom top-level navigation item is added.
 
 `default` is a neutral dashboard ID, not a project selection. Each user discovers
 their own Copilot coordination groups and configures their own projects.
-For upgrades from the older extension, remove its installed copy and reopen
-panels with canvas ID `radar`. In the same artifact workspace, Radar migrates
-legacy saved dashboards to `radar-dashboards` without changing dashboard IDs or
-project names. See [development instructions](docs/development.md#first-use)
-for migration conflict handling.
+When replacing the older extension, remove its installed copy and reopen
+panels with canvas ID `radar`. Radar starts fresh in `radar-dashboards`;
+it does not read, migrate or delete the older extension's saved state.
+Discover and configure your own projects in the new dashboard.
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.

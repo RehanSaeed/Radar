@@ -8,7 +8,6 @@ import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } fr
 import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
-import { migrateDashboardStorage } from "./storage.mjs";
 import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, connectionInterrupted, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, parseResult, prUrl, refreshInterval, refreshSelection, retainChecks, retainWorkItems, retryInterruptedRead, reviewApprovalColor, reviewParticipants, validateConfig, workItemRecord } from "./model.mjs";
 
 const servers = new Map();
@@ -29,7 +28,6 @@ let githubPending;
 const organizationBackoff = new Map();
 const remoteRequests = createRequestScheduler(organizationBackoff);
 let fetchAvatar;
-let storageMigration;
 
 function filePath(id) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) throw new CanvasError("invalid_dashboard_id", "Invalid dashboard ID.");
@@ -603,11 +601,6 @@ session = await joinSession({
                 let entry = servers.get(ctx.instanceId);
                 if (entry && entry.dashboardId !== ctx.input.dashboardId) throw new CanvasError("dashboard_mismatch", "Use a new panel for a different dashboard.");
                 if (!entry) {
-                    filePath(ctx.input.dashboardId);
-                    await (storageMigration ??= migrateDashboardStorage(session.workspacePath).catch(error => {
-                        storageMigration = undefined;
-                        throw error;
-                    }));
                     entry = await startServer(ctx.input.dashboardId);
                     servers.set(ctx.instanceId, entry);
                 }
