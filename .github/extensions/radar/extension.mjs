@@ -10,7 +10,8 @@ import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
 import { readJsonBody } from "./http.mjs";
 import { createWorkItemFetcher } from "./work-fetch.mjs";
-import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, connectionInterrupted, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, parseResult, prUrl, refreshInterval, refreshSelection, retainChecks, retryInterruptedRead, reviewApprovalColor, reviewParticipants, validateConfig } from "./model.mjs";
+import { createConnectorCall } from "./connector.mjs";
+import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, prUrl, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, reviewParticipants, validateConfig } from "./model.mjs";
 
 const servers = new Map();
 const pending = new Map();
@@ -29,6 +30,7 @@ let cachedAvatar;
 let githubPending;
 const organizationBackoff = new Map();
 const remoteRequests = createRequestScheduler(organizationBackoff);
+const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 let fetchAvatar;
 
@@ -147,19 +149,6 @@ async function save(id, data) {
         await writeFile(temporaryCooldown, JSON.stringify({ until: data.nextRefreshAt }), "utf8");
         await rename(temporaryCooldown, cooldown);
     }
-}
-
-async function call(toolName, args) {
-    const invoke = () => remoteRequests.run(args.orgName, async () => {
-        const result = await session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args });
-        remoteRequests.observe(args.orgName, result);
-        return parseResult(result);
-    });
-    const readOnly = toolName === "repo_pull_request" && args.action === "get"
-        || toolName === "repo_pull_request_thread" && args.action === "list"
-        || toolName === "pipelines_build" && args.action === "list"
-        || toolName === "wit_work_item" && ["get_batch", "get_type"].includes(args.action);
-    return readOnly ? retryInterruptedRead(invoke, error => session.log(`Retrying interrupted Azure DevOps read ${toolName}: ${error.message}`, { level: "warning" })) : invoke();
 }
 
 async function readActivity() {
