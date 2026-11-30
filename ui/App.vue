@@ -13,16 +13,6 @@ import { avatarFailures } from "./client";
 import { evidenceSource } from "./presentation";
 import { hideTooltip } from "./tooltip";
 import type { Day, ReadinessFilter } from "./contracts";
-import SafeLink from "./components/SafeLink.vue";
-import SignalIcon from "./components/SignalIcon.vue";
-import PortfolioChart from "./components/PortfolioChart.vue";
-import GroupSelector from "./components/GroupSelector.vue";
-import ProjectActivity from "./components/ProjectActivity.vue";
-import ConversationList from "./components/ConversationList.vue";
-import SectionHeading from "./components/SectionHeading.vue";
-import WorkInventory from "./components/WorkInventory.vue";
-import ConfirmationDialog from "./components/ConfirmationDialog.vue";
-import TooltipPanel from "./components/TooltipPanel.vue";
 const {
   state,
   activity,

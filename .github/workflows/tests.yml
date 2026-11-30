@@ -29,8 +29,8 @@ jobs:
           if-no-files-found: ignore
       - run: node --check .github/extensions/radar/extension.mjs
       - run: npm run build
-      - name: Ensure installable assets match source
-        run: git diff --exit-code -- .github/extensions/radar/web
+      - name: Ensure generated assets match source
+        run: git diff --exit-code -- .github/extensions/radar/web ui/components.d.ts
       - run: npm run check:package
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

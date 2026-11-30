@@ -2,7 +2,6 @@
 import { computed } from "vue";
 import type { Tooltip } from "../contracts";
 import { vTooltip } from "../tooltip";
-import SignalIcon from "./SignalIcon.vue";
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
   /** Stable unique DOM identity for this control. */

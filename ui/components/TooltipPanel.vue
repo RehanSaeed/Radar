@@ -2,8 +2,6 @@
 import { computed, onMounted, onUnmounted } from "vue";
 import { hideTooltip, tooltip } from "../tooltip";
 import { tint, statusClass } from "../presentation";
-import SafeLink from "./SafeLink.vue";
-import PersonAvatar from "./PersonAvatar.vue";
 const accent = computed(() =>
   tint(
     tooltip.value?.content.accent ||

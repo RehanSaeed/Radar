@@ -5,13 +5,6 @@ import { remainingWorkTotal } from "../../.github/extensions/radar/model.mjs";
 import type { Activity, Card, Row, Snapshot } from "../contracts";
 import { distribution, formatWork, statusClass } from "../presentation";
 import { hideTooltip } from "../tooltip";
-import SafeLink from "./SafeLink.vue";
-import ReadinessRing from "./ReadinessRing.vue";
-import ChatActivity from "./ChatActivity.vue";
-import WorkMosaic from "./WorkMosaic.vue";
-import ProgressMark from "./ProgressMark.vue";
-import EstimateButton from "./EstimateButton.vue";
-import PullRequestPanel from "./PullRequestPanel.vue";
 const props = defineProps<{
   /** Primary workstream identity, related conversations and associated PRs. */
   card: Card;
