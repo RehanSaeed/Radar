@@ -1,0 +1,183 @@
+import { inject, nextTick, reactive, type InjectionKey, type Ref } from "vue";
+import {
+  prepareEstimateRequest,
+  workItemIdentity,
+} from "../.github/extensions/scheduling-work/estimates.mjs";
+import { prepareFixRequest } from "../.github/extensions/scheduling-work/fixes.mjs";
+import { errorMessage, request } from "./client";
+import type { Chat, FixKind, Row, Snapshot, WorkItem } from "./contracts";
+import { hideTooltip } from "./tooltip";
+
+export interface Confirmation {
+  title: string;
+  description: string;
+  prompt?: string;
+  items?: WorkItem[];
+  result: string;
+  confirmLabel: string;
+  finished: boolean;
+  returnId: string;
+  path: string;
+  body: object;
+  kind: "estimates" | "fix" | "autocomplete";
+}
+export function createActions(
+  state: Ref<Snapshot | undefined>,
+  mutationOpen: Ref<boolean>,
+) {
+  const actions = reactive({
+    dialog: null as Confirmation | null,
+    busy: false,
+    error: "",
+    messaging:
+      document.querySelector<HTMLMetaElement>(
+        'meta[name="dashboard-messaging"]',
+      )?.content === "true",
+    estimates(chat: Chat, items: WorkItem[], button: HTMLButtonElement) {
+      try {
+        if (!state.value) throw Error("The dashboard has not loaded.");
+        const expectedItems = items.map(workItemIdentity);
+        const prepared = prepareEstimateRequest(
+          state.value,
+          chat.url,
+          expectedItems,
+        );
+        open({
+          kind: "estimates",
+          title: "Ask chat to update estimates?",
+          description: `Send a request to ${chat.name} to review estimated total and remaining work for all ${items.length} linked work items across this chat's PRs. Recorded completed work is preserved. Hours are used only if the project's units are confirmed; unknown estimates must not be invented.`,
+          prompt: prepared.message,
+          items: prepared.items,
+          result:
+            "This submits a request to the chat; it does not directly edit work items.",
+          path: "/estimates",
+          body: {
+            chatUrl: chat.url,
+            expectedItems,
+            requestId: crypto.randomUUID(),
+          },
+          returnId: button.id,
+          confirmLabel: "Send request",
+          finished: false,
+        });
+      } catch (error) {
+        actions.error = errorMessage(error);
+      }
+    },
+    fix(row: Row, chat: Chat, button: HTMLButtonElement, kind: FixKind) {
+      try {
+        if (!state.value) throw Error("The dashboard has not loaded.");
+        const input = {
+          kind,
+          chatUrl: chat.url,
+          prUrl: row.url,
+          expectedHead: row.head || "",
+        };
+        const prepared = prepareFixRequest(state.value, input);
+        const issue = kind === "build" ? "broken builds" : "merge conflicts";
+        open({
+          kind: "fix",
+          title: `Ask agent to fix ${issue}?`,
+          description: `Send a request to ${chat.name} to check and fix ${issue} for PR #${row.id}. The agent will validate its changes and update the existing PR, not merge it.`,
+          prompt: prepared.message,
+          result:
+            "This submits a request; it does not confirm the issue is resolved.",
+          path: "/request-fix",
+          body: { ...input, requestId: crypto.randomUUID() },
+          returnId: button.id,
+          confirmLabel: "Send request",
+          finished: false,
+        });
+      } catch (error) {
+        actions.error = errorMessage(error);
+      }
+    },
+    autocomplete(row: Row, button: HTMLButtonElement) {
+      const enabled = row.checks.autocomplete.text !== "On";
+      open({
+        kind: "autocomplete",
+        title: enabled ? "Enable auto-complete?" : "Turn off auto-complete?",
+        description:
+          `PR #${row.id} — ${row.title}. ` +
+          (enabled
+            ? "Azure DevOps may merge this PR automatically as soon as its requirements are met. Existing supported completion settings are preserved."
+            : "Azure DevOps will no longer automatically complete this PR."),
+        result: "",
+        confirmLabel: enabled
+          ? "Enable auto-complete"
+          : "Turn off auto-complete",
+        finished: false,
+        returnId: button.id,
+        path: "/autocomplete",
+        body: {
+          url: row.url,
+          enabled,
+          expectedEnabled: !enabled,
+          expectedHead: row.head,
+        },
+      });
+    },
+    async confirm() {
+      const dialog = actions.dialog;
+      if (!dialog || actions.busy || dialog.finished) return;
+      actions.busy = true;
+      dialog.result =
+        dialog.kind === "autocomplete"
+          ? "Requesting the update through your Azure DevOps connection..."
+          : "Submitting the request to Copilot...";
+      try {
+        const receipt = await request<{ status?: string; count?: number }>(
+          dialog.path,
+          "POST",
+          dialog.body,
+        );
+        if (dialog.kind === "autocomplete") {
+          // Read the confirmed setting rather than guessing from the request.
+          state.value = await request<Snapshot>("/state");
+          dialog.result = "Azure DevOps confirmed the auto-complete update.";
+        } else {
+          if (receipt.status !== "submitted")
+            throw Error("Copilot did not confirm request submission.");
+          dialog.result =
+            dialog.kind === "estimates"
+              ? `Request submitted for ${receipt.count} work items. This does not confirm estimate updates. The chat will report its results; updated work-item values appear after a dashboard refresh.`
+              : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
+        }
+      } catch (error) {
+        dialog.result =
+          errorMessage(error) +
+          (dialog.kind === "autocomplete"
+            ? " No automatic retry will be made. Verify the setting in Azure DevOps before another attempt."
+            : " No automatic retry will be made. Check the target chat before sending another request.");
+      } finally {
+        actions.busy = false;
+        dialog.finished = true;
+      }
+    },
+    close() {
+      if (actions.busy) return;
+      const returnId = actions.dialog?.returnId;
+      actions.dialog = null;
+      mutationOpen.value = false;
+      void nextTick(() => {
+        if (returnId)
+          document.getElementById(returnId)?.focus({ preventScroll: true });
+      });
+    },
+  });
+  function open(dialog: Confirmation) {
+    if (actions.busy || actions.dialog) return;
+    hideTooltip();
+    actions.error = "";
+    mutationOpen.value = true;
+    actions.dialog = dialog;
+  }
+  return actions;
+}
+export type Actions = ReturnType<typeof createActions>;
+export const actionsKey: InjectionKey<Actions> = Symbol("dashboard actions");
+export function useActions() {
+  const actions = inject(actionsKey);
+  if (!actions) throw Error("Dashboard actions were not provided.");
+  return actions;
+}

@@ -1,0 +1,7 @@
+node_modules
+coverage
+.github/extensions/scheduling-work/*.mjs
+.github/extensions/scheduling-work/*.d.mts
+.github/extensions/scheduling-work/web
+package-lock.json
+.impeccable

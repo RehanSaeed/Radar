@@ -10,13 +10,21 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: .github/extensions/scheduling-work
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test *.test.mjs
-      - run: node --check extension.mjs
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: node --check .github/extensions/scheduling-work/extension.mjs
+      - run: npm run build
+      - name: Ensure installable assets match source
+        run: git diff --exit-code -- .github/extensions/scheduling-work/web
+      - run: npm run check:package
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser

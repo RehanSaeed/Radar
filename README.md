@@ -11,13 +11,18 @@ connections; this repository is not a shared dashboard backend.
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/copilot-project-radar/tree/publish-radar/.github/extensions/scheduling-work
+> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/scheduling-work
 > for my user.
 
-The initial release is on the `publish-radar` branch while its pull request is
-reviewed. Use the repository-folder installer, not the Gist installer.
+Use the repository-folder installer, not the Gist installer.
 Review and approve the app's installation and trust prompts yourself.
 This is an install-by-URL flow, not a verified one-click deep link.
+
+The installed folder includes `web/index.html`, a committed production build
+containing Vue, JavaScript and CSS. **End users do not run npm, Vite or a
+development server.** Keep the entire extension folder, including `web/`,
+when installing manually. Build output deliberately does not use a `dist/`
+or `build/` directory, which extension sharing/install flows can skip.
 
 You need a GitHub account with read access to this private repository.
 Enterprise Managed User accounts cannot collaborate outside their enterprise;
@@ -41,8 +46,10 @@ and work items.
 
 ## Privacy
 
-Only extension source, synthetic regression tests, the installation manifest,
-documentation and CI configuration belong here.
+Only extension source, reproducible built UI assets, dependency metadata,
+synthetic regression tests, the installation manifest, documentation and CI
+configuration belong here. The built UI contains no dashboard data or token;
+the provider inserts an ephemeral per-instance request token when serving it.
 
 Never commit dashboard configuration or snapshots, chat/project selections,
 work-item/PR exports, credentials, authentication profiles, environment files,
@@ -52,14 +59,54 @@ allowlist rather than copying a session or workspace recursively.
 
 ## Development
 
-Use Node.js 22 or later. No npm dependencies are needed for the tests:
+Use Node.js 22.18 or later. From the repository root:
 
 ```powershell
-Set-Location .github\extensions\scheduling-work
-node --test *.test.mjs
-node --check extension.mjs
+npm ci
+npm run typecheck
+npm run lint
+npm run format:check
+npm test
+npm run build
+npm run check:package
+npx playwright install chromium
+npm run test:browser
 ```
 
-The entry point is `.github/extensions/scheduling-work/extension.mjs`.
-After changing a locally loaded copy, reload extensions and reopen the same
-canvas instance.
+Commit updated `.github/extensions/scheduling-work/web/index.html` whenever
+UI source or build dependencies change. CI rebuilds and rejects drift. The
+single HTML file stays below the installer's 1 MB per-file limit and needs no
+relative assets, source tree, npm modules or external CDN at runtime.
+
+`ui/` contains typed Vue components, the HTTP client, polling lifecycle,
+confirmation actions and explicit snapshot contracts. Behavior-focused Vitest
+tests mount the real components rather than extracting functions from HTML.
+The existing pure `.mjs` model, validation, pacing, avatar and provider regression
+tests still run with Node. ESLint and Prettier cover the new frontend/tooling;
+the existing provider/helper files retain their formatting to keep this migration
+focused. TypeScript uses strict checking plus unused/override/fallthrough checks.
+ESLint uses the type-aware `strictTypeChecked` rules for TypeScript/Vue and
+rejects warnings; Prettier owns formatting. Run `npm run format` to format
+authored files.
+
+The SDK entry point remains
+`.github/extensions/scheduling-work/extension.mjs`. It serves the compiled
+page on loopback with the existing token, CSP, request validation, cooldown
+and confirmation boundaries. **The SDK is supplied by Copilot, never bundled
+or installed by npm.** Declaration files type the shared model's UI-facing
+contracts without converting the runtime entry point to TypeScript.
+
+`npm run check:package` copies the extension into an isolated temporary
+installation, substitutes only the SDK connection, and opens the real provider.
+It checks self-contained assets, loopback/token/CSP behavior and API responses
+without reading user state or connecting to Azure DevOps. `npm run test:browser`
+also drives that built page in Chromium with synthetic data. This does not claim
+to exercise the Copilot app's installer, real SDK routing or authenticated ADO
+mutations. Those require a separate explicitly approved installation and account.
+Do not install/reload a live session-scoped dashboard just to test repository code.
+
+`npm run dev` starts the Vite UI server for frontend development only; it is not
+an installed extension and has no privileged dashboard API. Use component tests
+for synthetic scenarios and the isolated package/browser checks for integration.
+To update an intentionally installed development copy, build, copy the complete
+extension folder, reload extensions and reopen its canvas.
