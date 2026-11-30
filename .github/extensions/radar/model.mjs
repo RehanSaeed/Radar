@@ -1,164 +1,116 @@
-import { columns, reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
-export { columns, readinessArcs, visibleColumns } from "./pr-status.mjs";
-export { refreshInterval, workItemRefreshInterval, refreshSelection, prUrl } from "./requests.mjs";
-export { isRemovedWorkItem, prPresentation, reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
-export { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
-export { activityCalendar, githubCalendar } from "./calendar.mjs";
-export { chatActivity, groupSessions, parseResult, parseNativeValue, parseNativeResult } from "./discovery.mjs";
-export { autocompleteArguments, changeAutocomplete } from "./autocomplete.mjs";
-export { validateConfig } from "./config.mjs";
-export { workItemRecord } from "./work-record.mjs";
-export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems, retainWorkItems } from "./work.mjs";
-
-export function connectionInterrupted(error) {
-    return /pending response rejected since connection got disposed|connection (?:got |was )?disposed|connection (?:closed|lost)|not connected/i.test(typeof error === "string" ? error : error?.message || "");
+import { columns, readinessArcs, visibleColumns } from "./pr-status.mjs";
+import {
+  refreshInterval,
+  workItemRefreshInterval,
+  refreshSelection,
+  prUrl
+} from "./requests.mjs";
+import {
+  isRemovedWorkItem,
+  prPresentation,
+  reviewApprovalColor,
+  reviewApprovalText
+} from "./pr-status.mjs";
+import { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
+import { activityCalendar, githubCalendar } from "./calendar.mjs";
+import {
+  chatActivity,
+  groupSessions,
+  parseResult,
+  parseNativeValue,
+  parseNativeResult
+} from "./discovery.mjs";
+import { autocompleteArguments, changeAutocomplete } from "./autocomplete.mjs";
+import { validateConfig } from "./config.mjs";
+import {
+  light,
+  commentAuthors,
+  reviewParticipants,
+  classify,
+  evidenceDetails
+} from "./evidence.mjs";
+import { workItemRecord } from "./work-record.mjs";
+import {
+  remainingWorkTotal,
+  workProgress,
+  workGrid,
+  workMosaic,
+  workTypePresentation,
+  groupWorkItems,
+  retainWorkItems
+} from "./work.mjs";
+function connectionInterrupted(error) {
+  let message = error;
+  if (typeof error !== "string") {
+    message = error !== null && typeof error === "object" && "message" in error ? error.message : "";
+  }
+  return /pending response rejected since connection got disposed|connection (?:got |was )?disposed|connection (?:closed|lost)|not connected/i.test(
+    typeof message === "string" ? message : ""
+  );
 }
-
-export async function retryInterruptedRead(read, report, pause = ms => new Promise(resolve => setTimeout(resolve, ms))) {
-    try { return await read(); }
-    catch (error) {
-        if (!connectionInterrupted(error)) throw error;
-        await report(error);
-        await pause(1000);
-        return read();
-    }
+async function retryInterruptedRead(read, report, pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))) {
+  try {
+    return await read();
+  } catch (error) {
+    if (!connectionInterrupted(error)) throw error;
+    await report(error);
+    await pause(1e3);
+    return read();
+  }
 }
-
-export function light(color, text, detail = text, url) {
-    return { color, text, detail, ...(url ? { url } : {}) };
-}
-
-export function commentAuthors(pr, threads) {
-    if (!threads) return null;
-    const identities = [...(pr.reviewers || []), pr.createdBy].filter(Boolean);
-    const authors = new Map();
-    for (const thread of threads) {
-        if (thread.isDeleted || thread.status !== "Active") continue;
-        for (const comment of thread.comments || []) {
-            if (comment.isDeleted || comment.commentType === "System" || !comment.content?.trim()) continue;
-            const author = comment.author || {};
-            const name = author.displayName || "Unknown author";
-            const key = author.id || author.uniqueName?.toLowerCase() || name;
-            if (!authors.has(key)) {
-                const identity = identities.find(x =>
-                    (author.id && x.id === author.id) ||
-                    (author.uniqueName && x.uniqueName?.toLowerCase() === author.uniqueName.toLowerCase()) ||
-                    x.displayName === name);
-                authors.set(key, { name, count: 0, avatarUrl: author.imageUrl || identity?.imageUrl || null });
-            }
-            authors.get(key).count++;
-        }
-    }
-    return [...authors.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-}
-
-export function reviewParticipants(pr) {
-    return (pr.reviewers || []).filter(x => x.id !== pr.createdBy?.id && x.vote !== 0 && Number.isFinite(x.vote)).map(x => ({
-        name: x.displayName || "Unnamed reviewer",
-        avatarUrl: x.imageUrl || null,
-        isGroup: !!x.isContainer,
-        color: x.vote >= 5 ? "green" : x.vote < 0 ? "red" : "amber",
-        verdict: x.vote === 10 ? "Approved" : x.vote === 5 ? "Approved with suggestions" : x.vote === -10 ? "Rejected" : x.vote === -5 ? "Waiting for author" : `Vote ${x.vote}`,
-    }));
-}
-
-export function retainChecks(checks, previous, keys, observedAt, revision) {
-    const retained = { ...checks };
-    for (const key of keys) {
-        if (!previous?.[key]) continue;
-        retained[key] = { ...previous[key], stale: true, observedAt: previous[key].observedAt || observedAt, revision: previous[key].revision || revision, refreshError: checks[key]?.detail };
-    }
-    return retained;
-}
-
-export function classify(pr, threads, buildPage, options, url) {
-    const unknown = message => light("gray", "Unknown", message, url + "?_a=policies");
-    const checks = Object.fromEntries(columns.map(([key]) => [key, unknown("This check has not been read.")]));
-    const merge = pr.lastMergeCommit?.commitId;
-    if (buildPage) {
-        const latest = new Map();
-        for (const build of buildPage.items) {
-            if (!merge || build.sourceVersion !== merge) continue;
-            const key = build.definitionId;
-            const previous = latest.get(key);
-            if (!previous || new Date(build.queueTime) > new Date(previous.queueTime)) latest.set(key, build);
-        }
-        const builds = [...latest.values()];
-        const failed = builds.filter(x => ["Failed", "PartiallySucceeded"].includes(x.result));
-        const stopped = builds.filter(x => x.result === "Canceled");
-        const running = builds.filter(x => x.status !== "Completed");
-        const detail = builds.map(x => `${x.definitionName}: ${x.result || x.status} (#${x.id})`).join("\n");
-        if (failed.length || stopped.length) checks.build = light("red", [failed.length ? `${failed.length} failed` : "", stopped.length ? `${stopped.length} stopped` : ""].filter(Boolean).join(" · "), detail, url + "?_a=policies");
-        else if (running.length) checks.build = light("amber", `${running.length} running / queued`, detail, url + "?_a=policies");
-        else if (builds.length) checks.build = light(buildPage.continuationToken ? "amber" : "green", `${builds.length} passed${buildPage.continuationToken ? " (partial)" : ""}`, detail + "\nBuild runs only; this is not an all-policies verdict.", url + "?_a=policies");
-        else checks.build = light("gray", "No current-merge builds", "No runs matched the PR's current merge SHA. Older passing runs do not establish current-head success.", url + "?_a=policies");
-    }
-    const reviewers = pr.reviewers?.filter(x => x.id !== pr.createdBy?.id) || [];
-    const blocking = reviewers.filter(x => x.vote < 0);
-    const approvals = reviewers.filter(x => x.vote >= 5);
-    const required = reviewers.filter(x => x.isRequired);
-    const remaining = required.length ? required.filter(x => !(x.vote >= 5)).length : null;
-    const reviewDetail = `${approvals.length} approved, ${blocking.length} changes requested, ${reviewers.filter(x => x.vote === 0).length} pending. Counts cover explicitly required reviewers; the minimum-approval policy and latest-iteration validity are not exposed.`;
-    checks.reviewers = { ...light(reviewApprovalColor(remaining, blocking.length > 0), reviewApprovalText(reviewers.map(x => ({ required: x.isRequired, vote: x.vote }))), reviewDetail, url), requiredRemaining: remaining, blockingCount: blocking.length };
-    if (threads) {
-        const active = threads.filter(x => !x.isDeleted && x.status === "Active");
-        const comments = active.flatMap(x => x.comments || []).filter(x => !x.isDeleted && x.commentType !== "System" && x.content?.trim());
-        checks.comments = light(active.length ? "red" : "green", `${comments.length} active comment${comments.length === 1 ? "" : "s"}`, `${active.length} active threads. Non-deleted comments in Active threads, excluding system comments. Replies are included; this is not a count of distinct findings.`, url + "?_a=overview");
-    }
-    checks.presence = unknown("The repository's Proof of Presence policy is not exposed by the available read connector. No policy verdict has been inferred.");
-    checks.diff = options.ui === false
-        ? light("gray", "Not applicable", "This workstream is configured as non-UI.")
-        : unknown("Screenshot comparison and its approval have not been verified for this PR revision.");
-    checks.autocomplete = pr.isDraft ? light("gray", "Not applicable", "Auto-complete is not actionable while this PR is a draft.", url) : light(pr.autoCompleteSetBy ? "green" : "red", pr.autoCompleteSetBy ? "On" : "Off", "Observed autoCompleteSetBy on the PR. Enabling auto-complete permits Azure DevOps to merge when its requirements are met; changing it requires confirmation.", url);
-    const screenshots = /!\[[^\]]*\]\([^)]+\)|<img\b[^>]*\bsrc\s*=/i.test(pr.description || "");
-    checks.screenshots = options.ui === false
-        ? light("gray", "Not applicable", "This workstream is configured as non-UI.")
-        : light(screenshots ? "green" : "red", screenshots ? "Present" : "Missing", "Image markup in the PR description. Image content, availability and revision freshness are not verified.", url);
-    checks.requested = light(pr.isDraft ? "gray" : reviewers.length ? "green" : "amber", pr.isDraft ? "Draft" : reviewers.length ? "Reviewers assigned" : "Not requested", "Review request means a non-draft PR with assigned reviewers; it does not imply a reviewer has begun work.", url);
-    return checks;
-}
-
-export function evidenceDetails(pr, threads, buildPage, scope, url) {
-    const builds = (buildPage?.items || []).filter(x => x.sourceVersion === pr.lastMergeCommit?.commitId && pr.lastMergeCommit?.commitId);
-    const latest = new Map();
-    for (const build of builds) {
-        if (!latest.has(build.definitionId) || new Date(build.queueTime) > new Date(latest.get(build.definitionId).queueTime)) latest.set(build.definitionId, build);
-    }
-    const events = [];
-    const prefix = `${scope.organization.toLowerCase()}/${scope.project.toLowerCase()}/${scope.repository.toLowerCase()}`;
-    function event(id, date, kind, source) {
-        if (typeof date === "string" && Number.isFinite(Date.parse(date))) events.push({ id: prefix + "/" + id, date: new Date(date).toISOString().slice(0, 10), kind, source });
-    }
-    event("pr/" + pr.pullRequestId, pr.creationDate, "PR opened", url);
-    for (const thread of threads || []) {
-        if (thread.isDeleted) continue;
-        for (const comment of thread.comments || []) {
-            if (comment.isDeleted || comment.commentType === "System" || !comment.content?.trim()) continue;
-            event(`pr/${pr.pullRequestId}/thread/${thread.id}/comment/${comment.id}`, comment.publishedDate || comment.firstPublishedDate, "Comment", url);
-        }
-    }
-    for (const build of buildPage?.items || []) event("build/" + build.id, build.queueTime, "Build queued", `https://dev.azure.com/${encodeURIComponent(scope.organization)}/${encodeURIComponent(scope.project)}/_build/results?buildId=${build.id}`);
-    return {
-        events,
-        activityPartial: threads === null || !buildPage || !!buildPage.continuationToken,
-        builds: [...latest.values()].map(x => ({
-            id: x.id, name: x.definitionName || "Pipeline", status: x.result || x.status,
-            color: ["Failed", "Canceled", "PartiallySucceeded"].includes(x.result) ? "red" : x.status !== "Completed" ? "amber" : x.result === "Succeeded" ? "green" : "gray",
-            url: `https://dev.azure.com/${encodeURIComponent(scope.organization)}/${encodeURIComponent(scope.project)}/_build/results?buildId=${x.id}`,
-        })),
-        reviewers: (pr.reviewers || []).filter(x => x.id !== pr.createdBy?.id).map(x => ({
-            name: x.displayName || "Unnamed reviewer", avatarUrl: x.imageUrl || null, isGroup: !!x.isContainer,
-            required: !!x.isRequired, vote: Number.isFinite(x.vote) ? x.vote : null,
-            color: x.vote >= 5 ? "green" : x.vote < 0 ? "red" : Number.isFinite(x.vote) ? "amber" : "gray",
-            verdict: x.vote === 10 ? "Approved" : x.vote === 5 ? "Approved with suggestions" : x.vote === -10 ? "Rejected" : x.vote === -5 ? "Waiting for author" : x.vote === 0 ? "Pending" : "Unknown vote",
-        })),
-        threads: threads === null ? null : {
-            active: threads.filter(x => !x.isDeleted && x.status === "Active").length,
-            other: threads.filter(x => !x.isDeleted && x.status !== "Active").length,
-        },
-        screenshotCount: (pr.description || "").match(/!\[[^\]]*\]\([^)]+\)|<img\b[^>]*\bsrc\s*=/gi)?.length || 0,
-        mergeRevision: pr.lastMergeCommit?.commitId || null,
-        autoCompleteBy: pr.autoCompleteSetBy?.displayName || null,
+function retainChecks(checks, previous, keys, observedAt, revision) {
+  const retained = { ...checks };
+  for (const key of keys) {
+    if (!previous?.[key]) continue;
+    retained[key] = {
+      ...previous[key],
+      stale: true,
+      observedAt: previous[key].observedAt || observedAt,
+      revision: previous[key].revision || revision,
+      refreshError: checks[key]?.detail
     };
+  }
+  return retained;
 }
-
+export {
+  activityCalendar,
+  autocompleteArguments,
+  changeAutocomplete,
+  chatActivity,
+  classify,
+  columns,
+  commentAuthors,
+  connectionInterrupted,
+  dashboardGroups,
+  evidenceDetails,
+  githubCalendar,
+  groupChatPrs,
+  groupSessions,
+  groupWorkItems,
+  isRemovedWorkItem,
+  light,
+  parseNativeResult,
+  parseNativeValue,
+  parseResult,
+  prPresentation,
+  prUrl,
+  readinessArcs,
+  refreshInterval,
+  refreshSelection,
+  remainingWorkTotal,
+  retainChecks,
+  retainWorkItems,
+  retryInterruptedRead,
+  reviewApprovalColor,
+  reviewApprovalText,
+  reviewParticipants,
+  selectedGroupRows,
+  validateConfig,
+  visibleColumns,
+  workGrid,
+  workItemRecord,
+  workItemRefreshInterval,
+  workMosaic,
+  workProgress,
+  workTypePresentation
+};

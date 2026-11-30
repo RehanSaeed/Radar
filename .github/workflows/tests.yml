@@ -30,7 +30,7 @@ jobs:
       - run: node --check .github/extensions/radar/extension.mjs
       - run: npm run build
       - name: Ensure generated assets match source
-        run: git diff --exit-code -- .github/extensions/radar/autocomplete.mjs .github/extensions/radar/avatars.mjs .github/extensions/radar/calendar.mjs .github/extensions/radar/config.mjs .github/extensions/radar/discovery.mjs .github/extensions/radar/estimates.mjs .github/extensions/radar/fixes.mjs .github/extensions/radar/github.mjs .github/extensions/radar/groups.mjs .github/extensions/radar/pr-status.mjs .github/extensions/radar/requests.mjs .github/extensions/radar/work-record.mjs .github/extensions/radar/work.mjs .github/extensions/radar/web ui/components.d.ts
+        run: git diff --exit-code -- .github/extensions/radar/autocomplete.mjs .github/extensions/radar/avatars.mjs .github/extensions/radar/calendar.mjs .github/extensions/radar/config.mjs .github/extensions/radar/discovery.mjs .github/extensions/radar/estimates.mjs .github/extensions/radar/evidence.mjs .github/extensions/radar/fixes.mjs .github/extensions/radar/github.mjs .github/extensions/radar/groups.mjs .github/extensions/radar/model.mjs .github/extensions/radar/pr-status.mjs .github/extensions/radar/requests.mjs .github/extensions/radar/work-record.mjs .github/extensions/radar/work.mjs .github/extensions/radar/web ui/components.d.ts
       - run: npm run check:package
       - name: Verify isolated marketplace and real runtime canvas
         env:
