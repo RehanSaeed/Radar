@@ -1,0 +1,14 @@
+# Personal/runtime material is never part of the extension source.
+**/scheduling-dashboards/
+**/azure-auth/
+**/.azure/
+**/artifacts/
+**/avatar-cache/
+**/node_modules/
+**/.source-write.lock
+*.log
+.env
+.env.*
+*.pem
+*.pfx
+*.key
