@@ -9,7 +9,8 @@ import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
 import { readJsonBody } from "./http.mjs";
-import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, connectionInterrupted, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, parseResult, prUrl, refreshInterval, refreshSelection, retainChecks, retainWorkItems, retryInterruptedRead, reviewApprovalColor, reviewParticipants, validateConfig, workItemRecord } from "./model.mjs";
+import { createWorkItemFetcher } from "./work-fetch.mjs";
+import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, connectionInterrupted, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, parseResult, prUrl, refreshInterval, refreshSelection, retainChecks, retryInterruptedRead, reviewApprovalColor, reviewParticipants, validateConfig } from "./model.mjs";
 
 const servers = new Map();
 const pending = new Map();
@@ -28,6 +29,7 @@ let cachedAvatar;
 let githubPending;
 const organizationBackoff = new Map();
 const remoteRequests = createRequestScheduler(organizationBackoff);
+const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 let fetchAvatar;
 
 function filePath(id) {
@@ -187,43 +189,6 @@ async function githubActivity(id) {
     })();
     try { return await githubPending; }
     finally { githubPending = undefined; }
-}
-
-async function fetchWorkItems(config, ids, previous, errors) {
-    let workItems = [];
-    if (ids.length) {
-        try {
-            const result = await call("wit_work_item", { orgName: config.organization, action: "get_batch", ids, fields: ["System.Id", "System.Title", "System.State", "System.WorkItemType", "System.TeamProject", "System.AssignedTo", "System.AreaPath", "System.IterationPath", "System.ChangedDate", "Microsoft.VSTS.Common.Priority", "Microsoft.VSTS.Common.Severity", "Microsoft.VSTS.Scheduling.RemainingWork", "Microsoft.VSTS.Scheduling.CompletedWork", "Microsoft.VSTS.Scheduling.OriginalEstimate"] });
-            if (!Array.isArray(result)) throw new Error("Unexpected work item response.");
-            workItems = result.map(x => ({ ...workItemRecord(x, config.organization), observedAt: new Date().toISOString(), stale: false }));
-            for (const item of workItems) if (item.remainingWorkState === "invalid estimate") errors.push(`Work item #${item.id}: invalid Remaining Work value; excluded from totals.`);
-            const attemptedTypes = new Set();
-            for (const item of workItems) {
-                const record = result.find(x => x.id === item.id);
-                const project = record.fields["System.TeamProject"];
-                const key = `${config.organization}/${project}/${item.type}`;
-                const last = previous.workItems?.find(x => x.url === item.url && x.type === item.type);
-                if (!typeIcons.has(key) && last?.iconUrl) typeIcons.set(key, { url: last.iconUrl, color: last.typeColor });
-                if (!typeIcons.has(key) && !attemptedTypes.has(key)) {
-                    attemptedTypes.add(key);
-                    try {
-                        const type = await call("wit_work_item", { orgName: config.organization, project, action: "get_type", workItemType: item.type });
-                        if (!type.icon?.url) throw new Error("Work item type returned no icon URL.");
-                        typeIcons.set(key, { url: type.icon.url, color: type.color });
-                    } catch (error) {
-                        errors.push(`${item.type} icon: ${error.message}`);
-                    }
-                }
-                const icon = typeIcons.get(key);
-                item.iconUrl = icon?.url || last?.iconUrl;
-                item.typeColor = icon?.color || last?.typeColor;
-            }
-            const missing = ids.filter(id => !workItems.some(x => x.id === id));
-            if (missing.length) errors.push(`Work items not returned: ${missing.join(", ")}.`);
-        } catch (error) { errors.push(`Work items: ${error.message}`); }
-    }
-    const oldItems = (previous.workItems || []).filter(item => item.scope?.organization?.toLowerCase() === config.organization?.toLowerCase());
-    return retainWorkItems(workItems, oldItems, ids, previous.updatedAt);
 }
 
 async function fetchProject(config, previous, selection) {

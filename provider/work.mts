@@ -83,13 +83,22 @@ export function workProgress(items: WorkItem[]) {
         : null;
 }
 
-export function retainWorkItems(
-    fresh: WorkItem[],
-    previous: WorkItem[],
+export function retainWorkItems<
+    T extends {
+        id: number;
+        observedAt?: string | null;
+        stale?: boolean;
+    },
+>(
+    fresh: T[],
+    previous: T[],
     requestedIds: number[],
     previousObservedAt?: string,
 ) {
-    const current = new Map(fresh.map((item) => [item.id, item]));
+    const current = new Map<
+        number,
+        T & { stale?: boolean; observedAt?: string | null }
+    >(fresh.map((item) => [item.id, item]));
     for (const id of requestedIds) {
         if (current.has(id)) continue;
         const old = previous.find((item) => item.id === id);
