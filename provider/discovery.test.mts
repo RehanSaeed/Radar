@@ -4,7 +4,7 @@ import {
     groupSessions,
     parseNativeValue,
     parseResult,
-} from "./discovery.mts";
+} from "./discovery.mjs";
 
 describe("native discovery validation", () => {
     it("rejects malformed session identities instead of grouping them", () => {
