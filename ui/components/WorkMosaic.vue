@@ -3,7 +3,7 @@ import { computed } from "vue";
 import {
   workMosaic,
   workTypePresentation,
-} from "../../.github/extensions/scheduling-work/model.mjs";
+} from "../../.github/extensions/radar/model.mjs";
 import { formatWork, tint } from "../presentation";
 import type { WorkItem } from "../contracts";
 import WorkLink from "./WorkLink.vue";

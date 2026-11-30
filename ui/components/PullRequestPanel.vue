@@ -3,7 +3,7 @@ import { computed, useId } from "vue";
 import {
   prPresentation,
   visibleColumns,
-} from "../../.github/extensions/scheduling-work/model.mjs";
+} from "../../.github/extensions/radar/model.mjs";
 import type { Chat, Row, Snapshot } from "../contracts";
 import { colors, distribution } from "../presentation";
 import SafeLink from "./SafeLink.vue";

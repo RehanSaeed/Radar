@@ -6,7 +6,7 @@ export default defineConfig({
   root: "ui",
   plugins: [vue(), viteSingleFile()],
   build: {
-    outDir: "../.github/extensions/scheduling-work/web",
+    outDir: "../.github/extensions/radar/web",
     emptyOutDir: true,
     sourcemap: false,
   },

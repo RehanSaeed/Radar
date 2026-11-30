@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
-import { githubCalendar } from "../../.github/extensions/scheduling-work/model.mjs";
+import { githubCalendar } from "../../.github/extensions/radar/model.mjs";
 import type { Day, GithubActivity } from "../contracts";
 import { calendarTooltip } from "../presentation";
 import ActivityCalendar from "./ActivityCalendar.vue";

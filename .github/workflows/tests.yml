@@ -27,10 +27,10 @@ jobs:
           name: vitest-coverage
           path: coverage/
           if-no-files-found: ignore
-      - run: node --check .github/extensions/scheduling-work/extension.mjs
+      - run: node --check .github/extensions/radar/extension.mjs
       - run: npm run build
       - name: Ensure installable assets match source
-        run: git diff --exit-code -- .github/extensions/scheduling-work/requests.mjs .github/extensions/scheduling-work/web
+        run: git diff --exit-code -- .github/extensions/radar/requests.mjs .github/extensions/radar/web
       - run: npm run check:package
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

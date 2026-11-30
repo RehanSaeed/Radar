@@ -3,7 +3,7 @@
   "compilerOptions": {
     "noEmit": false,
     "rootDir": "provider",
-    "outDir": ".github/extensions/scheduling-work"
+    "outDir": ".github/extensions/radar"
   },
   "include": ["provider/**/*.mts"],
   "exclude": ["provider/**/*.test.mts"]

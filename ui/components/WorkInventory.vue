@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from "vue";
-import { groupWorkItems } from "../../.github/extensions/scheduling-work/model.mjs";
+import { groupWorkItems } from "../../.github/extensions/radar/model.mjs";
 import type { Row, WorkItem } from "../contracts";
 import WorkLink from "./WorkLink.vue";
 import SafeLink from "./SafeLink.vue";

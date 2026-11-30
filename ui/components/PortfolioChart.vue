@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
-import { visibleColumns } from "../../.github/extensions/scheduling-work/model.mjs";
+import { visibleColumns } from "../../.github/extensions/radar/model.mjs";
 import { colors, statusClass } from "../presentation";
 import type {
   Color,

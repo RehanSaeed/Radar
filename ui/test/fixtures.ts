@@ -1,4 +1,4 @@
-import { columns } from "../../.github/extensions/scheduling-work/model.mjs";
+import { columns } from "../../.github/extensions/radar/model.mjs";
 import type { Chat, Row, Snapshot } from "../contracts";
 export const chat: Chat = {
   id: "owner",

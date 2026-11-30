@@ -15,7 +15,7 @@ export default mergeConfig(
             name: "provider",
             environment: "node",
             include: [
-              ".github/extensions/scheduling-work/*.test.mjs",
+              ".github/extensions/radar/*.test.mjs",
               "provider/**/*.test.mts",
             ],
           },
@@ -42,7 +42,7 @@ export default mergeConfig(
         reporter: ["text", "html", "lcov"],
         include: [
           "ui/**/*.{ts,vue}",
-          ".github/extensions/scheduling-work/*.mjs",
+          ".github/extensions/radar/*.mjs",
           "provider/**/*.mts",
         ],
         exclude: [
@@ -50,7 +50,8 @@ export default mergeConfig(
           "**/*.d.*",
           "ui/test/**",
           "ui/main.ts",
-          ".github/extensions/scheduling-work/extension.mjs",
+          ".github/extensions/radar/extension.mjs",
+          ".github/extensions/radar/requests.mjs",
         ],
       },
     },

@@ -6,7 +6,7 @@ import {
   groupChatPrs,
   isRemovedWorkItem,
   selectedGroupRows,
-} from "../.github/extensions/scheduling-work/model.mjs";
+} from "../.github/extensions/radar/model.mjs";
 import { useDashboard } from "./dashboard";
 import { actionsKey, createActions } from "./actions";
 import { avatarFailures } from "./client";
@@ -184,7 +184,7 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
       {{ scrollPercent }}%
     </progress>
     <nav id="top" class="radar__nav" aria-label="Page navigation">
-      <a class="radar__link" href="#overview">Copilot / project radar</a
+      <a class="radar__link" href="#overview">Radar</a
       ><a
         v-for="link in navigation"
         :key="link.id"
