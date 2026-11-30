@@ -16,7 +16,10 @@ test("GitHub contribution requests are organization-scoped and duplicate account
 });
 test("unavailable GitHub credentials produce a failure rather than a zero-contribution fallback", async () => {
     await assert.rejects(readGithubActivity({}, async query => {
-        if (query.includes("organization(login:")) return { org0: { id: "org", login: "microsoft" } };
+        if (query.includes("organization(login:")) return { org0: { id: "org", login: "microsoft", url: "https://github.com/microsoft" } };
         throw Error("Sign in required");
     }), /Sign in required/);
+});
+test("malformed GitHub responses are rejected", async () => {
+    await assert.rejects(readGithubActivity({}, async () => ({ org0: { id: 5 } })));
 });

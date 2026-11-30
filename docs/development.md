@@ -11,7 +11,7 @@ connections; this repository is not a shared dashboard backend.
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/radar
+> https://github.com/RehanSaeed/Radar/tree/main/.github/extensions/radar
 > for my user.
 
 Use the repository-folder installer, not the Gist installer.
@@ -161,8 +161,8 @@ and custom properties such as `--signal-icon-size` are intentional styling hooks
 parents must not target a child's private classes. The application mounts one
 shared evidence-popover host and mutation-dialog host per document.
 
-The request scheduler, avatar cache, fix helper and estimate helper are authored
-in `provider/`. The build
+The request scheduler, avatar cache, GitHub activity, fix helper and estimate
+helper are authored in `provider/`. The build
 typechecks and emits their committed MJS modules into the extension folder;
 CI checks that those modules match their TypeScript source. The SDK entry point remains
 `.github/extensions/radar/extension.mjs`. It serves the compiled
