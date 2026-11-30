@@ -34,7 +34,7 @@ it("defaults to Mine and three months, loads only on submit, and hides results w
   expect(panel.get("#mergedAudience").element).toHaveProperty("value", "mine");
   expect(panel.get("#mergedInterval").element).toHaveProperty("value", "3");
   expect(fetcher).not.toHaveBeenCalled();
-  await panel.get("form").trigger("submit");
+  await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
   expect(fetcher).toHaveBeenNthCalledWith(
     1,
@@ -54,7 +54,7 @@ it("defaults to Mine and three months, loads only on submit, and hides results w
   await panel.get("#mergedAudience").setValue("all");
   expect(panel.text()).not.toContain("1 merged PRs");
   await panel.get("#mergedInterval").setValue("12");
-  await panel.get("form").trigger("submit");
+  await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
   expect(fetcher).toHaveBeenNthCalledWith(
     2,
@@ -81,10 +81,10 @@ it("does not display stale in-flight results under a different repository", asyn
     ),
   );
   const panel = mount(MergedPrActivity, {
-    props: { repositories: ["example/repo"] },
+    props: { repositories: ["example/repo", "example/other"] },
   });
-  await panel.get("form").trigger("submit");
-  await panel.get("#mergedRepository").setValue("example/other");
+  await panel.get(".merged-activity__filters").trigger("submit");
+  await panel.get('input[value="https://github.com/example/other"]').setValue();
   finish?.(Response.json(response()));
   await flushPromises();
   expect(panel.text()).not.toContain("1 merged PRs");
@@ -102,38 +102,40 @@ it("surfaces authentication and invalid response failures without zero-count suc
   const panel = mount(MergedPrActivity, {
     props: { repositories: ["example/repo"] },
   });
-  await panel.get("form").trigger("submit");
+  await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
   expect(panel.get('[role="alert"]').text()).toContain("Sign in required");
-  await panel.get("form").trigger("submit");
+  await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
   expect(panel.get('[role="alert"]').text()).toContain("invalid data");
   expect(panel.text()).not.toContain("0 merged PRs");
 });
 
-it("switches between GitHub and Azure DevOps with separate repositories and suggestions", async () => {
-  const fetcher = vi.fn<typeof fetch>();
+it("loads only the repository selected from the mixed-provider list", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json(response()));
   vi.stubGlobal("fetch", fetcher);
   const ado = "https://dev.azure.com/org/project/_git/repo";
   const panel = mount(MergedPrActivity, {
     props: { repositories: [ado, "https://github.com/example/repo"] },
   });
-  const [github, azure] = panel.findAll(".merged-activity__provider");
-  expect(azure.attributes("aria-pressed")).toBe("true");
-  expect(panel.get("#mergedRepository").element).toHaveProperty("value", ado);
-  expect(panel.findAll("datalist option")).toHaveLength(1);
-  await github.trigger("click");
-  expect(github.attributes("aria-pressed")).toBe("true");
-  expect(panel.get("#mergedRepository").element).toHaveProperty(
-    "value",
-    "https://github.com/example/repo",
-  );
-  await panel.get("#mergedRepository").setValue(ado);
-  await panel.get("form").trigger("submit");
-  expect(panel.get('[role="alert"]').text()).toContain(
-    "Enter a GitHub repository",
-  );
   expect(fetcher).not.toHaveBeenCalled();
+  await panel.get('input[value="https://github.com/example/repo"]').setValue();
+  await panel.get(".merged-activity__filters").trigger("submit");
+  await flushPromises();
+  expect(fetcher).toHaveBeenCalledWith(
+    "/pr-activity",
+    expect.objectContaining({
+      body: JSON.stringify({
+        repository: "https://github.com/example/repo",
+        audience: "mine",
+        months: 3,
+      }),
+    }),
+  );
+  await panel.get(`input[value="${ado}"]`).setValue();
+  expect(panel.findComponent(ActivityCalendar).exists()).toBe(false);
 });
 
 it("aligns a midweek start to its real UTC weekday and labels the first calendar week", () => {

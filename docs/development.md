@@ -36,14 +36,22 @@ Do not make the repository public to work around an account-access policy.
    to `scheduling`, discover your coordination groups, and configure the
    project and PRs you want to monitor.
 3. Merged-PR history uses your signed-in GitHub CLI account or Azure DevOps
-   MCP connection. Enter a GitHub `owner/repository` or a repository URL from
-   `github.com`, `dev.azure.com` or `*.visualstudio.com`. Configured row
-   repositories appear as input suggestions. Mine is the default; All includes
+   MCP connection. Select a repository from the list. Each entry has a GitHub
+   or Azure DevOps icon and its qualified repository name. Configured row
+   repositories are available without an account search. Mine is the default; All includes
    other authors. Choose the last 3, 6 or 12 calendar months, then Load activity.
    The interval includes today and clamps month-end dates, using UTC throughout.
    ADO history uses completed PRs and their completion dates, not creation dates.
-   Select GitHub or Azure DevOps with the provider buttons; each provider keeps
-   its own repository and suggestions. The panel sits directly below the title.
+   The panel sits directly below the title. Search available repositories to
+   query both providers, or leave the name empty to browse them. GitHub lists
+   repositories available to the signed-in CLI account, including organization
+   and collaborator repositories, rather than global public search results.
+   ADO searches repository names across accessible projects in the connector's
+   connected organization. It does not discover other ADO organizations.
+   Each search scans up to five pages per provider. Load more continues from
+   the last page, including when a page has no matches. Provider failures are
+   shown separately, so a failed connection does not hide the other provider.
+   Search results remain in memory and are not written to the dashboard file.
    Team membership and approval filters are not included.
 4. Results are cached in memory for up to five minutes per repository, author
    filter and interval. Each read is limited to 2,000 source PRs. When the limit

@@ -8,7 +8,7 @@ import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } fr
 import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
-import { activitySelection, readPrActivity } from "./pr-activity.mjs";
+import { activitySelection, readPrActivity, readRepositories, repositorySearchSelection } from "./pr-activity.mjs";
 import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, connectionInterrupted, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, parseResult, prUrl, refreshInterval, refreshSelection, retainChecks, retainWorkItems, retryInterruptedRead, reviewApprovalColor, reviewParticipants, validateConfig, workItemRecord } from "./model.mjs";
 
 const servers = new Map();
@@ -155,6 +155,8 @@ async function call(toolName, args) {
         return parseResult(result);
     });
     const readOnly = toolName === "repo_pull_request" && ["get", "list"].includes(args.action)
+        || toolName === "core_list_projects"
+        || toolName === "repo_repository" && args.action === "list"
         || toolName === "repo_pull_request_thread" && args.action === "list"
         || toolName === "pipelines_build" && args.action === "list"
         || toolName === "wit_work_item" && ["get_batch", "get_type"].includes(args.action);
@@ -445,6 +447,14 @@ async function startServer(dashboardId) {
         try {
             let data;
             if (req.method === "GET" && path === "/state") data = await load(dashboardId);
+            else if (req.method === "POST" && path === "/repositories") {
+                let body = "";
+                for await (const chunk of req) {
+                    body += chunk;
+                    if (Buffer.byteLength(body) > 2048) throw new Error("Request body is too large.");
+                }
+                data = await readRepositories(repositorySearchSelection(JSON.parse(body)), call);
+            }
             else if (req.method === "POST" && path === "/pr-activity") {
                 let body = "";
                 for await (const chunk of req) {

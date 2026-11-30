@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { repositoryDetails } from "./repositories";
 export const colorSchema = z.enum(["green", "amber", "red", "gray"]);
 export const signalSchema = z.enum([
   "build",
@@ -149,6 +150,24 @@ export const prActivitySchema = z.object({
       url: z.url(),
     }),
   ),
+});
+export const repositoryOptionSchema = z
+  .object({
+    provider: z.enum(["github", "ado"]),
+    name: z.string().min(1),
+    url: z.url(),
+  })
+  .refine((repo) => repositoryDetails(repo.url)?.provider === repo.provider, {
+    message: "Repository URL must match its provider",
+  });
+export const repositorySearchSchema = z.object({
+  repositories: z.array(repositoryOptionSchema),
+  cursor: z
+    .object({
+      page: z.number().int().positive(),
+      skip: z.number().int().nonnegative(),
+    })
+    .nullable(),
 });
 export const snapshotSchema = z.object({
   config: z

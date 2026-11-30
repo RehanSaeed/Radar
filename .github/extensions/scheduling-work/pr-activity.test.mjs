@@ -1,12 +1,67 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activityRepository, activitySelection, readPrActivity } from "./pr-activity.mjs";
+import { activityRepository, activitySelection, readPrActivity, readRepositories, repositorySearchSelection } from "./pr-activity.mjs";
 
 const now = new Date("2026-11-30T12:00:00Z");
 const selection = (overrides = {}) => activitySelection({ repository: "example/project", audience: "mine", months: 3, ...overrides }, now);
 const githubPr = (number, overrides = {}) => ({ number, title: "Synthetic " + number, updated_at: "2026-11-30T12:00:00Z", merged_at: "2026-11-29T23:30:00Z", user: { login: "synthetic" }, ...overrides });
 const adoPr = (pullRequestId, overrides = {}) => ({ pullRequestId, title: "Synthetic " + pullRequestId, status: "completed", closedDate: "2026-11-29T12:00:00Z", ...overrides });
 const adoSelection = (overrides = {}) => selection({ repository: "https://dev.azure.com/example/project/_git/repo", ...overrides });
+
+test("repository discovery validates providers, search lengths and continuation values", () => {
+    for (const input of [
+        null, { provider: "other", query: "" }, { provider: "github", query: "x".repeat(201) },
+        { provider: "ado", query: "", cursor: { page: 0, skip: 0 } },
+        { provider: "github", query: "", cursor: { page: 1, skip: 100 } },
+        { provider: "ado", query: "", cursor: { page: 1, skip: -1 } },
+    ]) assert.throws(() => repositorySearchSelection(input));
+});
+
+test("GitHub repository discovery searches the account list, not global public search, with bounded continuation", async () => {
+    const calls = [];
+    const input = repositorySearchSelection({ provider: "github", query: "target" });
+    const run = async args => {
+        calls.push(args);
+        assert.match(args[1], /^user\/repos\?affiliation=owner,collaborator,organization_member/);
+        return Array.from({ length: 100 }, (_, index) => ({ full_name: "example/" + (args[1].endsWith("page=6") && index === 0 ? "target" : "repo" + index) }));
+    };
+    const first = await readRepositories(input, null, run);
+    assert.deepEqual(first, { repositories: [], cursor: { page: 6, skip: 0 } });
+    assert.equal(calls.length, 5);
+    const next = await readRepositories({ ...input, cursor: first.cursor }, null, run);
+    assert.deepEqual(next.repositories, [{ provider: "github", name: "example/target", url: "https://github.com/example/target" }]);
+    assert.deepEqual(next.cursor, { page: 7, skip: 0 });
+    assert.deepEqual(await readRepositories(input, null, async () => []), { repositories: [], cursor: null });
+});
+
+test("ADO repository discovery traverses accessible projects, filters by name and continues within a project", async () => {
+    const calls = [];
+    const call = async (tool, args) => {
+        calls.push([tool, args]);
+        if (tool === "core_list_projects") return args.skip === 0 ? [{ name: "Empty" }] : args.skip === 1 ? { value: [{ name: "Project" }] } : [];
+        assert.equal(tool, "repo_repository");
+        assert.equal(args.repoNameFilter, "repo");
+        if (args.project === "Empty") return [];
+        return args.skip === 0 ? Array.from({ length: 100 }, (_, index) => ({ name: "repo" + index, webUrl: `https://dev.azure.com/example/Project/_git/repo${index}` })) : [];
+    };
+    const input = repositorySearchSelection({ provider: "ado", query: "repo" });
+    const first = await readRepositories(input, call);
+    assert.equal(first.repositories.length, 100);
+    assert.equal(first.repositories[0].name, "example/Project/repo0");
+    assert.deepEqual(first.cursor, { page: 2, skip: 100 });
+    const next = await readRepositories({ ...input, cursor: first.cursor }, call);
+    assert.deepEqual(next, { repositories: [], cursor: null });
+    assert.ok(calls.some(([tool, args]) => tool === "repo_repository" && args.skip === 100));
+});
+
+test("discovery surfaces authentication failures and rejects malformed or unsafe provider responses", async () => {
+    const input = repositorySearchSelection({ provider: "github", query: "" });
+    await assert.rejects(readRepositories(input, null, async () => { throw new Error("Sign in required"); }), /Sign in required/);
+    for (const value of [{ error: "bad response" }, [{}], [{ full_name: "https://example.test/a/b" }]]) {
+        await assert.rejects(readRepositories(input, null, async () => value));
+    }
+    await assert.rejects(readRepositories(repositorySearchSelection({ provider: "ado", query: "" }), async tool => tool === "core_list_projects" ? [{ name: "Project" }] : [{ name: "repo", webUrl: "https://example.test/repo" }]));
+});
 
 test("repository selection accepts only supported repository paths and clamps month ends", () => {
     assert.equal(activityRepository("example/repo").url, "https://github.com/example/repo");

@@ -41,6 +41,53 @@ async function github(args) {
     return JSON.parse(stdout);
 }
 
+export function repositorySearchSelection(input) {
+    if (!input || !["github", "ado"].includes(input.provider) || typeof input.query !== "string" || input.query.length > 200) throw new Error("Select a provider and a repository name of up to 200 characters.");
+    const cursor = input.cursor ?? { page: 1, skip: 0 };
+    if (!Number.isSafeInteger(cursor.page) || cursor.page < 1 || cursor.page > 100000 || !Number.isSafeInteger(cursor.skip) || cursor.skip < 0 || cursor.skip > 1000000 || input.provider === "github" && cursor.skip !== 0) throw new Error("Invalid repository search page.");
+    return { provider: input.provider, query: input.query.trim(), cursor: { page: cursor.page, skip: cursor.skip } };
+}
+
+const repositoryList = (value, label) => {
+    const list = Array.isArray(value) ? value : value?.value;
+    if (!Array.isArray(list)) throw new Error(label + " did not return a repository discovery list.");
+    return list;
+};
+
+export async function readRepositories(selection, call, runGithub = github) {
+    const { provider, query } = selection;
+    let { page, skip } = selection.cursor;
+    // Bound each search request. The cursor lets the user continue without a silent cap.
+    for (let scan = 0; scan < 5; scan++) {
+        let repositories, cursor;
+        if (provider === "github") {
+            const batch = repositoryList(await runGithub(["api", `user/repos?affiliation=owner,collaborator,organization_member&sort=full_name&direction=asc&per_page=100&page=${page}`]), "GitHub");
+            repositories = batch.map(repo => {
+                if (!repo || typeof repo.full_name !== "string") throw new Error("GitHub returned an invalid repository.");
+                const parsed = activityRepository(repo.full_name);
+                if (parsed.provider !== "github") throw new Error("GitHub returned an invalid repository.");
+                return { provider, name: parsed.repository, url: parsed.url };
+            }).filter(repo => repo.name.toLowerCase().includes(query.toLowerCase()));
+            cursor = batch.length === 100 ? { page: page + 1, skip: 0 } : null;
+        } else {
+            const projects = repositoryList(await call("core_list_projects", { top: 1, skip: page - 1 }), "Azure DevOps");
+            if (!projects.length) return { repositories: [], cursor: null };
+            const project = projects[0];
+            if (!project || typeof project.name !== "string" || !project.name) throw new Error("Azure DevOps returned an invalid project.");
+            const batch = repositoryList(await call("repo_repository", { action: "list", project: project.name, repoNameFilter: query, top: 100, skip }), "Azure DevOps");
+            repositories = batch.map(repo => {
+                if (!repo || typeof repo.name !== "string" || !repo.name) throw new Error("Azure DevOps returned an invalid repository.");
+                const parsed = activityRepository(repo.webUrl || repo.remoteUrl);
+                if (parsed.provider !== "ado") throw new Error("Azure DevOps returned an invalid repository URL.");
+                return { provider, name: [parsed.organization, parsed.project, parsed.repository].join("/"), url: parsed.url };
+            });
+            cursor = batch.length === 100 ? { page, skip: skip + 100 } : { page: page + 1, skip: 0 };
+        }
+        if (repositories.length || !cursor || scan === 4) return { repositories, cursor };
+        ({ page, skip } = cursor);
+    }
+}
+
 export async function readPrActivity(selection, call, runGithub = github) {
     const { provider, audience, start, end } = selection;
     const records = new Map();
