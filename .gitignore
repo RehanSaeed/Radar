@@ -1,3 +1,36 @@
+# Dependencies and Nuxt build output
+node_modules/
+.nuxt/
+.output/
+.data/
+.cache
+dist/
+.husky/_/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Local logs and editor/OS files
+*.log
+*.tmp
+.DS_Store
+.vs/
+*.suo
+*.user
+
+# Lighthouse and Playwright reports
+.lighthouseci/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+tests/e2e/**/*-snapshots/
+
+# Parity snapshots and local worker-update fixtures
+.parity/
+
 # Personal/runtime material is never part of the extension source.
 **/scheduling-dashboards/
 **/azure-auth/
