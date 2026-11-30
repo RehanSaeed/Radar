@@ -13,6 +13,7 @@ import { createWorkItemFetcher } from "./work-fetch.mjs";
 import { createConnectorCall } from "./connector.mjs";
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
 import { createGithubActivityCache } from "./github-cache.mjs";
+import { createChatRequestGuard } from "./chat-requests.mjs";
 import { changeAutocomplete, columns, classify, commentAuthors, dashboardGroups, evidenceDetails, light, prUrl, refreshInterval, refreshSelection, retainChecks, reviewApprovalColor, reviewParticipants, validateConfig } from "./model.mjs";
 
 const servers = new Map();
@@ -20,10 +21,6 @@ const pending = new Map();
 const typeIcons = new Map();
 const mutations = new Set();
 const mutatingDashboards = new Set();
-const estimateAttempts = new Set();
-const estimateChatsPending = new Set();
-const fixAttempts = new Set();
-const fixChatsPending = new Set();
 const idSchema = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" };
 const inputSchema = { type: "object", properties: { dashboardId: idSchema }, required: ["dashboardId"], additionalProperties: false };
 let session;
@@ -36,6 +33,8 @@ const executeNative = (name, args) => session.rpc.tools.execute({ name, argument
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
+const guardEstimateRequest = createChatRequestGuard("estimate");
+const guardFixRequest = createChatRequestGuard("fix");
 let fetchAvatar;
 
 function filePath(id) {
@@ -291,35 +290,27 @@ async function setAutocomplete(dashboardId, input) {
 }
 
 async function requestEstimates(dashboardId, input) {
-    if (!input || typeof input.chatUrl !== "string" || typeof input.requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.requestId)) throw new Error("Invalid estimate request.");
-    if (estimateAttempts.has(input.requestId)) throw new Error("This request was already attempted. Check the target chat before sending another request.");
-    if (estimateChatsPending.has(input.chatUrl)) throw new Error("An estimate request is already being submitted to this chat.");
-    estimateChatsPending.add(input.chatUrl);
-    try {
+    return guardEstimateRequest(input, async (requestInput, markAttempted) => {
         const metadata = await session.rpc.tools.getCurrentMetadata();
         if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
         const snapshot = await load(dashboardId);
         snapshot.groups = await discoverProjects();
-        const request = prepareEstimateRequest(snapshot, input.chatUrl, input.expectedItems);
-        estimateAttempts.add(input.requestId);
+        const request = prepareEstimateRequest(snapshot, requestInput.chatUrl, requestInput.expectedItems);
+        markAttempted();
         return await deliverEstimateRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
-    } finally { estimateChatsPending.delete(input.chatUrl); }
+    });
 }
 
 async function requestFix(dashboardId, input) {
-    if (!input || typeof input.chatUrl !== "string" || typeof input.requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.requestId)) throw new Error("Invalid fix request.");
-    if (fixAttempts.has(input.requestId)) throw new Error("This request was already attempted. Check the target chat before sending another request.");
-    if (fixChatsPending.has(input.chatUrl)) throw new Error("A fix request is already being submitted to this chat.");
-    fixChatsPending.add(input.chatUrl);
-    try {
+    return guardFixRequest(input, async (requestInput, markAttempted) => {
         const metadata = await session.rpc.tools.getCurrentMetadata();
         if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
         const snapshot = await load(dashboardId);
         snapshot.groups = await discoverProjects();
-        const request = prepareFixRequest(snapshot, input);
-        fixAttempts.add(input.requestId);
+        const request = prepareFixRequest(snapshot, requestInput);
+        markAttempted();
         return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
-    } finally { fixChatsPending.delete(input.chatUrl); }
+    });
 }
 
 function avatarRequest(source, job) {

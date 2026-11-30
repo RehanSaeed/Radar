@@ -6,6 +6,7 @@ import { z } from "zod";
 import { row as makeRow, snapshot as makeSnapshot } from "../ui/test/fixtures";
 import { prepareFixRequest } from "./fixes.mjs";
 import { deliverChatRequest } from "./estimates.mjs";
+import { createChatRequestGuard } from "./chat-requests.mjs";
 
 const chat = { id: "owner", url: "ghapp://session/owner", name: "Owner" };
 const row = makeRow({
@@ -160,8 +161,7 @@ test("uncertain native sends cannot be replayed with the same request ID", async
         >((value) => typeof value === "function")
         .parse(
             runInNewContext("(" + provider.slice(start, end).trim() + ")", {
-                fixAttempts: new Set(),
-                fixChatsPending: new Set(),
+                guardFixRequest: createChatRequestGuard("fix"),
                 load: () => Promise.resolve({ ...snapshot }),
                 discoverProjects: () => Promise.resolve(snapshot.groups),
                 prepareFixRequest,

@@ -58,6 +58,7 @@ export default mergeConfig(
           ".github/extensions/radar/estimates.mjs",
           ".github/extensions/radar/avatars.mjs",
           ".github/extensions/radar/calendar.mjs",
+          ".github/extensions/radar/chat-requests.mjs",
           ".github/extensions/radar/config.mjs",
           ".github/extensions/radar/connector.mjs",
           ".github/extensions/radar/discovery.mjs",
