@@ -173,7 +173,7 @@ and custom properties such as `--signal-icon-size` are intentional styling hooks
 parents must not target a child's private classes. The application mounts one
 shared evidence-popover host and mutation-dialog host per document.
 
-The request scheduler, avatar cache, GitHub activity, conversation grouping,
+The request scheduler, avatar cache, activity calendars, conversation grouping,
 PR status, work-item calculations, fix helper and estimate helper are authored in `provider/`. The build
 typechecks and emits their committed MJS modules into the extension folder;
 CI checks that those modules match their TypeScript source. The SDK entry point remains
