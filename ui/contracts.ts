@@ -1,171 +1,80 @@
-export type Color = "green" | "amber" | "red" | "gray";
-export type Signal =
-  | "build"
-  | "autocomplete"
-  | "reviewers"
-  | "comments"
-  | "presence"
-  | "requested"
-  | "screenshots"
-  | "diff";
+import type { z } from "zod";
+import type {
+  activitySchema,
+  chatSchema,
+  colorSchema,
+  daySchema,
+  githubActivitySchema,
+  githubSourceSchema,
+  groupSchema,
+  personSchema,
+  rowSchema,
+  scopeSchema,
+  signalSchema,
+  snapshotSchema,
+  workItemSchema,
+} from "./schemas";
+export type Color = z.infer<typeof colorSchema>;
+export type Signal = z.infer<typeof signalSchema>;
 export type Column = [Signal, string];
-export interface Freshness {
-  stale?: boolean;
-  observedAt?: string;
-}
-export interface Chat {
-  id?: string;
-  url: string;
-  name: string;
-  activity?: "busy" | "idle" | "unknown";
-  needsInput?: boolean;
-  busySeconds?: number | null;
-}
-export interface Group {
-  id: string;
-  name: string;
-  url?: string;
-  kind: string;
-  chats: Chat[];
-}
-export interface Scope {
-  provider?: string;
-  organization: string;
-  project: string;
-  repository: string;
-}
-export interface Person {
-  name: string;
-  avatarUrl?: string | null;
-  color?: Color;
-  required?: boolean;
-  verdict?: string;
-  count?: number;
-  isGroup?: boolean;
-  vote?: number | null;
-}
-export interface Check extends Freshness {
-  color: Color;
-  text: string;
-  detail?: string;
-  url?: string;
-}
-export interface Build {
-  id: number;
-  name: string;
-  status: string;
-  color: Color;
-  url: string;
-}
-export interface ActivityEvent {
-  id: string;
-  date: string;
-  kind: string;
-  source: string;
-}
-export interface Row extends Freshness {
-  id: number;
-  url: string;
-  title: string;
-  status: string;
-  mergeStatus?: string;
-  head?: string;
-  scope?: Scope;
-  sessions?: Chat[];
-  workItemIds: number[];
-  checks: Record<Signal, Check>;
-  reviewers?: Person[];
-  commentAuthors?: Person[] | null;
-  evidence?: {
-    builds?: Build[];
-    reviewers?: Person[];
-    events?: ActivityEvent[];
-    activityPartial?: boolean;
-    threads?: { active: number; other: number } | null;
-    screenshotCount?: number;
-    autoCompleteBy?: string | null;
-  };
-}
-export interface WorkItem extends Freshness {
-  id: number;
-  url?: string;
-  title?: string;
-  type?: string;
-  state?: string;
-  scope?: Scope;
-  assignedTo?: string;
-  assignedAvatar?: string | null;
-  originalEstimate?: number | null;
-  remainingWork?: number | null;
-  completedWork?: number | null;
-  remainingWorkState?: string;
-  priority?: number | null;
-  severity?: string | null;
-  area?: string | null;
-  iteration?: string | null;
-  changedAt?: string | null;
-  typeColor?: string;
-  iconUrl?: string;
-}
-export interface Day {
-  date: string;
-  count: number | null;
-  events?: ActivityEvent[];
-}
-export interface GithubSource {
-  organization: string;
-  login: string;
-  url: string;
-  days: Day[];
-  restricted?: number;
-}
-export interface GithubActivity extends Freshness {
-  sources: GithubSource[];
-  errors?: string[];
-}
-export interface Snapshot {
-  config: (Scope & { projectSession?: Chat }) | null;
-  groups?: Group[];
-  rows: Row[];
-  workItems: WorkItem[];
-  errors: string[];
-  columns: Column[];
-  updatedAt: string | null;
-  nextRefreshAt?: number;
-  autoRefreshEnabled?: boolean;
-  githubActivity?: GithubActivity;
-}
-export interface Activity {
-  observedAt: string;
-  sessions: Chat[];
-}
+export type Chat = z.infer<typeof chatSchema>;
+export type Group = z.infer<typeof groupSchema>;
+export type Scope = z.infer<typeof scopeSchema>;
+export type Person = z.infer<typeof personSchema>;
+export type Row = z.infer<typeof rowSchema>;
+export type WorkItem = z.infer<typeof workItemSchema>;
+export type Day = z.infer<typeof daySchema>;
+export type GithubSource = z.infer<typeof githubSourceSchema>;
+export type GithubActivity = z.infer<typeof githubActivitySchema>;
+export type Snapshot = z.infer<typeof snapshotSchema>;
+export type Activity = z.infer<typeof activitySchema>;
 export interface Card {
+  /** Primary conversation whose identity owns this rendered card. */
   chat: Chat;
+  /** Distinct conversations sharing this card's pull requests. */
   chats: Chat[];
+  /** Native coordination group containing the primary conversation. */
   groupId: string;
+  /** Verified pull requests associated with this workstream. */
   prs: Row[];
 }
 export type FixKind = "build" | "conflicts";
 export interface FixInput {
+  /** Existing PR problem the agent should investigate. */
   kind: FixKind;
+  /** Verified directly owning conversation URL. */
   chatUrl: string;
+  /** Existing pull request URL; never a request to create or merge one. */
   prUrl: string;
+  /** Revision reviewed when opening the confirmation. */
   expectedHead: string;
 }
 export type TooltipField = [string, string | number, string?];
 export interface TooltipEntry {
+  /** Human-readable evidence item. */
   label: string;
+  /** Semantic status colour or validated hexadecimal work-type colour. */
   color?: string;
+  /** Optional verified evidence source. */
   url?: string;
+  /** Supporting detail, not HTML markup. */
   detail?: string;
+  /** Recorded identity for an optional portrait. */
   person?: Person;
 }
 export interface Tooltip {
+  /** Provenance label shown above the title. */
   source: string;
+  /** Accessible heading describing the inspected datum. */
   title: string;
+  /** Label/value pairs with optional semantic colours. */
   fields: TooltipField[];
+  /** Detailed recorded people, builds or source events. */
   entries?: TooltipEntry[];
+  /** Limitations or interpretation guidance. */
   note?: string;
+  /** Evidence source link. */
   url?: string;
+  /** Semantic or validated work-type colour for the accent. */
   accent?: string;
 }

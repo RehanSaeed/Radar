@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useActions } from "../actions";
 import SafeLink from "./SafeLink.vue";
 const actions = useActions();
 const dialog = ref<HTMLDialogElement>();
 const cancel = ref<HTMLButtonElement>();
+const cancelLabel = computed(() =>
+  actions.dialog?.finished ? "Close" : "Cancel",
+);
 onMounted(() => {
   dialog.value?.showModal();
   cancel.value?.focus();
 });
-function cancelEvent(event: Event) {
+const cancelEvent = (event: Event) => {
   if (actions.busy) event.preventDefault();
-}
+};
 </script>
 <template>
   <dialog
@@ -24,7 +27,10 @@ function cancelEvent(event: Event) {
     <template v-if="actions.dialog">
       <h2 id="confirmationTitle">{{ actions.dialog.title }}</h2>
       <p id="confirmationDescription">{{ actions.dialog.description }}</p>
-      <ul v-if="actions.dialog.items" class="estimate-items">
+      <ul
+        v-if="actions.dialog.items"
+        class="confirmation-dialog__estimate-items"
+      >
         <li v-for="item in actions.dialog.items" :key="item.url || item.id">
           <SafeLink :href="item.url"
             >#{{ item.id }} ·
@@ -34,21 +40,23 @@ function cancelEvent(event: Event) {
       </ul>
       <details v-if="actions.dialog.prompt">
         <summary>Request text</summary>
-        <pre class="estimate-prompt">{{ actions.dialog.prompt }}</pre>
+        <pre class="confirmation-dialog__estimate-prompt">{{
+          actions.dialog.prompt
+        }}</pre>
       </details>
       <p role="status">{{ actions.dialog.result }}</p>
-      <div class="dialog-actions">
+      <div class="confirmation-dialog__dialog-actions">
         <button
           ref="cancel"
           type="button"
           :disabled="actions.busy"
           @click="dialog?.close()"
         >
-          {{ actions.dialog.finished ? "Close" : "Cancel" }}
+          {{ cancelLabel }}
         </button>
         <button
           v-if="!actions.dialog.finished"
-          class="primary"
+          class="confirmation-dialog__primary"
           type="button"
           :disabled="actions.busy"
           @click="actions.confirm"
@@ -59,3 +67,29 @@ function cancelEvent(event: Event) {
     </template>
   </dialog>
 </template>
+<style>
+.confirmation-dialog__estimate-items {
+  max-block-size: 10rem;
+  overflow: auto;
+  padding-inline-start: 1.375rem;
+  font-size: 0.75rem;
+}
+.confirmation-dialog__estimate-prompt {
+  max-block-size: 12.5rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.6875rem;
+}
+.confirmation-dialog__dialog-actions {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: flex-end;
+  margin-block-start: 1.25rem;
+}
+.confirmation-dialog__primary {
+  background: #1f883d;
+  color: #fff;
+  border-color: #1f883d;
+}
+</style>

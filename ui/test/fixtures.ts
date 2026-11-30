@@ -10,7 +10,7 @@ export const other: Chat = {
   url: "ghapp://session/other",
   name: "Related chat",
 };
-export function row(overrides: Partial<Row> = {}): Row {
+export const row = (overrides: Partial<Row> = {}): Row => {
   return {
     id: 1,
     title: "Synthetic PR",
@@ -35,8 +35,8 @@ export function row(overrides: Partial<Row> = {}): Row {
     },
     ...overrides,
   };
-}
-export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
+};
+export const snapshot = (overrides: Partial<Snapshot> = {}): Snapshot => {
   return {
     config: null,
     columns,
@@ -67,4 +67,4 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     autoRefreshEnabled: false,
     ...overrides,
   };
-}
+};

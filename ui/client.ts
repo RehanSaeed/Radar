@@ -1,14 +1,20 @@
 import { reactive } from "vue";
-
-export function errorMessage(error: unknown): string {
+import { z } from "zod";
+import {
+  avatarSchema,
+  fetchedAvatarSchema,
+  invalidationSchema,
+  browserAvatarSchema,
+} from "./schemas";
+export const errorMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
-}
-
-export async function request<T>(
+};
+export const request = async <T>(
   path: string,
+  schema: z.ZodType<T>,
   method = "GET",
   body?: unknown,
-): Promise<T> {
+): Promise<T> => {
   const token = document.querySelector<HTMLMetaElement>(
     'meta[name="dashboard-token"]',
   )?.content;
@@ -30,12 +36,28 @@ export async function request<T>(
       );
     throw error;
   }
-  const data = await response.json();
-  if (!response.ok) throw Error(data.error || "Request failed");
-  return data;
-}
-
-export function decodeAvatar(source: string): Promise<string> {
+  const data: unknown = await response.json();
+  if (!response.ok) {
+    const failure = z.object({ error: z.string() }).safeParse(data);
+    throw Error(
+      failure.success
+        ? failure.data.error
+        : "The dashboard returned an invalid error response.",
+    );
+  }
+  const parsed = schema.safeParse(data);
+  if (!parsed.success)
+    throw Error(
+      "The dashboard returned invalid data for " +
+        path.split("?")[0] +
+        ": " +
+        parsed.error.issues
+          .map((issue) => issue.path.join(".") + " " + issue.message)
+          .join("; "),
+    );
+  return parsed.data;
+};
+export const decodeAvatar = (source: string): Promise<string> => {
   const image = new Image();
   image.referrerPolicy = "no-referrer";
   image.src = source;
@@ -48,29 +70,30 @@ export function decodeAvatar(source: string): Promise<string> {
         reject(Error("Avatar image loading timed out."));
       }, 8000);
     }),
-  ]).finally(() => clearTimeout(timer));
-}
-
-export function createAvatarLoader(read = request, decode = decodeAvatar) {
+  ]).finally(() => {
+    clearTimeout(timer);
+  });
+};
+export const createAvatarLoader = (read = request, decode = decodeAvatar) => {
   const images = new Map<string, Promise<string>>();
   return function avatarImage(source: string): Promise<string> {
     const pending = images.get(source);
     if (pending) return pending;
     const path = "/avatar?url=" + encodeURIComponent(source);
     const job = (async () => {
-      const cached = await read<{ image: string | null }>(
-        path + "&cacheOnly=true",
-      );
+      const cached = await read(path + "&cacheOnly=true", avatarSchema);
       if (cached.image) {
         try {
           return await decode(cached.image);
         } catch {
-          await read(path, "DELETE");
+          await read(path, invalidationSchema, "DELETE");
         }
       }
-      let fetched: { image: string };
+      let fetched: {
+        image: string;
+      };
       try {
-        fetched = await read(path);
+        fetched = await read(path, fetchedAvatarSchema);
       } catch (error) {
         if (
           !/Azure CLI|sign.in|signed.in image connection|credentials/i.test(
@@ -78,7 +101,7 @@ export function createAvatarLoader(read = request, decode = decodeAvatar) {
           )
         )
           throw error;
-        await read(path + "&browser=true", "POST");
+        await read(path + "&browser=true", browserAvatarSchema, "POST");
         try {
           return await decode(source);
         } catch (browserError) {
@@ -92,7 +115,7 @@ export function createAvatarLoader(read = request, decode = decodeAvatar) {
       try {
         return await decode(fetched.image);
       } catch {
-        await read(path, "DELETE");
+        await read(path, invalidationSchema, "DELETE");
         throw Error(
           "An avatar image could not be decoded and was removed from the cache.",
         );
@@ -104,6 +127,6 @@ export function createAvatarLoader(read = request, decode = decodeAvatar) {
     });
     return job;
   };
-}
+};
 export const avatarImage = createAvatarLoader();
 export const avatarFailures = reactive(new Map<string, string>());

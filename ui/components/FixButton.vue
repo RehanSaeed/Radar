@@ -6,10 +6,15 @@ import { fixOwner } from "../presentation";
 import { useActions } from "../actions";
 import ActionButton from "./ActionButton.vue";
 const props = defineProps<{
+  /** Verified pull request record being rendered. */
   row: Row;
+  /** Discovered conversation associated with this work. */
   chat: Chat;
+  /** Latest validated dashboard snapshot. */
   state: Snapshot;
+  /** Stable parent identifier used to keep control IDs unique. */
   cardId: string;
+  /** Supported control, icon or issue kind selecting its behavior. */
   kind: FixKind;
 }>();
 const actions = useActions();
@@ -37,7 +42,7 @@ const tip = computed<Tooltip>(() => ({
       props.kind === "build" ? props.row.checks.build.text : "Merge conflicts",
       "red",
     ],
-    ["PR", "#" + props.row.id],
+    ["PR", "#" + String(props.row.id)],
     [
       "Associated chat",
       owner.value?.name || "Unavailable",
@@ -51,9 +56,9 @@ const tip = computed<Tooltip>(() => ({
   ],
   note: "Opens a confirmation with the exact request. It asks the associated agent to update this existing PR; it does not merge it or change auto-complete. Submission does not mean the issue is fixed.",
 }));
-function activate(button: HTMLButtonElement) {
+const activate = (button: HTMLButtonElement) => {
   if (owner.value) actions.fix(props.row, owner.value, button, props.kind);
-}
+};
 </script>
 <template>
   <ActionButton
@@ -62,6 +67,7 @@ function activate(button: HTMLButtonElement) {
     class="fix-button"
     :label="'Ask agent to fix ' + issue + ' for PR #' + row.id"
     kind="fix"
+    :inline="kind === 'conflicts'"
     :reason="reason"
     :tip="tip"
     @activate="activate"

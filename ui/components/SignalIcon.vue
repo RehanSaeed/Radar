@@ -1,5 +1,12 @@
 <script setup lang="ts">
-defineProps<{ kind: string }>();
+import { computed } from "vue";
+const props = defineProps<{
+  /** Supported control, icon or issue kind selecting its behavior. */
+  kind: string;
+}>();
+const circle = computed(() =>
+  props.kind === "person" ? { cx: 13, cy: 7, r: 4 } : { cx: 9, cy: 6, r: 3 },
+);
 const paths: Record<string, string[]> = {
   build: ["M14 4l6 6-3 3-2-2-7 9-4-4 9-7-2-2z"],
   reviewers: [
@@ -54,11 +61,15 @@ const paths: Record<string, string[]> = {
     aria-hidden="true"
   >
     <path v-for="d in paths[kind] || paths.person" :key="d" :d="d" />
-    <circle
-      v-if="kind === 'person' || kind === 'reviewers'"
-      :cx="kind === 'person' ? 13 : 9"
-      :cy="kind === 'person' ? 7 : 6"
-      :r="kind === 'person' ? 4 : 3"
-    />
+    <circle v-if="kind === 'person' || kind === 'reviewers'" v-bind="circle" />
   </svg>
 </template>
+<style>
+.signal-icon {
+  flex: none;
+}
+.signal-icon {
+  inline-size: var(--signal-icon-size, 1.25rem);
+  block-size: var(--signal-icon-size, 1.25rem);
+}
+</style>

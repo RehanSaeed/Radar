@@ -10,7 +10,7 @@ import ChatCard from "./components/ChatCard.vue";
 import FixButton from "./components/FixButton.vue";
 import EstimateButton from "./components/EstimateButton.vue";
 import ActivityCalendar from "./components/ActivityCalendar.vue";
-import Avatar from "./components/Avatar.vue";
+import PersonAvatar from "./components/PersonAvatar.vue";
 import SafeLink from "./components/SafeLink.vue";
 import { actionsKey, createActions } from "./actions";
 import { hideTooltip, tooltip } from "./tooltip";
@@ -18,14 +18,13 @@ import { calendarTooltip, fixOwner, tint } from "./presentation";
 import { avatarFailures } from "./client";
 import { chat, other, row, snapshot } from "./test/fixtures";
 import type { Snapshot } from "./contracts";
-
 const render = mount;
 enableAutoUnmount(afterEach);
-function provided(data = snapshot()) {
+const provided = (data = snapshot()) => {
   const actions = createActions(ref<Snapshot | undefined>(data), ref(false));
   actions.messaging = true;
   return { actions, global: { provide: { [actionsKey as symbol]: actions } } };
-}
+};
 beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
     configurable: true,
@@ -47,7 +46,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-
 it("readiness rings expose coloured rich counts on hover and keyboard focus", async () => {
   const ring = render(ReadinessRing, {
     props: { counts: { green: 5, amber: 1, red: 2, gray: 0 } },
@@ -75,7 +73,7 @@ it("tooltip chips retain readable text, validate colours and hide decorative ind
   await ring.trigger("focusin");
   expect(
     panel
-      .findAll(".tooltip-chip .dot")
+      .findAll(".evidence-tooltip__chip .radar-status__dot")
       .every((dot) => dot.attributes("aria-hidden") === "true"),
   ).toBe(true);
   expect(panel.text()).toContain("Passing5");
@@ -99,12 +97,12 @@ it("work-type sections remain collapsed through refreshed records and new types 
   });
   const task = inventory
     .findAll("details")
-    .find((item) => item.get("summary").text().includes("Task"))!;
-  expect(task.element.open).toBe(false);
+    .find((item) => item.get("summary").text().includes("Task"));
+  expect(task?.element.open).toBe(false);
   expect(
     inventory
       .findAll("details")
-      .find((item) => item.get("summary").text().includes("Bug"))!.element.open,
+      .find((item) => item.get("summary").text().includes("Bug"))?.element.open,
   ).toBe(true);
 });
 it("working indicators fill two columns of four dots bottom-to-top without inventing a percentage", async () => {
@@ -113,25 +111,16 @@ it("working indicators fill two columns of four dots bottom-to-top without inven
   });
   const dots = indicator.findAll("span span");
   expect(dots).toHaveLength(8);
-  const styles = dots.map((dot) => (dot.element as HTMLElement).style);
-  expect(
-    new Set(styles.map((style) => style.getPropertyValue("--x"))).size,
-  ).toBe(2);
-  expect(
-    new Set(styles.map((style) => style.getPropertyValue("--y"))).size,
-  ).toBe(4);
-  const ordered = [...styles].sort(
-    (a, b) =>
-      Number(a.getPropertyValue("--i")) - Number(b.getPropertyValue("--i")),
-  );
-  expect(ordered[0].getPropertyValue("--y")).toBe("13");
-  expect(ordered[7].getPropertyValue("--y")).toBe("1");
+  expect(dots.map((dot) => Number(dot.attributes("data-order")))).toEqual([
+    6, 7, 4, 5, 2, 3, 0, 1,
+  ]);
+  expect(indicator.find("[style]").exists()).toBe(false);
   expect(indicator.attributes("aria-valuenow")).toBeUndefined();
   await indicator.setProps({
     chat: { ...chat, activity: "busy", needsInput: true },
   });
-  expect(indicator.classes()).toContain("waiting");
-  expect(indicator.classes()).not.toContain("is-working");
+  expect(indicator.classes()).toContain("chat-activity--waiting");
+  expect(indicator.classes()).not.toContain("chat-activity--working");
   await indicator.setProps({ chat: { ...chat, activity: "idle" } });
   expect(indicator.attributes("hidden")).toBeDefined();
 });
@@ -143,7 +132,7 @@ it("fix controls target the active PR's direct owner, not another chat on a shar
       row: data.rows[0],
       chat: other,
       state: data,
-      cardId: "card",
+      cardId: "chat-card",
       kind: "conflicts",
     },
     global,
@@ -166,7 +155,7 @@ describe.each(["build", "conflicts"] as const)("%s fix controls", (kind) => {
         row: data.rows[0],
         chat: other,
         state: data,
-        cardId: "card",
+        cardId: "chat-card",
         kind,
       },
       global,
@@ -188,7 +177,7 @@ it("estimate controls explain the exact chat/work-item scope and prepare a confi
   const data = snapshot();
   const { actions, global } = provided(data);
   const button = render(EstimateButton, {
-    props: { chat, items: data.workItems, cardId: "card" },
+    props: { chat, items: data.workItems, cardId: "chat-card" },
     global,
   });
   await button.trigger("focusin");
@@ -218,7 +207,7 @@ it.each(["messaging", "busy", "unresolved"] as const)(
       props: {
         chat: flag === "unresolved" ? { ...chat, id: undefined } : chat,
         items: data.workItems,
-        cardId: "card",
+        cardId: "chat-card",
       },
       global,
     });
@@ -296,7 +285,7 @@ it("avatar warnings clear after failed sources subsequently load", async () => {
     configurable: true,
     value: vi.fn().mockResolvedValue(undefined),
   });
-  const avatar = render(Avatar, {
+  const avatar = render(PersonAvatar, {
     props: {
       person: {
         name: "Synthetic reviewer",
@@ -376,16 +365,16 @@ it("project coordinators remain headings while project-owned PRs count in overvi
   );
   const app = render(App);
   await flushPromises();
-  expect(app.findAll(".project-heading")).toHaveLength(1);
-  expect(app.findAll(".chat-title")).toHaveLength(1);
-  expect(app.get(".chat-title").text()).toContain(chat.name);
-  expect(app.get(".chat-title").text()).not.toContain(project.name);
-  expect(app.findAll(".stat dd")[1].text()).toBe("1");
+  expect(app.findAll(".radar__project-heading")).toHaveLength(1);
+  expect(app.findAll(".chat-card__title")).toHaveLength(1);
+  expect(app.get(".chat-card__title").text()).toContain(chat.name);
+  expect(app.get(".chat-card__title").text()).not.toContain(project.name);
+  expect(app.findAll(".radar__stat dd")[1].text()).toBe("1");
   expect(app.get("#work").text()).toContain("Synthetic work");
   await app.get('input[type="checkbox"]').setValue(false);
-  expect(app.findAll(".stat dd")[1].text()).toBe("0");
-  await app.get(".project-options button").trigger("click");
-  expect(app.findAll(".stat dd")[1].text()).toBe("1");
+  expect(app.findAll(".radar__stat dd")[1].text()).toBe("0");
+  await app.get(".radar__project-options button").trigger("click");
+  expect(app.findAll(".radar__stat dd")[1].text()).toBe("1");
 });
 it("unsafe link protocols become inert text instead of executable anchors", () => {
   const link = render(SafeLink, {

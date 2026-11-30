@@ -7,24 +7,35 @@ import { prepareFixRequest } from "../.github/extensions/scheduling-work/fixes.m
 import { errorMessage, request } from "./client";
 import type { Chat, FixKind, Row, Snapshot, WorkItem } from "./contracts";
 import { hideTooltip } from "./tooltip";
-
+import { autocompleteSchema, receiptSchema, snapshotSchema } from "./schemas";
 export interface Confirmation {
+  /** Confirmation heading describing the exact proposed action. */
   title: string;
+  /** Scope and consequences reviewed before explicit confirmation. */
   description: string;
+  /** Exact agent request text available for inspection. */
   prompt?: string;
+  /** Directly linked recorded work items, preserving unknown estimates. */
   items?: WorkItem[];
+  /** Submission result or explicit failure, never an implied work outcome. */
   result: string;
+  /** Accessible label naming the operation being confirmed. */
   confirmLabel: string;
+  /** Whether delivery has completed and cannot be automatically retried. */
   finished: boolean;
+  /** Invoking control to restore focus to after closing. */
   returnId: string;
+  /** Local authenticated provider route for the guarded mutation. */
   path: string;
+  /** Reviewed request payload, including expected revision or item scope. */
   body: object;
+  /** Supported control, icon or issue kind selecting its behavior. */
   kind: "estimates" | "fix" | "autocomplete";
 }
-export function createActions(
+export const createActions = (
   state: Ref<Snapshot | undefined>,
   mutationOpen: Ref<boolean>,
-) {
+) => {
   const actions = reactive({
     dialog: null as Confirmation | null,
     busy: false,
@@ -45,7 +56,7 @@ export function createActions(
         open({
           kind: "estimates",
           title: "Ask chat to update estimates?",
-          description: `Send a request to ${chat.name} to review estimated total and remaining work for all ${items.length} linked work items across this chat's PRs. Recorded completed work is preserved. Hours are used only if the project's units are confirmed; unknown estimates must not be invented.`,
+          description: `Send a request to ${chat.name} to review estimated total and remaining work for all ${String(items.length)} linked work items across this chat's PRs. Recorded completed work is preserved. Hours are used only if the project's units are confirmed; unknown estimates must not be invented.`,
           prompt: prepared.message,
           items: prepared.items,
           result:
@@ -78,7 +89,7 @@ export function createActions(
         open({
           kind: "fix",
           title: `Ask agent to fix ${issue}?`,
-          description: `Send a request to ${chat.name} to check and fix ${issue} for PR #${row.id}. The agent will validate its changes and update the existing PR, not merge it.`,
+          description: `Send a request to ${chat.name} to check and fix ${issue} for PR #${String(row.id)}. The agent will validate its changes and update the existing PR, not merge it.`,
           prompt: prepared.message,
           result:
             "This submits a request; it does not confirm the issue is resolved.",
@@ -98,7 +109,7 @@ export function createActions(
         kind: "autocomplete",
         title: enabled ? "Enable auto-complete?" : "Turn off auto-complete?",
         description:
-          `PR #${row.id} — ${row.title}. ` +
+          `PR #${String(row.id)} — ${row.title}. ` +
           (enabled
             ? "Azure DevOps may merge this PR automatically as soon as its requirements are met. Existing supported completion settings are preserved."
             : "Azure DevOps will no longer automatically complete this PR."),
@@ -126,21 +137,27 @@ export function createActions(
           ? "Requesting the update through your Azure DevOps connection..."
           : "Submitting the request to Copilot...";
       try {
-        const receipt = await request<{ status?: string; count?: number }>(
-          dialog.path,
-          "POST",
-          dialog.body,
-        );
         if (dialog.kind === "autocomplete") {
+          await request(dialog.path, autocompleteSchema, "POST", dialog.body);
           // Read the confirmed setting rather than guessing from the request.
-          state.value = await request<Snapshot>("/state");
+          state.value = await request("/state", snapshotSchema);
           dialog.result = "Azure DevOps confirmed the auto-complete update.";
         } else {
+          const receipt = await request(
+            dialog.path,
+            receiptSchema,
+            "POST",
+            dialog.body,
+          );
           if (receipt.status !== "submitted")
             throw Error("Copilot did not confirm request submission.");
+          if (dialog.kind === "estimates" && receipt.count === undefined)
+            throw Error(
+              "Copilot did not return the submitted work-item count.",
+            );
           dialog.result =
             dialog.kind === "estimates"
-              ? `Request submitted for ${receipt.count} work items. This does not confirm estimate updates. The chat will report its results; updated work-item values appear after a dashboard refresh.`
+              ? `Request submitted for ${String(receipt.count)} work items. This does not confirm estimate updates. The chat will report its results; updated work-item values appear after a dashboard refresh.`
               : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
         }
       } catch (error) {
@@ -165,19 +182,19 @@ export function createActions(
       });
     },
   });
-  function open(dialog: Confirmation) {
+  const open = (dialog: Confirmation) => {
     if (actions.busy || actions.dialog) return;
     hideTooltip();
     actions.error = "";
     mutationOpen.value = true;
     actions.dialog = dialog;
-  }
+  };
   return actions;
-}
+};
 export type Actions = ReturnType<typeof createActions>;
 export const actionsKey: InjectionKey<Actions> = Symbol("dashboard actions");
-export function useActions() {
+export const useActions = () => {
   const actions = inject(actionsKey);
   if (!actions) throw Error("Dashboard actions were not provided.");
   return actions;
-}
+};
