@@ -10,9 +10,6 @@ import type {
 } from "../contracts";
 import { statusClass } from "../presentation";
 import { hideTooltip } from "../tooltip";
-import ChatCard from "./ChatCard.vue";
-import SafeLink from "./SafeLink.vue";
-import SectionHeading from "./SectionHeading.vue";
 const props = defineProps<{
   /** Selected native coordination groups, retaining their project identities. */
   groups: Group[];

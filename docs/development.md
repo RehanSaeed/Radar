@@ -150,6 +150,13 @@ CI rebuilds and rejects drift. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
 
+Vue components in `ui/components/` are auto-imported in templates by
+`unplugin-vue-components`, shared by Vite and Vitest. The production build
+regenerates `ui/components.d.ts`; commit it so type checking works before a
+build on a clean checkout. CI checks the declaration and built asset for drift.
+Keep explicit imports for components used as script values and for other
+modules and types.
+
 `ui/` contains typed Vue components, the HTTP client, polling lifecycle,
 confirmation actions and Zod-validated snapshot contracts. Behavior-focused Vitest
 tests mount the real components rather than extracting functions from HTML.

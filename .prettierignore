@@ -4,4 +4,5 @@ coverage
 .github/extensions/radar/*.d.mts
 .github/extensions/radar/web
 package-lock.json
+ui/components.d.ts
 .impeccable

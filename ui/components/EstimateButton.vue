@@ -2,7 +2,6 @@
 import { computed } from "vue";
 import type { Chat, Tooltip, WorkItem } from "../contracts";
 import { useActions } from "../actions";
-import ActionButton from "./ActionButton.vue";
 const props = defineProps<{
   /** Discovered conversation associated with this work. */
   chat: Chat;

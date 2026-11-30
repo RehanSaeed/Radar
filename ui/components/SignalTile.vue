@@ -4,12 +4,6 @@ import { reviewApprovalText } from "../../.github/extensions/radar/model.mjs";
 import type { Chat, Color, Row, Signal, Snapshot, Tooltip } from "../contracts";
 import { evidenceSource, statusClass } from "../presentation";
 import { vTooltip } from "../tooltip";
-import PersonAvatar from "./PersonAvatar.vue";
-import SafeLink from "./SafeLink.vue";
-import SignalIcon from "./SignalIcon.vue";
-import FixButton from "./FixButton.vue";
-import ValueBar from "./ValueBar.vue";
-import AutocompleteButton from "./AutocompleteButton.vue";
 const props = defineProps<{
   /** Verified pull request record being rendered. */
   row: Row;
