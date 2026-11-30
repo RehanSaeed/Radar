@@ -9,7 +9,8 @@ export const columns = [
     ["diff", "Screenshot diff"],
 ];
 
-export { isRemovedWorkItem, prPresentation } from "./pr-status.mjs";
+import { reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
+export { isRemovedWorkItem, prPresentation, reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
 export { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
 export { activityCalendar, githubCalendar } from "./calendar.mjs";
 export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems } from "./work.mjs";
@@ -146,20 +147,6 @@ export function reviewParticipants(pr) {
         color: x.vote >= 5 ? "green" : x.vote < 0 ? "red" : "amber",
         verdict: x.vote === 10 ? "Approved" : x.vote === 5 ? "Approved with suggestions" : x.vote === -10 ? "Rejected" : x.vote === -5 ? "Waiting for author" : `Vote ${x.vote}`,
     }));
-}
-
-export function reviewApprovalText(reviewers) {
-    const required = reviewers.filter(x => x.required === true);
-    const remaining = required.filter(x => !(x.vote >= 5)).length;
-    const blocking = reviewers.filter(x => x.vote < 0).length;
-    const text = required.length
-        ? `${remaining} required approval${remaining === 1 ? "" : "s"} remaining`
-        : "Required approval count unavailable";
-    return text + (blocking ? ` · ${blocking} changes requested` : "");
-}
-
-export function reviewApprovalColor(remaining, blocked = false) {
-    return blocked ? "red" : remaining === null ? "gray" : remaining === 0 ? "green" : remaining === 1 ? "amber" : "red";
 }
 
 export function retainChecks(checks, previous, keys, observedAt, revision) {

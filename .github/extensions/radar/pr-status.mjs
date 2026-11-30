@@ -1,3 +1,17 @@
+function reviewApprovalText(reviewers) {
+  const required = reviewers.filter((reviewer) => reviewer.required === true);
+  const remaining = required.filter(
+    (reviewer) => !((reviewer.vote ?? 0) >= 5)
+  ).length;
+  const blocking = reviewers.filter(
+    (reviewer) => (reviewer.vote ?? 0) < 0
+  ).length;
+  const text = required.length ? `${String(remaining)} required approval${remaining === 1 ? "" : "s"} remaining` : "Required approval count unavailable";
+  return text + (blocking ? ` \xB7 ${String(blocking)} changes requested` : "");
+}
+function reviewApprovalColor(remaining, blocked = false) {
+  return blocked ? "red" : remaining === null ? "gray" : remaining === 0 ? "green" : remaining === 1 ? "amber" : "red";
+}
 function isRemovedWorkItem(item) {
   return typeof item.state === "string" && item.state.trim().toLowerCase() === "removed";
 }
@@ -13,5 +27,7 @@ function prPresentation(status, mergeStatus) {
 }
 export {
   isRemovedWorkItem,
-  prPresentation
+  prPresentation,
+  reviewApprovalColor,
+  reviewApprovalText
 };

@@ -1,4 +1,32 @@
-import type { WorkItem } from "../ui/contracts";
+import type { Person, WorkItem } from "../ui/contracts";
+
+export function reviewApprovalText(
+    reviewers: Pick<Person, "required" | "vote">[],
+) {
+    const required = reviewers.filter((reviewer) => reviewer.required === true);
+    const remaining = required.filter(
+        (reviewer) => !((reviewer.vote ?? 0) >= 5),
+    ).length;
+    const blocking = reviewers.filter(
+        (reviewer) => (reviewer.vote ?? 0) < 0,
+    ).length;
+    const text = required.length
+        ? `${String(remaining)} required approval${remaining === 1 ? "" : "s"} remaining`
+        : "Required approval count unavailable";
+    return text + (blocking ? ` · ${String(blocking)} changes requested` : "");
+}
+
+export function reviewApprovalColor(remaining: number | null, blocked = false) {
+    return blocked
+        ? "red"
+        : remaining === null
+          ? "gray"
+          : remaining === 0
+            ? "green"
+            : remaining === 1
+              ? "amber"
+              : "red";
+}
 
 export function isRemovedWorkItem(item: Pick<WorkItem, "state">): boolean {
     return (
