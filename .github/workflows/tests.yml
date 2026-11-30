@@ -32,5 +32,21 @@ jobs:
       - name: Ensure generated assets match source
         run: git diff --exit-code -- .github/extensions/radar/web ui/components.d.ts
       - run: npm run check:package
+      - name: Verify isolated marketplace and real runtime canvas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/radar-cli"
+          gh release download v1.0.115-7 --repo github/copilot-cli \
+            --pattern github-copilot-1.0.115-7-linux-x64.tgz \
+            --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP/radar-cli"
+          (
+            cd "$RUNNER_TEMP/radar-cli"
+            grep ' github-copilot-1.0.115-7-linux-x64.tgz$' SHA256SUMS.txt | sha256sum --check
+            tar -xzf github-copilot-1.0.115-7-linux-x64.tgz
+          )
+          export COPILOT_TEST_CLI="$RUNNER_TEMP/radar-cli/package/index.js"
+          export COPILOT_TEST_SDK="$RUNNER_TEMP/radar-cli/package/copilot-sdk/index.js"
+          npm run check:marketplace
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

@@ -8,10 +8,14 @@ connections; this repository is not a shared dashboard backend.
 
 ## Install
 
+For marketplace installation, publishing and updates, see
+[the marketplace guide](marketplace.md). The repository-folder flow below
+remains supported; enable only one Radar provider in a session.
+
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/radar
+> https://github.com/RehanSaeed/Radar/tree/main/.github/extensions/radar
 > for my user.
 
 Use the repository-folder installer, not the Gist installer.
@@ -88,6 +92,7 @@ npm run format:check
 npm test
 npm run build
 npm run check:package
+npm run check:marketplace
 npx playwright install chromium
 npm run test:browser
 ```
@@ -184,6 +189,28 @@ also drives that built page in Chromium with synthetic data. This does not claim
 to exercise the Copilot app's installer, real SDK routing or authenticated ADO
 mutations. Those require a separate explicitly approved installation and account.
 Do not install/reload a live session-scoped dashboard just to test repository code.
+
+`npm run check:marketplace` additionally requires Copilot CLI 1.0.115-7 for the
+full canvas lifecycle check. Set `COPILOT_TEST_CLI` to an absolute CLI executable
+or official package `index.js` path when `copilot` on PATH is older. Set
+`COPILOT_TEST_SDK` to that runtime's `copilot-sdk/index.js` to include real SDK
+registration/open/action checks; without it, only catalog/installation checks
+run. For example, with the complete official CLI package extracted at
+`C:\tools\copilot\package`:
+
+```powershell
+$env:COPILOT_TEST_CLI = "C:\tools\copilot\package\index.js"
+$env:COPILOT_TEST_SDK = "C:\tools\copilot\package\copilot-sdk\index.js"
+npm run check:marketplace
+```
+
+CI downloads the pinned official platform package, verifies its release checksum
+and runs both checks with its matching SDK. Neither the CLI package nor SDK is
+a Radar dependency or distribution asset. Older runtimes can accept the catalog
+yet fail to resolve Radar's current `@microsoft/copilot-sdk` import: metadata-only
+installation is not a compatibility test. The checks use synthetic temporary
+installation state, never the active app profile; see
+[marketplace.md](marketplace.md).
 
 `npm run preview` opens the same compiled provider against an isolated synthetic
 snapshot and prints its loopback URL. Leave that process running while reviewing
