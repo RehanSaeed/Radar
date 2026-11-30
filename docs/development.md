@@ -173,17 +173,18 @@ and custom properties such as `--signal-icon-size` are intentional styling hooks
 parents must not target a child's private classes. The application mounts one
 shared evidence-popover host and mutation-dialog host per document.
 
-The model, PR evidence, HTTP body parser, request scheduler, avatar cache,
-activity calendars, native discovery, conversation grouping, PR status,
-auto-complete, work-item fetching and calculations, fix helper and estimate
-helper are authored in `provider/`. The build
+The model, PR evidence, HTTP server and body parser, snapshot persistence,
+refresh coordinator, request scheduler, avatar cache, activity calendars,
+native discovery, conversation grouping, PR status, auto-complete, project
+and work-item fetching, fix and estimate helpers are authored in `provider/`. The build
 typechecks and emits their committed MJS modules into the extension folder;
 CI checks that those modules match their TypeScript source. The SDK entry point remains
 `.github/extensions/radar/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown
-and confirmation boundaries. **The SDK is supplied by Copilot, never bundled
-or installed by npm.** A declaration file provides the generated model's
-UI-facing contracts.
+and confirmation boundaries. This JavaScript entry point adapts the host SDK
+and remains discoverable by Copilot; ESLint's JavaScript config remains native
+to its loader. **The SDK is supplied by Copilot, never bundled or installed by
+npm.** A declaration file provides the generated model's UI-facing contracts.
 
 `npm run check:package` copies the extension into an isolated temporary
 installation, substitutes only the SDK connection, and opens the real provider.

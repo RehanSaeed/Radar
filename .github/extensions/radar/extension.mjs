@@ -11,12 +11,13 @@ import { createConnectorCall } from "./connector.mjs";
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
 import { createGithubActivityCache } from "./github-cache.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
-import { writeJsonAtomically } from "./persistence.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { startDashboardServer } from "./server.mjs";
+import { createAvatarRequest } from "./avatar-request.mjs";
+import { createPresenceRecorder } from "./presence.mjs";
 import { validateConfig } from "./model.mjs";
 
 const servers = new Map();
@@ -30,6 +31,8 @@ let cachedAvatar;
 const organizationBackoff = new Map();
 const { load, save } = createSnapshotStore(filePath, () => join(session.workspacePath, "radar-dashboards"), organizationBackoff);
 const remoteRequests = createRequestScheduler(organizationBackoff);
+const avatarRequest = createAvatarRequest(remoteRequests);
+const recordPresence = createPresenceRecorder(filePath, load, () => new CanvasError("unknown_pr", "This PR is not configured in the dashboard."));
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const fetchProject = createProjectFetcher(call, fetchWorkItems);
@@ -73,13 +76,6 @@ async function requestFix(dashboardId, input) {
     });
 }
 
-function avatarRequest(source, job) {
-    const url = new URL(source);
-    if (url.hostname === "avatars.githubusercontent.com") return job();
-    const organization = url.hostname === "dev.azure.com" ? decodeURIComponent(url.pathname.split("/")[1]) : url.hostname.split(".")[0];
-    return remoteRequests.run(organization, () => job(organization));
-}
-
 async function startServer(dashboardId) {
     fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
     cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"), (source, options) => {
@@ -118,15 +114,7 @@ session = await joinSession({
                     handler: async ctx => {
                         const entry = servers.get(ctx.instanceId);
                         if (!entry) throw new CanvasError("not_open", "Open the canvas first.");
-                        const data = await load(entry.dashboardId);
-                        if (!data.rows.some(row => row.url === ctx.input.url)) throw new CanvasError("unknown_pr", "This PR is not configured in the dashboard.");
-                        const path = filePath(entry.dashboardId) + ".presence.json";
-                        let observations = {};
-                        try { observations = JSON.parse(await readFile(path, "utf8")); }
-                        catch (error) { if (error.code !== "ENOENT") throw error; }
-                        observations[ctx.input.url] = { status: ctx.input.status, text: ctx.input.text, observedAt: new Date().toISOString() };
-                        await writeJsonAtomically(path, observations);
-                        return { recorded: true, ...observations[ctx.input.url] };
+                        return recordPresence(entry.dashboardId, ctx.input);
                     },
                 },
                 {
