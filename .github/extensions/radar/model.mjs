@@ -4,6 +4,7 @@ export { refreshInterval, workItemRefreshInterval, refreshSelection, prUrl } fro
 export { isRemovedWorkItem, prPresentation, reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
 export { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
 export { activityCalendar, githubCalendar } from "./calendar.mjs";
+export { chatActivity, groupSessions } from "./discovery.mjs";
 export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems, retainWorkItems } from "./work.mjs";
 
 export function connectionInterrupted(error) {
@@ -42,15 +43,6 @@ export function workItemRecord(record, organization) {
         completedWork: Number.isFinite(completed) && completed >= 0 ? completed : null,
         originalEstimate: Number.isFinite(original) && original >= 0 ? original : null,
         url: `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(f["System.TeamProject"])}/_workitems/edit/${record.id}`,
-    };
-}
-
-export function chatActivity(entry) {
-    return {
-        activity: ["busy", "idle"].includes(entry?.activity?.status) ? entry.activity.status : "unknown",
-        busySeconds: Number.isFinite(entry?.activity?.busy_for_seconds) && entry.activity.busy_for_seconds >= 0 ? entry.activity.busy_for_seconds : null,
-        mode: entry?.mode || null,
-        needsInput: !!(entry?.awaiting_user_input || entry?.awaiting_plan_approval),
     };
 }
 
@@ -259,35 +251,3 @@ export function parseNativeResult(result) {
     return data;
 }
 
-export function groupSessions(items, excludedId) {
-    const entries = items.filter(x => x.id !== excludedId && !x.is_my_copilot);
-    const byId = new Map(entries.map(x => [x.id, x]));
-    const parent = item => item.coordinating_creator_session_id || item.parent_session_id || item.creator_session_id;
-    const rootsWithChildren = new Set(entries.map(parent).filter(Boolean));
-    const groups = new Map();
-    for (const item of entries) {
-        let current = item;
-        const seen = new Set([item.id]);
-        let rootId = rootsWithChildren.has(item.id) ? item.id : null;
-        while (parent(current)) {
-            const id = parent(current);
-            if (seen.has(id)) { rootId = null; break; }
-            seen.add(id);
-            rootId = id;
-            if (!byId.has(id)) break;
-            current = byId.get(id);
-        }
-        const root = rootId ? byId.get(rootId) : null;
-        const groupId = rootId || "ungrouped";
-        if (!groups.has(groupId)) groups.set(groupId, {
-            id: groupId,
-            name: root?.name || root?.title || (rootId ? "Coordinator not listed" : "Ungrouped chats"),
-            url: root?.app_url || null,
-            kind: rootId ? "Copilot coordination group" : "No exposed project association",
-            chats: [],
-        });
-        if (item.id === rootId) continue;
-        groups.get(groupId).chats.push({ id: item.id, name: item.name || item.title || "Untitled chat", url: item.app_url, containerName: item.project_name || null });
-    }
-    return [...groups.values()].sort((a, b) => a.id === "ungrouped" ? 1 : b.id === "ungrouped" ? -1 : a.name.localeCompare(b.name));
-}
