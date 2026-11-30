@@ -29,7 +29,7 @@ if (preview) {
   ])
     delete process.env[key];
 }
-let canvas, opened, fresh, hooks;
+let canvas, opened, fresh, githubPanel, hooks;
 try {
   await cp(
     new URL("../.github/extensions/radar/", import.meta.url),
@@ -116,7 +116,13 @@ try {
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "self", rpc: { mcp: { callTool: async ({toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "self", rpc: { mcp: { callTool: async ({serverName, toolName, arguments: args}) => {
+  if (!preview && serverName === "github") {
+    const mock = globalThis.__radarGithubMock;
+    if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
+    if (toolName === "pull_request_read" && args.method === "get" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,mergeable_state:"unknown",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+    return denied();
+  }
   if (preview || args.orgName !== "synthetic") return denied();
   if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[],workItemRefs:[]}};
   if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[]};
@@ -124,9 +130,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   return denied();
 } }, tools: { execute: async ({name}) => {
   if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:"idle"}]});
-  if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent"},{id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent"}]);
+  if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
   return denied();
 }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
+  globalThis.__radarGithubMock = { calls: 0, throttle: false };
   hooks = registerHooks({
     resolve(specifier, context, next) {
       return specifier === "@microsoft/copilot-sdk/extension"
@@ -227,6 +234,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     const getSnapshot = canvas.actions.find(
       (action) => action.name === "get_snapshot",
     );
+    const dependencyAction = canvas.actions.find(
+      (action) => action.name === "get_dependencies",
+    );
+    const dependencies = await dependencyAction.handler();
+    assert.equal(dependencies.azureDevops.serverName, "azure-devops");
+    assert.ok(dependencies.azureDevops.readTools.includes("repo_pull_request"));
+    assert.equal(dependencies.github.serverName, "github");
+    assert.deepEqual(dependencies.github.readTools, [
+      "get_me",
+      "pull_request_read",
+    ]);
     const initial = await refresh.handler({ instanceId: "fresh-test" });
     assert.deepEqual(initial.errors, []);
     assert.deepEqual(initial.rows, []);
@@ -280,6 +298,101 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await browser.close();
       }
     }
+    githubPanel = await canvas.open({
+      instanceId: "github-test",
+      input: { dashboardId: "github-fresh" },
+    });
+    await configure.handler({
+      instanceId: "github-test",
+      input: {
+        config: {
+          title: "Synthetic GitHub",
+          provider: "github",
+          account: "selected",
+          organization: "synthetic",
+          repository: "repo",
+          prs: [],
+          workItemIds: [],
+        },
+      },
+    });
+    const githubInitial = await refresh.handler({ instanceId: "github-test" });
+    assert.deepEqual(githubInitial.errors, []);
+    assert.equal(githubInitial.rows[0].title, "Synthetic GitHub PR");
+    assert.equal(globalThis.__radarGithubMock.calls, 1);
+    await refresh.handler({ instanceId: "github-test" });
+    assert.equal(
+      globalThis.__radarGithubMock.calls,
+      1,
+      "Cached refresh avoids another account read",
+    );
+    const githubSnapshotPath = join(
+      workspace,
+      "radar-dashboards",
+      "github-fresh.json",
+    );
+    const ageSnapshot = async () => {
+      const current = JSON.parse(await readFile(githubSnapshotPath, "utf8"));
+      current.updatedAt = new Date(Date.now() - 61000).toISOString();
+      await writeFile(githubSnapshotPath, JSON.stringify(current));
+    };
+    if (process.argv.includes("--browser")) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(githubPanel.url);
+        await page.getByText("Synthetic GitHub PR").first().waitFor();
+        assert.equal(await page.getByText("No linked PR data").count(), 1);
+        assert.equal(
+          await page
+            .getByRole("button", { name: /auto-complete for PR #42/ })
+            .count(),
+          0,
+        );
+      } finally {
+        await browser.close();
+      }
+    }
+    await ageSnapshot();
+    globalThis.__radarGithubMock.throttle = true;
+    await refresh.handler({ instanceId: "github-test" });
+    let githubSnapshot = await getSnapshot.handler({
+      instanceId: "github-test",
+    });
+    assert.equal(githubSnapshot.rows[0].stale, true);
+    assert.match(githubSnapshot.errors.join(" "), /cooldown/);
+    assert.equal(globalThis.__radarGithubMock.calls, 2);
+    await ageSnapshot();
+    await refresh.handler({ instanceId: "github-test" });
+    githubSnapshot = await getSnapshot.handler({ instanceId: "github-test" });
+    assert.equal(githubSnapshot.rows[0].stale, true);
+    assert.equal(
+      globalThis.__radarGithubMock.calls,
+      2,
+      "Manual refresh respects the GitHub cooldown",
+    );
+    await configure.handler({
+      instanceId: "github-test",
+      input: {
+        config: {
+          title: "Another selected account",
+          provider: "github",
+          account: "different",
+          organization: "synthetic",
+          repository: "repo",
+          prs: [],
+          workItemIds: [],
+        },
+      },
+    });
+    globalThis.__radarGithubMock.throttle = false;
+    await refresh.handler({ instanceId: "github-test" });
+    githubSnapshot = await getSnapshot.handler({ instanceId: "github-test" });
+    assert.equal(githubSnapshot.rows[0].title, "Unable to read PR");
+    assert.equal(githubSnapshot.rows[0].scope.account, "different");
+    assert.equal(githubSnapshot.rows[0].observedAt, undefined);
+    assert.match(githubSnapshot.errors.join(" "), /different account/);
   }
   if (process.argv.includes("--browser")) {
     const { chromium } = await import("@playwright/test");
@@ -491,10 +604,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     });
   }
 } finally {
+  if (githubPanel) await canvas.onClose({ instanceId: "github-test" });
   if (fresh) await canvas.onClose({ instanceId: "fresh-test" });
   if (opened) await canvas.onClose({ instanceId: "package-test" });
   hooks?.deregister();
   delete globalThis.__radarPackageCanvas;
+  delete globalThis.__radarGithubMock;
   // Remove only the uniquely-created synthetic package and artifacts.
   assert.ok(basename(temporary).startsWith("radar-package-"));
   await rm(temporary, { recursive: true, force: true });

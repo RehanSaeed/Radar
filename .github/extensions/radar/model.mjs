@@ -112,6 +112,7 @@ export function light(color, text, detail = text, url) {
 }
 
 export function prUrl(config, id) {
+    if (config.provider === "github") return `https://github.com/${encodeURIComponent(config.organization)}/${encodeURIComponent(config.repository)}/pull/${id}`;
     return `https://dev.azure.com/${encodeURIComponent(config.organization)}/${encodeURIComponent(config.project)}/_git/${encodeURIComponent(config.repository)}/pullrequest/${id}`;
 }
 
@@ -516,8 +517,19 @@ export function validateConfig(config) {
     if (config.projects) {
         if (!Array.isArray(config.projects) || config.projects.length > 20) throw new Error("Supply up to 20 project data sources.");
         for (const project of config.projects) validateConfig(project);
+        const githubRepos = config.projects.filter(project => project.provider === "github").map(project => `${project.organization}/${project.repository}`.toLowerCase());
+        if (new Set(githubRepos).size !== githubRepos.length) throw new Error("Select only one GitHub account per repository.");
         return config;
     }
+    if (config.provider === "github") {
+        if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(config.account || "") ||
+            !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(config.organization || "") ||
+            !/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/.test(config.repository || "") ||
+            !Array.isArray(config.prs) || config.prs.length || !Array.isArray(config.workItemIds) || config.workItemIds.length)
+            throw new Error("Select a GitHub account, owner and repository; GitHub PR associations come from Copilot session metadata.");
+        return config;
+    }
+    if (config.provider && config.provider !== "azure-devops") throw new Error("Unsupported PR provider.");
     if ((config.prs?.length || config.workItemIds?.length) && !["organization", "project", "repository"].every(key => typeof config[key] === "string" && config[key].trim())) throw new Error("Organization, project and repository are required for Azure DevOps records.");
     if (!Array.isArray(config.prs) || config.prs.length > 30 || config.prs.some(x => !Number.isSafeInteger(x.id) || x.id <= 0 || (x.ui !== undefined && typeof x.ui !== "boolean"))) throw new Error("Supply up to 30 PRs with positive numeric IDs and an optional ui boolean.");
     if (new Set(config.prs.map(x => x.id)).size !== config.prs.length) throw new Error("PR IDs must be unique.");

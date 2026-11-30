@@ -11,7 +11,7 @@ connections; this repository is not a shared dashboard backend.
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/radar
+> https://github.com/RehanSaeed/Radar/tree/main/.github/extensions/radar
 > for my user.
 
 Use the repository-folder installer, not the Gist installer.
@@ -46,7 +46,12 @@ without reading, migrating or deleting the older extension's saved state.
 Discover and configure your own projects in the new dashboard; state is not
 transferred between users or artifact workspaces.
 
-1. Connect the Azure DevOps MCP server using your own account.
+1. Install and connect the MCP servers needed for the sources you select,
+   using your own accounts. Azure DevOps sources require the `azure-devops`
+   server; GitHub PR sources require the `github` server. Authorize the tools
+   and repository access in the Copilot app. Radar's `get_dependencies` canvas
+   action lists the required tool names. The canvas installer does not
+   automatically install or connect these servers.
 2. Ask Copilot to open the `radar` canvas with `dashboardId` set
    to `default`, discover your coordination groups, and configure the
    project and PRs you want to monitor.
@@ -93,6 +98,18 @@ branch name or chat title alone does not establish a PR association. PRs
 without an associated selected chat or group will not appear in that scope.
 Connector permission and sign-in failures remain visible on refresh.
 
+For GitHub.com, explicitly select the connected GitHub MCP account and a repository by
+adding a source such as `{ "title": "Example", "provider": "github",
+"account": "example-user", "organization": "example-org", "repository":
+"example-repo", "prs": [], "workItemIds": [] }`. Radar verifies the selected
+MCP identity with `get_me`, then reads only PRs which the native session list identifies in
+that repository. It does not search by branch or guess associations. Sign-in
+and access errors are displayed; no other account is selected automatically.
+GitHub PR metadata is shown, but its readiness checks are not yet evaluated.
+Azure DevOps sources still require explicit PR and conversation selections.
+Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
+cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.
+
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
 PRs linked directly to a project still contribute to that project's overview
@@ -127,8 +144,9 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Commit updated `.github/extensions/radar/web/index.html` whenever
-UI source or build dependencies change. CI rebuilds and rejects drift. The
+Commit updated `.github/extensions/radar/web/index.html` and the generated
+`github-pr-schema.mjs` whenever their sources or build dependencies change.
+CI rebuilds and rejects drift. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
 

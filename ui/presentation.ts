@@ -47,6 +47,7 @@ export const distribution = (row: Row): Record<Color, number> => {
 };
 export const evidenceSource = (row: Row, key: string, state: Snapshot) => {
   const scope = row.scope || state.config;
+  if (row.scope?.provider === "github") return row.url;
   if (!scope?.organization || !scope.project || !scope.repository)
     return row.url;
   const base =

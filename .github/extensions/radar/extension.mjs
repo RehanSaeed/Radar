@@ -8,6 +8,8 @@ import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } fr
 import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
+import { dependencies } from "./dependencies.mjs";
+import { createGithubReader, githubPendingRow, githubPrRow, githubSessionPrs } from "./github-pr.mjs";
 import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, connectionInterrupted, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, parseResult, prUrl, refreshInterval, refreshSelection, retainChecks, retainWorkItems, retryInterruptedRead, reviewApprovalColor, reviewParticipants, validateConfig, workItemRecord } from "./model.mjs";
 
 const servers = new Map();
@@ -44,10 +46,10 @@ async function load(id) {
                 const backup = JSON.parse(await readFile(filePath(id) + ".last-known.json", "utf8"));
                 for (const row of data.rows) {
                     if (row.status !== "Unavailable" && !row.stale) continue;
-                    const last = backup.rows?.find(item => item.url === row.url);
+                    const last = backup.rows?.find(item => item.url === row.url && (row.scope?.provider !== "github" || item.scope?.provider === "github" && item.scope.account?.toLowerCase() === row.scope.account?.toLowerCase()));
                     if (!last) continue;
                     const checks = retainChecks(row.checks, last.checks, columns.map(([key]) => key), last.observedAt || backup.updatedAt, last.head);
-                    Object.assign(row, last, { checks, stale: true, refreshError: row.refreshError || "Latest PR read failed; showing last-known data." });
+                    Object.assign(row, last, { checks, sessions: row.sessions, lastAttemptedAt: row.lastAttemptedAt, stale: true, refreshError: row.refreshError || "Latest PR read failed; showing last-known data." });
                 }
             } catch (error) { if (error.code !== "ENOENT") throw error; }
         }
@@ -56,7 +58,7 @@ async function load(id) {
                 const backup = JSON.parse(await readFile(filePath(id) + ".metadata.json", "utf8"));
                 for (const row of data.rows || []) {
                     if (row.status !== "Unavailable") continue;
-                    const last = backup.rows?.find(item => item.url === row.url);
+                    const last = backup.rows?.find(item => item.url === row.url && (row.scope?.provider !== "github" || item.scope?.provider === "github" && item.scope.account?.toLowerCase() === row.scope.account?.toLowerCase()));
                     if (last) {
                         row.title = last.title;
                         if (!row.workItemIds?.length) row.workItemIds = last.workItemIds || [];
@@ -66,7 +68,7 @@ async function load(id) {
                 if (backup.workItems?.length) {
                     const sources = data.config?.projects || (data.config ? [data.config] : []);
                     const recovered = backup.workItems.filter(item => sources.some(source => {
-                        if (source.organization?.toLowerCase() !== item.scope?.organization?.toLowerCase()) return false;
+                        if (source.provider === "github" || source.organization?.toLowerCase() !== item.scope?.organization?.toLowerCase()) return false;
                         const ids = [...(source.workItemIds || []), ...(data.rows || []).filter(row => row.scope?.organization?.toLowerCase() === source.organization?.toLowerCase()).flatMap(row => row.workItemIds || [])];
                         return ids.includes(item.id);
                     })).map(item => ({ ...item, stale: true, observedAt: item.observedAt || backup.updatedAt }));
@@ -79,7 +81,7 @@ async function load(id) {
             const cooldown = JSON.parse(await readFile(filePath(id) + ".cooldown.json", "utf8"));
             data.nextRefreshAt = Math.max(data.nextRefreshAt || 0, cooldown.until || 0);
             if (data.nextRefreshAt > Date.now()) for (const project of data.config?.projects || [data.config]) {
-                if (project?.organization) {
+                if (project?.provider !== "github" && project?.organization) {
                     const key = project.organization.toLowerCase();
                     organizationBackoff.set(key, Math.max(organizationBackoff.get(key) || 0, data.nextRefreshAt));
                 }
@@ -148,7 +150,7 @@ async function save(id, data) {
 
 async function call(toolName, args) {
     const invoke = () => remoteRequests.run(args.orgName, async () => {
-        const result = await session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args });
+        const result = await session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args });
         remoteRequests.observe(args.orgName, result);
         return parseResult(result);
     });
@@ -289,11 +291,12 @@ async function fetchProject(config, previous, selection) {
         return { rows: rows.map(row => ({ ...row, scope })), workItems: workItems.filter(item => ids.includes(item.id)).map(item => ({ ...item, scope })), errors };
 }
 
-async function discoverProjects() {
+async function discoverProjectData() {
     const metadata = await session.rpc.tools.getCurrentMetadata();
     if (!metadata.tools?.some(x => x.name === "list_sessions_and_chats")) throw new Error("This Copilot host does not expose session discovery. Configure chat links explicitly.");
     const result = await session.rpc.tools.execute({ name: "list_sessions_and_chats", arguments: {} });
-    const groups = groupSessions(parseNativeResult(result), session.sessionId);
+    const items = parseNativeResult(result);
+    const groups = groupSessions(items, session.sessionId);
     if (metadata.tools.some(x => x.name === "get_sessions_status")) {
         const status = await readActivity();
         for (const group of groups) for (const chat of group.chats) {
@@ -301,7 +304,37 @@ async function discoverProjects() {
             Object.assign(chat, entry || chatActivity(null));
         }
     }
-    return groups;
+    return { groups, items };
+}
+
+async function fetchGithubProject(config, previous, selection, cooldowns, clients) {
+    const errors = [], rows = [];
+    const account = config.account.toLowerCase();
+    let reader, failure;
+    for (const options of config.prs) {
+        const url = prUrl(config, options.id);
+        const last = previous.rows?.find(row => row.url.toLowerCase() === url.toLowerCase() && row.scope?.provider === "github" && row.scope?.account?.toLowerCase() === account);
+        if (!selection.urls.has(url)) {
+            const waiting = githubPendingRow(config, options, "Awaiting first PR read");
+            rows.push(last ? { ...last, sessions: options.sessions } : waiting);
+            continue;
+        }
+        try {
+            if (cooldowns[account] > Date.now()) throw new Error(`GitHub cooldown for selected account ${config.account} until ${new Date(cooldowns[account]).toISOString()}.`);
+            if (failure) throw failure;
+            if (!reader) reader = await createGithubReader(config, { clients, call: (toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args }), onCooldown: until => { cooldowns[account] = Math.max(cooldowns[account] || 0, until); } });
+            if (cooldowns[account] > Date.now()) throw new Error(`GitHub cooldown for selected account ${config.account} until ${new Date(cooldowns[account]).toISOString()}.`);
+            const pr = await reader(options.id);
+            rows.push({ ...githubPrRow(config, options, pr), lastAttemptedAt: new Date().toISOString() });
+        } catch (error) {
+            if (!reader || error.retryAt) failure = error;
+            if (error.retryAt) cooldowns[account] = Math.max(cooldowns[account] || 0, error.retryAt);
+            errors.push(`GitHub PR #${options.id}: ${error.message}`);
+            const unknown = githubPendingRow(config, options, "Unable to read PR");
+            rows.push({ ...(last || unknown), sessions: options.sessions, status: last?.status || "Unavailable", stale: true, refreshError: error.message, lastAttemptedAt: new Date().toISOString(), checks: Object.fromEntries(columns.map(([key]) => [key, { ...(last?.checks?.[key] || unknown.checks[key]), stale: true }])) });
+        }
+    }
+    return { rows, workItems: [], errors };
 }
 
 async function refresh(id, manual = false) {
@@ -311,7 +344,7 @@ async function refresh(id, manual = false) {
         const old = await load(id);
         const config = validateConfig(old.config || { title: "Radar", prs: [], workItemIds: [] });
         if (old.nextRefreshAt > Date.now()) {
-            for (const project of config.projects || [config]) organizationBackoff.set(project.organization?.toLowerCase(), old.nextRefreshAt);
+            for (const project of config.projects || [config]) if (project.provider !== "github" && project.organization) organizationBackoff.set(project.organization.toLowerCase(), old.nextRefreshAt);
             return { ...old, errors: [...new Set([...(old.errors || []), "Azure DevOps requested a cooldown; cached records remain visible until " + new Date(old.nextRefreshAt).toLocaleTimeString() + "."])] };
         }
         if (!manual && old.autoRefreshEnabled === false) return old;
@@ -319,13 +352,30 @@ async function refresh(id, manual = false) {
         if (old.updatedAt && Date.now() - Date.parse(old.updatedAt) < cacheInterval) return old;
         const startedAt = new Date().toISOString();
         const rows = [], workItems = [], errors = [];
-        let groups = old.groups || [];
-        try { groups = await discoverProjects(); }
+        let groups = old.groups || [], items;
+        try { ({ groups, items } = await discoverProjectData()); }
         catch (error) { errors.push(`Copilot group discovery: ${error.message}`); }
-        const projects = config.projects || [config];
-        const selection = refreshSelection(config, old, manual);
+        const cooldowns = { ...(old.githubCooldowns || {}) }, clients = new Map();
+        const projects = (config.projects || [config]).map(project => {
+            if (project.provider !== "github") return project;
+            if (!items) {
+                const prs = (old.rows || []).filter(row => row.scope?.provider === "github" && row.scope.account?.toLowerCase() === project.account.toLowerCase() && row.scope.organization?.toLowerCase() === project.organization.toLowerCase() && row.scope.repository?.toLowerCase() === project.repository.toLowerCase()).map(row => ({ id: row.id, sessions: row.sessions || [] }));
+                return { ...project, prs, discoveryFailed: true };
+            }
+            const prs = githubSessionPrs(project, items, session.sessionId);
+            if (prs.length > 30) {
+                errors.push(`GitHub ${project.organization}/${project.repository}: more than 30 linked PRs; narrow the selected scope.`);
+                return { ...project, prs: [] };
+            }
+            return { ...project, prs };
+        });
+        const selection = refreshSelection({ projects }, old, manual);
         for (const project of projects) {
-            const data = await fetchProject(project, old, selection);
+            const data = project.provider === "github"
+                ? project.discoveryFailed
+                    ? { rows: (old.rows || []).filter(row => row.scope?.provider === "github" && row.scope.account?.toLowerCase() === project.account.toLowerCase() && project.prs.some(pr => prUrl(project, pr.id) === row.url)).map(row => ({ ...row, stale: true, refreshError: "Copilot discovery failed; associations are last-known." })), workItems: [], errors: [] }
+                    : await fetchGithubProject(project, old, selection, cooldowns, clients)
+                : await fetchProject(project, old, selection);
             rows.push(...data.rows);
             workItems.push(...data.workItems);
             errors.push(...data.errors);
@@ -338,9 +388,9 @@ async function refresh(id, manual = false) {
         }
         const uniqueRows = [...byUrl.values()];
         const uniqueItems = [...new Map(workItems.map(item => [item.url, item])).values()];
-        const nextRefreshAt = Math.max(0, ...projects.map(project => organizationBackoff.get(project.organization?.toLowerCase()) || 0));
+        const nextRefreshAt = Math.max(0, ...projects.filter(project => project.provider !== "github").map(project => organizationBackoff.get(project.organization?.toLowerCase()) || 0));
         const workItemsAttemptedAt = selection.refreshWorkItems ? startedAt : old.workItemsAttemptedAt || old.updatedAt || startedAt;
-        const data = { config, groups, rows: uniqueRows, workItems: uniqueItems, errors, startedAt, updatedAt: new Date().toISOString(), nextRefreshAt, workItemsAttemptedAt };
+        const data = { config, groups, rows: uniqueRows, workItems: uniqueItems, errors, startedAt, updatedAt: new Date().toISOString(), nextRefreshAt, githubCooldowns: cooldowns, workItemsAttemptedAt };
         await save(id, data);
         return load(id);
     })();
@@ -359,6 +409,7 @@ async function setAutocomplete(dashboardId, input) {
         const snapshot = await load(dashboardId);
         const row = snapshot.rows.find(x => x.url === input.url);
         if (!row?.scope) throw new Error("This PR is not part of the configured dashboard.");
+        if (row.scope.provider === "github") throw new Error("Change GitHub auto-merge on GitHub.");
         const scope = row.scope;
         const read = () => call("repo_pull_request", { action: "get", orgName: scope.organization, project: scope.project, repositoryId: scope.repository, pullRequestId: row.id });
         const verified = await changeAutocomplete(row, input, read, args => call("repo_pull_request_write", args));
@@ -540,6 +591,11 @@ session = await joinSession({
             inputSchema,
             actions: [
                 {
+                    name: "get_dependencies",
+                    description: "List the MCP servers and tools needed for selected providers. These must be installed, connected, and authorized by the user; this action does not check or install them.",
+                    handler: async () => dependencies,
+                },
+                {
                     name: "record_presence",
                     description: "Save a Proof of Presence verdict actually observed in this user's signed-in ADO PR page. Does not authenticate, attest presence, or change the PR.",
                     inputSchema: { type: "object", properties: { url: { type: "string" }, status: { enum: ["required", "verified"] }, text: { type: "string", minLength: 1, maxLength: 500 } }, required: ["url", "status", "text"], additionalProperties: false },
@@ -562,11 +618,11 @@ session = await joinSession({
                 {
                     name: "discover_projects",
                     description: "Discover this user's Copilot coordination groups and chats using native app relationships, not repository IDs.",
-                    handler: discoverProjects,
+                    handler: async () => (await discoverProjectData()).groups,
                 },
                 {
                     name: "configure",
-                    description: "Replace this dashboard's configuration, stored outside the shareable extension. Read get_snapshot first and preserve existing selections unless the user asks to replace them. Use {title, organization, project, repository, prs:[{id, sessions:[{id, name, url}]}], workItemIds:[]} or {title, projects:[...]} for multiple sources; each source has its own title and fields. Associate only conversations and Azure DevOps PRs the user identified or that are reliably exposed. Then call refresh.",
+                    description: "Replace this dashboard's configuration. Read get_snapshot first and preserve existing selections unless the user asks to replace them. Azure DevOps source: {title, organization, project, repository, prs:[{id, sessions:[{id, name, url}]}], workItemIds:[]}. GitHub source: {title, provider:'github', account, organization, repository, prs:[], workItemIds:[]}; account is an explicitly user-selected GitHub MCP login. GitHub associations use only PR identities exposed by Copilot. Use {title, projects:[...]} for multiple sources. Then call refresh.",
                     inputSchema: { type: "object", properties: { config: { type: "object" } }, required: ["config"], additionalProperties: false },
                     handler: async ctx => {
                         const entry = servers.get(ctx.instanceId);
@@ -579,7 +635,7 @@ session = await joinSession({
                 },
                 {
                     name: "refresh",
-                    description: "Read fresh PRs, votes, comments, builds and work items through the connected Azure DevOps MCP server.",
+                    description: "Refresh selected Azure DevOps and GitHub sources through their connected MCP servers.",
                     handler: async ctx => {
                         const entry = servers.get(ctx.instanceId);
                         if (!entry) throw new CanvasError("not_open", "Open the canvas first.");

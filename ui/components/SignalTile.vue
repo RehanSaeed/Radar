@@ -309,7 +309,7 @@ const threadsLabel = computed(() =>
       kind="build"
     />
     <AutocompleteButton
-      v-if="signal === 'autocomplete'"
+      v-if="signal === 'autocomplete' && row.scope?.provider !== 'github'"
       class="signal-tile__autocomplete"
       :row="row"
     />
