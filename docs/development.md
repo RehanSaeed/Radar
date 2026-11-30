@@ -102,11 +102,11 @@ confirmation actions and Zod-validated snapshot contracts. Behavior-focused Vite
 tests mount the real components rather than extracting functions from HTML.
 One root Vitest configuration shares the Vite/Vue transforms and runs three
 isolated projects: `provider` and `tooling` use Node, while `ui` uses jsdom and
-Vue Test Utils. The `.mjs` model, validation, pacing, avatar and provider regression
-tests retain their native Node assertions; mocks use Vitest and are restored
-between tests. ESLint and Prettier cover the frontend/tooling;
-the existing provider/helper files retain their formatting to keep this migration
-focused. TypeScript uses strict checking plus unused/override/fallthrough checks.
+Vue Test Utils. Provider regression tests retain their native Node assertions;
+mocks use Vitest and are restored between tests. ESLint and Prettier cover
+the frontend, tooling and TypeScript provider source; the remaining MJS
+provider/helper files retain their existing formatting. TypeScript uses strict
+checking plus unused/override/fallthrough checks.
 ESLint uses the type-aware `strictTypeChecked` rules for TypeScript/Vue and
 rejects warnings, alongside Vue accessibility, Playwright, public-property JSDoc
 and selected Unicorn checks; Prettier owns formatting. Run `npm run format` to format
