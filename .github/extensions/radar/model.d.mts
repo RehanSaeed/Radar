@@ -5,6 +5,7 @@ export function dashboardGroups(snapshot: Snapshot): Group[];
 export function selectedGroupRows(groups: Group[], rows: Row[]): Row[];
 export function groupChatPrs(groups: Group[], rows: Row[]): Card[];
 export function isRemovedWorkItem(item: WorkItem): boolean;
+export function workItemRecord(record: { id: number; fields: Record<string, unknown> }, organization: string): WorkItem;
 export function visibleColumns(checks: Row["checks"], definitions?: Column[]): Column[];
 export function connectionInterrupted(error: string): boolean;
 export function reviewApprovalText(reviewers: Person[]): string;

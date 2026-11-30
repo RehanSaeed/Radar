@@ -13,6 +13,37 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Locator } from "@playwright/test";
+import { z } from "zod";
+
+const canvasInput = z.object({
+  instanceId: z.string(),
+  input: z.object({ dashboardId: z.string() }),
+});
+const openedSchema = z.object({ title: z.string(), url: z.string() });
+const canvasSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  icon: z.string(),
+  open: z.custom<(input: z.infer<typeof canvasInput>) => unknown>(
+    (value) => typeof value === "function",
+  ),
+  onClose: z.custom<(input: { instanceId: string }) => unknown>(
+    (value) => typeof value === "function",
+  ),
+  actions: z.array(
+    z.object({
+      name: z.string(),
+      handler: z.custom<(input: { instanceId: string }) => unknown>(
+        (value) => typeof value === "function",
+      ),
+    }),
+  ),
+});
+const snapshotSchema = z.object({
+  groups: z.array(z.object({ name: z.string() })),
+  config: z.object({ title: z.string() }).nullable(),
+});
 
 // Exercise only an isolated copy, never the user's installed extension or state.
 const temporary = await mkdtemp(join(tmpdir(), "radar-package-"));
@@ -28,9 +59,11 @@ if (preview) {
     "GH_ENTERPRISE_TOKEN",
     "GITHUB_ENTERPRISE_TOKEN",
   ])
-    delete process.env[key];
+    Reflect.deleteProperty(process.env, key);
 }
-let canvas, opened, hooks;
+let canvas: z.infer<typeof canvasSchema> | undefined;
+let opened: z.infer<typeof openedSchema> | undefined;
+let hooks: ReturnType<typeof registerHooks> | undefined;
 try {
   await cp(
     new URL("../.github/extensions/radar/", import.meta.url),
@@ -140,14 +173,18 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     },
   });
   await import(pathToFileURL(join(installed, "extension.mjs")).href);
-  canvas = globalThis.__radarPackageCanvas;
+  canvas = canvasSchema.parse(Reflect.get(globalThis, "__radarPackageCanvas"));
   assert.ok(canvas, "MJS provider registers against the SDK runtime boundary");
   assert.equal(canvas.id, "radar");
   assert.equal(canvas.displayName, "Radar");
   assert.equal(
-    JSON.parse(
-      await readFile(join(installed, "copilot-extension.json"), "utf8"),
-    ).name,
+    z
+      .object({ name: z.string() })
+      .parse(
+        JSON.parse(
+          await readFile(join(installed, "copilot-extension.json"), "utf8"),
+        ) as unknown,
+      ).name,
     "radar",
   );
   assert.equal(canvas.icon, "radar.png");
@@ -156,15 +193,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   assert.equal(icon.toString("ascii", 12, 16), "IHDR");
   assert.equal(icon.readUInt32BE(16), 64);
   assert.equal(icon.readUInt32BE(20), 64);
-  opened = await canvas.open({
-    instanceId: "package-test",
-    input: { dashboardId: "synthetic" },
-  });
+  opened = openedSchema.parse(
+    await canvas.open({
+      instanceId: "package-test",
+      input: { dashboardId: "synthetic" },
+    }),
+  );
   assert.equal(opened.title, "Radar");
   assert.match(opened.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
   const response = await fetch(opened.url);
   assert.match(
-    response.headers.get("content-security-policy"),
+    response.headers.get("content-security-policy") ?? "",
     /connect-src 'self'/,
   );
   const served = await response.text();
@@ -175,36 +214,44 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   const token = served.match(/name="dashboard-token"\s+content="([^"]+)"/)?.[1];
   assert.ok(token);
   assert.equal((await fetch(opened.url + "state")).status, 403);
-  const state = await (
-    await fetch(opened.url + "state", {
-      headers: { "X-Dashboard-Token": token },
-    })
-  ).json();
-  assert.equal(state.groups[0].name, "Synthetic group");
-  const saved = JSON.parse(
-    await readFile(
-      join(workspace, "radar-dashboards", "synthetic.json"),
-      "utf8",
-    ),
+  const state = snapshotSchema.parse(
+    (await (
+      await fetch(opened.url + "state", {
+        headers: { "X-Dashboard-Token": token },
+      })
+    ).json()) as unknown,
   );
+  assert.equal(state.groups[0].name, "Synthetic group");
+  const saved = z
+    .looseObject({ config: z.unknown() })
+    .parse(
+      JSON.parse(
+        await readFile(
+          join(workspace, "radar-dashboards", "synthetic.json"),
+          "utf8",
+        ),
+      ) as unknown,
+    );
   saved.config = { title: "Synthetic portfolio", prs: [], workItemIds: [] };
   await writeFile(
     join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify(saved),
   );
   assert.equal(
-    (
+    openedSchema.parse(
       await canvas.open({
         instanceId: "package-test",
         input: { dashboardId: "synthetic" },
-      })
+      }),
     ).title,
     "Radar",
   );
-  const snapshot = await canvas.actions
-    .find((action) => action.name === "get_snapshot")
-    .handler({ instanceId: "package-test" });
-  assert.equal(snapshot.config.title, "Synthetic portfolio");
+  const action = canvas.actions.find((item) => item.name === "get_snapshot");
+  assert.ok(action);
+  const snapshot = snapshotSchema.parse(
+    await action.handler({ instanceId: "package-test" }),
+  );
+  assert.equal(snapshot.config?.title, "Synthetic portfolio");
   assert.equal(snapshot.groups[0].name, "Synthetic group");
   assert.deepEqual(await readdir(workspace), ["radar-dashboards"]);
   assert.equal((await fetch(opened.url + "web/index.html")).status, 403);
@@ -219,7 +266,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   if (process.argv.includes("--browser")) {
     const { chromium } = await import("@playwright/test");
-    const assertCount = async (locator, count) => {
+    const assertCount = async (locator: Locator, count: number) => {
       await locator.waitFor({
         state: count === 0 ? "detached" : "visible",
         timeout: 5000,
@@ -229,7 +276,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage();
-      const errors = [];
+      const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(opened.url);
       assert.equal(await page.title(), "GitHub Copilot Radar");
@@ -288,7 +335,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         "Escape returns focus without reopening evidence",
       );
       await page.clock.resume();
-      for (const colorScheme of ["light", "dark"]) {
+      for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
         const colors = await page.locator("body").evaluate((element) => {
           const style = getComputedStyle(element);
@@ -421,15 +468,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     process.stdout.write(
       `Synthetic compiled-provider preview: ${opened.url}\nAccount operations are disabled. Press Ctrl+C to stop.\n`,
     );
-    await new Promise((resolve) => {
+    await new Promise<void>((resolve) => {
       process.once("SIGINT", resolve);
       process.once("SIGTERM", resolve);
     });
   }
 } finally {
-  if (opened) await canvas.onClose({ instanceId: "package-test" });
+  if (opened && canvas) await canvas.onClose({ instanceId: "package-test" });
   hooks?.deregister();
-  delete globalThis.__radarPackageCanvas;
+  Reflect.deleteProperty(globalThis, "__radarPackageCanvas");
   // Remove only the uniquely-created synthetic package and artifacts.
   assert.ok(basename(temporary).startsWith("radar-package-"));
   await rm(temporary, { recursive: true, force: true });

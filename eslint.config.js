@@ -78,7 +78,7 @@ export default ts.config(
     files: [
       "ui/**/*.{ts,vue}",
       "provider/**/*.mts",
-      "scripts/**/*.mjs",
+      "scripts/**/*.{mjs,ts}",
       "*.ts",
       "*.js",
     ],
@@ -91,7 +91,7 @@ export default ts.config(
   },
   {
     ...playwright.configs["flat/recommended"],
-    files: ["scripts/check-package.mjs"],
+    files: ["scripts/check-package.ts"],
   },
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   prettier,

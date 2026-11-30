@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.provider.json && esbuild provider/requests.mts provider/fixes.mts --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && esbuild provider/estimates.mts provider/avatars.mts --bundle --minify --external:./model.mjs --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && vite build",
     "dev": "vite",
-    "preview": "node scripts/check-package.mjs --preview",
+    "preview": "node scripts/check-package.ts --preview",
     "test": "vitest run",
     "test:lint": "vitest run --project tooling",
     "test:provider": "vitest run --project provider",
@@ -20,8 +20,8 @@
     "lint": "eslint ui provider scripts vite.config.ts vitest.config.ts eslint.config.js --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check:package": "node scripts/check-package.mjs",
-    "test:browser": "node scripts/check-package.mjs --browser"
+    "check:package": "node scripts/check-package.ts",
+    "test:browser": "node scripts/check-package.ts --browser"
   },
   "dependencies": {
     "vue": "^3.5.25",
