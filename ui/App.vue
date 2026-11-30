@@ -18,13 +18,12 @@ import {
 import { useDashboard } from "./dashboard";
 import { actionsKey, createActions } from "./actions";
 import { avatarFailures } from "./client";
-import { calendarTooltip, evidenceSource, statusClass } from "./presentation";
+import { evidenceSource, statusClass } from "./presentation";
 import { hideTooltip } from "./tooltip";
 import type { Color, Day, Signal } from "./contracts";
 import SafeLink from "./components/SafeLink.vue";
 import SignalIcon from "./components/SignalIcon.vue";
 import PortfolioChart from "./components/PortfolioChart.vue";
-import ActivityCalendar from "./components/ActivityCalendar.vue";
 import MergedPrActivity from "./components/MergedPrActivity.vue";
 import ChatCard from "./components/ChatCard.vue";
 import WorkInventory from "./components/WorkInventory.vue";
@@ -55,7 +54,6 @@ const metricFilter = ref<{
   /** Semantic recorded status; unknown is distinct from passing. */
   color: Color;
 } | null>(null);
-const activityDay = ref<string | null>(null);
 const collapsed = reactive(new Set<string>());
 const scrollPercent = ref(0),
   currentSection = ref("overview");
@@ -151,14 +149,6 @@ const calendar = computed(() => activityCalendar(rows.value));
 const peak = computed<Day | undefined>(
   () =>
     [...calendar.value.days].sort((a, b) => (b.count || 0) - (a.count || 0))[0],
-);
-const selectedDay = computed(() =>
-  calendar.value.days.find((day) => day.date === activityDay.value),
-);
-const selectedEvents = computed(() =>
-  selectedDay.value
-    ? calendarTooltip(selectedDay.value, "recorded events").entries
-    : [],
 );
 const activityRepositories = computed(() => [
   ...new Set(
@@ -361,6 +351,7 @@ watch([state, selectedGroups, query, mode, metricFilter], hideTooltip);
             </button>
           </div>
         </header>
+        <MergedPrActivity :repositories="activityRepositories" />
         <p class="radar__muted radar__description" aria-live="polite">
           {{ timestamp }}
         </p>
@@ -454,50 +445,6 @@ watch([state, selectedGroups, query, mode, metricFilter], hideTooltip);
           :columns="state.columns"
           @filter="chartFilter"
         />
-        <figure class="" aria-labelledby="activityTitle">
-          <div class="radar__calendar-head">
-            <h2 id="activityTitle" class="radar__heading">Project activity</h2>
-          </div>
-          <MergedPrActivity :repositories="activityRepositories" />
-          <h3 class="radar__heading">
-            Azure DevOps · recorded linked-PR events
-          </h3>
-          <div
-            class="radar__heatmap"
-            aria-label="Recorded PR activity calendar"
-          >
-            <ActivityCalendar
-              :days="calendar.days"
-              prefix="activity"
-              unit="recorded events"
-              :selected="activityDay"
-              selectable
-              @select="activityDay = $event.date"
-            />
-          </div>
-          <div class="radar__activity-details" aria-live="polite">
-            <template v-if="selectedDay"
-              ><strong class="radar__value"
-                >{{ selectedDay.date }} · {{ selectedDay.count }} recorded
-                events</strong
-              >
-              <ul class="radar__list">
-                <li
-                  v-for="event in selectedEvents"
-                  :key="event.url + event.label"
-                >
-                  <SafeLink class="radar__link" :href="event.url">{{
-                    event.label
-                  }}</SafeLink>
-                </li>
-              </ul>
-              <p v-if="!selectedDay.count" class="radar__description">
-                No events returned for this day. This does not establish that no
-                work occurred.
-              </p></template
-            >
-          </div>
-        </figure>
       </section>
       <section id="chats" aria-labelledby="chatsTitle">
         <div class="radar__chapter">
@@ -728,24 +675,8 @@ watch([state, selectedGroups, query, mode, metricFilter], hideTooltip);
   overflow-x: auto;
   padding: var(--space-3) 0;
 }
-.radar__calendar-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-}
-.radar__activity-details {
-  padding: var(--space-2) 0;
-  font-size: 0.75rem;
-}
-.radar__activity-details:empty,
 .radar__github-notice:empty {
   display: none;
-}
-.radar__activity-details .radar__list {
-  padding-inline-start: 1.25rem;
-  columns: 2 13.75rem;
 }
 .radar__sr-only {
   position: absolute;

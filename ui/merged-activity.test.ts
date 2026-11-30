@@ -111,6 +111,31 @@ it("surfaces authentication and invalid response failures without zero-count suc
   expect(panel.text()).not.toContain("0 merged PRs");
 });
 
+it("switches between GitHub and Azure DevOps with separate repositories and suggestions", async () => {
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetcher);
+  const ado = "https://dev.azure.com/org/project/_git/repo";
+  const panel = mount(MergedPrActivity, {
+    props: { repositories: [ado, "https://github.com/example/repo"] },
+  });
+  const [github, azure] = panel.findAll(".merged-activity__provider");
+  expect(azure.attributes("aria-pressed")).toBe("true");
+  expect(panel.get("#mergedRepository").element).toHaveProperty("value", ado);
+  expect(panel.findAll("datalist option")).toHaveLength(1);
+  await github.trigger("click");
+  expect(github.attributes("aria-pressed")).toBe("true");
+  expect(panel.get("#mergedRepository").element).toHaveProperty(
+    "value",
+    "https://github.com/example/repo",
+  );
+  await panel.get("#mergedRepository").setValue(ado);
+  await panel.get("form").trigger("submit");
+  expect(panel.get('[role="alert"]').text()).toContain(
+    "Enter a GitHub repository",
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
 it("aligns a midweek start to its real UTC weekday and labels the first calendar week", () => {
   const calendar = mount(ActivityCalendar, {
     props: {

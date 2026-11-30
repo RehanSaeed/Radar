@@ -277,7 +277,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       if (process.env.RADAR_ACTIVITY_SCREENSHOT) {
         await page.setViewportSize({ width: 1280, height: 1200 });
         await page
-          .getByRole("figure", { name: "Project activity", exact: true })
+          .getByRole("region", { name: "Merged pull requests", exact: true })
           .screenshot({ path: process.env.RADAR_ACTIVITY_SCREENSHOT });
         await page.setViewportSize({ width: 1280, height: 720 });
       }

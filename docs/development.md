@@ -42,7 +42,8 @@ Do not make the repository public to work around an account-access policy.
    other authors. Choose the last 3, 6 or 12 calendar months, then Load activity.
    The interval includes today and clamps month-end dates, using UTC throughout.
    ADO history uses completed PRs and their completion dates, not creation dates.
-   The separate linked-PR event grid still measures recorded events, not merges.
+   Select GitHub or Azure DevOps with the provider buttons; each provider keeps
+   its own repository and suggestions. The panel sits directly below the title.
    Team membership and approval filters are not included.
 4. Results are cached in memory for up to five minutes per repository, author
    filter and interval. Each read is limited to 2,000 source PRs. When the limit
