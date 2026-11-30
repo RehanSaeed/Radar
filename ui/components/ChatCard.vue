@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, useId } from "vue";
 import { linkedChatWorkItems } from "../../.github/extensions/scheduling-work/estimates.mjs";
 import {
   prPresentation,
@@ -41,7 +41,10 @@ const active = computed<Row | undefined>(
     props.card.prs.find((row) => row.url === selected.value) ||
     props.card.prs[0],
 );
-const id = computed(() => "card-" + encodeURIComponent(props.card.chat.url));
+const instanceId = useId();
+const id = computed(
+  () => instanceId + "-card-" + encodeURIComponent(props.card.chat.url),
+);
 const bodyId = computed(() => id.value + "-body");
 const items = computed(() =>
   linkedChatWorkItems(props.card.prs, props.state.workItems),
@@ -301,8 +304,8 @@ const tabKey = (event: KeyboardEvent, index: number) => {
         </div>
       </template>
       <div v-else class="chat-card__pr">
-        <p class="radar__muted">No linked PR data</p>
-        <p class="radar__muted">
+        <p class="u-muted">No linked PR data</p>
+        <p class="u-muted">
           This conversation is visible in Copilot, but no verified PR
           association is exposed or configured. Its checks are unknown, not
           passing.
@@ -311,7 +314,7 @@ const tabKey = (event: KeyboardEvent, index: number) => {
     </div>
   </article>
 </template>
-<style>
+<style scoped>
 .chat-card {
   border: 1px solid var(--line);
   border-radius: 0.75rem;

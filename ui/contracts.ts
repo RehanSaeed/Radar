@@ -28,6 +28,12 @@ export type GithubSource = z.infer<typeof githubSourceSchema>;
 export type GithubActivity = z.infer<typeof githubActivitySchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export type Activity = z.infer<typeof activitySchema>;
+export interface ReadinessFilter {
+  /** Readiness observation selecting the filtered conversation cards. */
+  key: Signal;
+  /** Recorded semantic status, with unknown distinct from passing. */
+  color: Color;
+}
 export interface Card {
   /** Primary conversation whose identity owns this rendered card. */
   chat: Chat;

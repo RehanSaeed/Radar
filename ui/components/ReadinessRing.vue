@@ -75,7 +75,7 @@ const mask = computed(() =>
     </text>
   </svg>
 </template>
-<style>
+<style scoped>
 .readiness-ring {
   inline-size: 5.75rem;
   block-size: 5.75rem;

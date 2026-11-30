@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, useId } from "vue";
 import { useActions } from "../actions";
 import SafeLink from "./SafeLink.vue";
 const actions = useActions();
 const dialog = ref<HTMLDialogElement>();
 const cancel = ref<HTMLButtonElement>();
+const id = useId();
+const titleId = id + "-title";
+const descriptionId = id + "-description";
 const cancelLabel = computed(() =>
   actions.dialog?.finished ? "Close" : "Cancel",
 );
@@ -19,14 +22,14 @@ const cancelEvent = (event: Event) => {
 <template>
   <dialog
     ref="dialog"
-    aria-labelledby="confirmationTitle"
-    aria-describedby="confirmationDescription"
+    :aria-labelledby="titleId"
+    :aria-describedby="descriptionId"
     @cancel="cancelEvent"
     @close="actions.close"
   >
     <template v-if="actions.dialog">
-      <h2 id="confirmationTitle">{{ actions.dialog.title }}</h2>
-      <p id="confirmationDescription">{{ actions.dialog.description }}</p>
+      <h2 :id="titleId">{{ actions.dialog.title }}</h2>
+      <p :id="descriptionId">{{ actions.dialog.description }}</p>
       <ul
         v-if="actions.dialog.items"
         class="confirmation-dialog__estimate-items"
@@ -67,7 +70,7 @@ const cancelEvent = (event: Event) => {
     </template>
   </dialog>
 </template>
-<style>
+<style scoped>
 .confirmation-dialog__estimate-items {
   max-block-size: 10rem;
   overflow: auto;

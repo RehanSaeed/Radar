@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
-import { ref } from "vue";
+import { defineComponent, h, ref } from "vue";
 import App from "./App.vue";
 import ReadinessRing from "./components/ReadinessRing.vue";
 import TooltipPanel from "./components/TooltipPanel.vue";
@@ -12,6 +12,13 @@ import EstimateButton from "./components/EstimateButton.vue";
 import ActivityCalendar from "./components/ActivityCalendar.vue";
 import PersonAvatar from "./components/PersonAvatar.vue";
 import SafeLink from "./components/SafeLink.vue";
+import GroupSelector from "./components/GroupSelector.vue";
+import ProjectActivity from "./components/ProjectActivity.vue";
+import ConversationList from "./components/ConversationList.vue";
+import {
+  dashboardGroups,
+  groupChatPrs,
+} from "../.github/extensions/scheduling-work/model.mjs";
 import { actionsKey, createActions } from "./actions";
 import { hideTooltip, tooltip } from "./tooltip";
 import { calendarTooltip, fixOwner, tint } from "./presentation";
@@ -365,7 +372,11 @@ it("project coordinators remain headings while project-owned PRs count in overvi
   );
   const app = render(App);
   await flushPromises();
-  expect(app.findAll(".radar__project-heading")).toHaveLength(1);
+  expect(
+    app
+      .findAll("h3")
+      .filter((heading) => heading.text() === project.name + " ↗"),
+  ).toHaveLength(1);
   expect(app.findAll(".chat-card__title")).toHaveLength(1);
   expect(app.get(".chat-card__title").text()).toContain(chat.name);
   expect(app.get(".chat-card__title").text()).not.toContain(project.name);
@@ -373,8 +384,137 @@ it("project coordinators remain headings while project-owned PRs count in overvi
   expect(app.get("#work").text()).toContain("Synthetic work");
   await app.get('input[type="checkbox"]').setValue(false);
   expect(app.findAll(".radar__stat dd")[1].text()).toBe("0");
-  await app.get(".radar__project-options button").trigger("click");
+  await app.getComponent(GroupSelector).get("button").trigger("click");
   expect(app.findAll(".radar__stat dd")[1].text()).toBe("1");
+});
+it("group selectors emit immutable selections and isolate native labels across reused instances", async () => {
+  const groups = [
+    { id: "one", name: "One" },
+    { id: "two", name: "Two" },
+  ];
+  const original = ["one", "two"];
+  const selection = ref<string[] | null>(original);
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(GroupSelector, {
+            groups,
+            modelValue: selection.value,
+            "onUpdate:modelValue": (value: string[] | null) => {
+              selection.value = value;
+            },
+          }),
+          h(GroupSelector, { groups, modelValue: null }),
+        ]),
+    ),
+  );
+  const [first, second] = host.findAllComponents(GroupSelector);
+  const ids = host.findAll("input").map((input) => input.attributes("id"));
+  expect(new Set(ids).size).toBe(4);
+  expect(first.get("label").attributes("for")).toBe(
+    first.get("input").attributes("id"),
+  );
+  await first.get('input[value="one"]').setValue(false);
+  expect(first.emitted("update:modelValue")).toEqual([[["two"]]]);
+  expect(second.emitted("update:modelValue")).toBeUndefined();
+  expect(selection.value).toEqual(["two"]);
+  expect(original).toEqual(["one", "two"]);
+  await first.get("button").trigger("click");
+  expect(first.emitted("update:modelValue")?.at(-1)).toEqual([null]);
+});
+it("activity panels own their day selection without leaking it to another instance or losing it on refresh", async () => {
+  const original = [{ date: "2026-01-02", count: 0 }];
+  const days = ref(original);
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(ProjectActivity, { days: days.value }),
+          h(ProjectActivity, { days: original }),
+        ]),
+    ),
+  );
+  const [first, second] = host.findAllComponents(ProjectActivity);
+  await first.get("button").trigger("click");
+  expect(first.get(".project-activity__details").text()).toContain(
+    "2026-01-02 · 0 recorded events",
+  );
+  expect(second.get(".project-activity__details").text()).toBe("");
+  days.value = [{ date: "2026-01-02", count: 3 }];
+  await flushPromises();
+  expect(first.get(".project-activity__details").text()).toContain(
+    "3 recorded events",
+  );
+  const ids = host.findAll("[id]").map((element) => element.attributes("id"));
+  expect(new Set(ids).size).toBe(ids.length);
+});
+it("conversation lists isolate collapse and search state while emitting the shared query contract", async () => {
+  const data = snapshot({
+    groups: [
+      {
+        id: "project",
+        name: "Synthetic project",
+        kind: "Coordinator",
+        chats: [chat],
+      },
+    ],
+  });
+  const groups = dashboardGroups(data);
+  const props = {
+    groups,
+    cards: groupChatPrs(groups, data.rows),
+    state: data,
+    now: Date.now(),
+    metricFilter: null,
+    errors: [],
+  };
+  const query = ref("");
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(ConversationList, {
+            ...props,
+            query: query.value,
+            "onUpdate:query": (value: string) => {
+              query.value = value;
+            },
+          }),
+          h(ConversationList, { ...props, query: "" }),
+        ]),
+    ),
+    provided(data),
+  );
+  const [first, second] = host.findAllComponents(ConversationList);
+  const ids = host.findAll("[id]").map((element) => element.attributes("id"));
+  expect(new Set(ids).size).toBe(ids.length);
+  await first.get('button[aria-controls$="-cards"]').trigger("click");
+  expect(first.get(".chat-card__body").attributes("hidden")).toBeDefined();
+  expect(second.get(".chat-card__body").attributes("hidden")).toBeUndefined();
+  await first.get('input[type="search"]').setValue("no matching conversation");
+  expect(first.emitted("update:query")).toEqual([["no matching conversation"]]);
+  expect(first.findAll(".chat-card")).toHaveLength(0);
+  expect(second.findAll(".chat-card")).toHaveLength(1);
+  query.value = "";
+  await flushPromises();
+  expect(first.get(".chat-card__body").attributes("hidden")).toBeDefined();
+});
+it("conversation lists announce initial read failures without requiring a snapshot or action provider", () => {
+  const list = render(ConversationList, {
+    props: {
+      groups: [],
+      cards: [],
+      now: Date.now(),
+      query: "",
+      metricFilter: null,
+      errors: ["Synthetic read failed"],
+    },
+  });
+  expect(list.get('[role="alert"]').text()).toBe("Synthetic read failed");
+  expect(
+    list.get('button[aria-controls$="-cards"]').attributes("disabled"),
+  ).toBeDefined();
 });
 it("unsafe link protocols become inert text instead of executable anchors", () => {
   const link = render(SafeLink, {

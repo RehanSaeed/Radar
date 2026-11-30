@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, useId } from "vue";
 import { groupWorkItems } from "../../.github/extensions/scheduling-work/model.mjs";
 import type { Row, WorkItem } from "../contracts";
 import WorkLink from "./WorkLink.vue";
@@ -12,7 +12,12 @@ const props = defineProps<{
   rows: Row[];
   /** User-entered case-insensitive work-item filter. */
   query: string;
+  /** Optional public fragment for the inventory; otherwise unique per instance. */
+  listId?: string;
 }>();
+const id = useId();
+const titleId = id + "-title";
+const itemsId = computed(() => props.listId || id + "-items");
 const collapsedTypes = reactive(new Set<string>());
 const workState = ref<string | null>(null);
 const counts = computed(() => {
@@ -60,8 +65,8 @@ const toggleState = (label: string) => {
 };
 </script>
 <template>
-  <figure class="work-inventory__work-viz" aria-labelledby="workVizTitle">
-    <h3 id="workVizTitle">Work by recorded state</h3>
+  <figure class="work-inventory__work-viz" :aria-labelledby="titleId">
+    <h3 :id="titleId">Work by recorded state</h3>
     <button
       v-if="workState"
       class="work-inventory__button"
@@ -90,7 +95,7 @@ const toggleState = (label: string) => {
       />
       <strong>{{ count }}</strong>
     </div>
-    <p v-if="!items.length" class="radar__muted work-inventory__description">
+    <p v-if="!items.length" class="u-muted work-inventory__description">
       No work-item records returned.
     </p>
     <figcaption>
@@ -99,7 +104,10 @@ const toggleState = (label: string) => {
       DevOps.
     </figcaption>
   </figure>
-  <section id="items" aria-label="Linked work items grouped by type and status">
+  <section
+    :id="itemsId"
+    aria-label="Linked work items grouped by type and status"
+  >
     <details
       v-for="group in groups"
       :key="group.type"
@@ -149,7 +157,7 @@ const toggleState = (label: string) => {
     </details>
   </section>
 </template>
-<style>
+<style scoped>
 .work-inventory__work-type-group {
   margin: 1.75rem 0 2.25rem;
 }

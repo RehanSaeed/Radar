@@ -93,7 +93,7 @@ const fullTitle = computed(() =>
     </slot>
   </SafeLink>
 </template>
-<style>
+<style scoped>
 .work-link__work-icon {
   inline-size: 1rem;
   block-size: 1rem;

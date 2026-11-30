@@ -51,7 +51,7 @@ const valueText = computed(() =>
     ></span>
   </span>
 </template>
-<style>
+<style scoped>
 .chat-activity {
   inline-size: 1rem;
   block-size: 1rem;

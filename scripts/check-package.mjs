@@ -240,7 +240,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         reducedMotion: "no-preference",
       });
       await page.evaluate(() => {
-        window.scrollTo(0, 0);
+        window.scrollTo({ top: 0, behavior: "instant" });
       });
       await page
         .getByRole("button", {
@@ -277,6 +277,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page.getByRole("searchbox").fill("no matching conversation");
       await assertCount(page.locator(".chat-card__title"), 0);
       await page.getByRole("searchbox").fill("");
+      await page.getByRole("checkbox", { name: "Synthetic group" }).uncheck();
+      await assertCount(page.locator(".chat-card__title"), 0);
+      await page
+        .getByRole("button", { name: "All groups", exact: true })
+        .click();
+      await assertCount(page.locator(".chat-card__title"), 1);
       await page.setViewportSize({ width: 390, height: 844 });
       await assertCount(page.locator(".chat-card__title"), 1);
       assert.equal(

@@ -41,7 +41,7 @@ onUnmounted(() => {
     >
       <rect width="100%" height="3" :fill="accent" />
     </svg>
-    <div class="radar__eyebrow">{{ tooltip.content.source }}</div>
+    <div class="u-eyebrow">{{ tooltip.content.source }}</div>
     <h3 id="tooltipTitle" class="evidence-tooltip__heading">
       {{ tooltip.content.title }}
     </h3>
@@ -103,7 +103,7 @@ onUnmounted(() => {
     >
   </div>
 </template>
-<style>
+<style scoped>
 .evidence-tooltip {
   position: fixed;
   z-index: 100;

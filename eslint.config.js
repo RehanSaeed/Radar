@@ -30,6 +30,7 @@ export default ts.config(
     files: ["**/*.vue"],
     languageOptions: { parserOptions: { parser: ts.parser } },
     rules: {
+      "vue/enforce-style-attribute": ["error", { allow: ["scoped"] }],
       "vue/no-restricted-syntax": [
         "error",
         {

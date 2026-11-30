@@ -114,6 +114,15 @@ input {
   background: var(--gray);
   margin-inline-end: var(--space-2);
 }
+.u-muted {
+  color: var(--gray);
+}
+.u-eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
 .radar-status--green {
   --status: var(--green);
 }
