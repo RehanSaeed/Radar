@@ -6,6 +6,7 @@ import {
   readFile,
   readdir,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises";
 import { registerHooks } from "node:module";
@@ -40,6 +41,18 @@ try {
     },
   );
   assert.ok(!(await readdir(installed)).includes("node_modules"));
+  for (const entry of await readdir(installed, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (entry.isFile()) {
+      const path = join(entry.parentPath, entry.name);
+      assert.ok(
+        (await stat(path)).size < 1_000_000,
+        `Installer's per-file limit: ${path}`,
+      );
+    }
+  }
   const html = await readFile(join(installed, "web", "index.html"), "utf8");
   assert.ok(Buffer.byteLength(html) < 1_000_000, "Installer's per-file limit");
   assert.match(html, /__REQUEST_TOKEN__/);

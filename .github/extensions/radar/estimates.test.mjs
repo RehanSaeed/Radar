@@ -70,3 +70,7 @@ test("denied and uncertain sends are never retried or reported as submitted", as
     assert.equal(calls, 1);
     await assert.rejects(deliverEstimateRequest(prepare(), async () => ({ resultType: "success", textResultForLlm: '{"status":"blocked"}' })), /unconfirmed delivery status/);
 });
+test("malformed native delivery responses are rejected", async () => {
+    await assert.rejects(deliverEstimateRequest(prepare(), async () => ({ resultType: "success", textResultForLlm: '{"status":123}' })));
+    await assert.rejects(deliverEstimateRequest(prepare(), async () => null));
+});
