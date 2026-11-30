@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { activityCalendar, autocompleteArguments, changeAutocomplete, chatActivity, classify, columns, commentAuthors, evidenceDetails, groupChatPrs, groupSessions, groupWorkItems, parseNativeResult, parseResult, prPresentation, remainingWorkTotal, retainChecks, retainWorkItems, retryInterruptedRead, reviewApprovalText, reviewParticipants, validateConfig, visibleColumns, workGrid, workItemRecord, workMosaic, workProgress } from "./model.mjs";
 import { dashboardGroups, githubCalendar, isRemovedWorkItem, prUrl, readinessArcs, refreshSelection, selectedGroupRows } from "./model.mjs";

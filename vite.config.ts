@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
@@ -9,10 +9,5 @@ export default defineConfig({
     outDir: "../.github/extensions/scheduling-work/web",
     emptyOutDir: true,
     sourcemap: false,
-  },
-  test: {
-    environment: "jsdom",
-    include: ["**/*.test.ts"],
-    restoreMocks: true,
   },
 });

@@ -12,12 +12,12 @@ export default ts.config(
   js.configs.recommended,
   ...ts.configs.strictTypeChecked.map((config) => ({
     ...config,
-    files: ["ui/**/*.{ts,vue}", "vite.config.ts"],
+    files: ["ui/**/*.{ts,vue}", "vite.config.ts", "vitest.config.ts"],
   })),
   ...vue.configs["flat/recommended"],
   ...accessibility.configs["flat/recommended"],
   {
-    files: ["ui/**/*.{ts,vue}", "vite.config.ts"],
+    files: ["ui/**/*.{ts,vue}", "vite.config.ts", "vitest.config.ts"],
     languageOptions: {
       parserOptions: {
         projectService: true,

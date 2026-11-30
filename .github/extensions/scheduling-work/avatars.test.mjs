@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -34,11 +34,11 @@ test("Azure sign-in failures are not remembered and do not become successful ima
 const source = "https://avatars.githubusercontent.com/u/123";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP9sAAAAASUVORK5CYII=", "base64");
 
-test("photo download timeouts start after request pacing and token acquisition", async context => {
+test("photo download timeouts start after request pacing and token acquisition", async () => {
     const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
     let downloadTimers = 0;
-    context.mock.method(AbortSignal, "timeout", () => { downloadTimers++; return new AbortController().signal; });
-    context.mock.method(globalThis, "fetch", async (_source, options) => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => { downloadTimers++; return new AbortController().signal; });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_source, options) => {
         assert.equal(downloadTimers, 1);
         assert.equal(options.signal.aborted, false);
         return new Response(png, { headers: { "content-type": "image/png" } });

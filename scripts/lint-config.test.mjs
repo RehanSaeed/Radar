@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { beforeAll, test } from "vitest";
 import { ESLint } from "eslint";
 const eslint = new ESLint();
 const rulesFor = async (text) => {
@@ -9,6 +9,12 @@ const rulesFor = async (text) => {
   assert.ok(result);
   return result.messages.map((message) => message.ruleId);
 };
+beforeAll(async () => {
+  // Initialize the TypeScript project outside individual rule-test budgets.
+  await rulesFor(
+    '<script setup lang="ts">const value = 1;</script><template><span>{{ value }}</span></template>',
+  );
+}, 30_000);
 test("strict typed lint rejects explicit any", async () => {
   const rules = await rulesFor(
     '<script setup lang="ts">const value: any = 1;</script><template><span>{{ value }}</span></template>',
