@@ -5,6 +5,7 @@ export { isRemovedWorkItem, prPresentation, reviewApprovalColor, reviewApprovalT
 export { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
 export { activityCalendar, githubCalendar } from "./calendar.mjs";
 export { chatActivity, groupSessions, parseResult, parseNativeValue, parseNativeResult } from "./discovery.mjs";
+export { autocompleteArguments, changeAutocomplete } from "./autocomplete.mjs";
 export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems, retainWorkItems } from "./work.mjs";
 
 export function connectionInterrupted(error) {
@@ -178,38 +179,6 @@ export function evidenceDetails(pr, threads, buildPage, scope, url) {
         mergeRevision: pr.lastMergeCommit?.commitId || null,
         autoCompleteBy: pr.autoCompleteSetBy?.displayName || null,
     };
-}
-
-export function autocompleteArguments(pr, scope, enabled) {
-    if (typeof enabled !== "boolean") throw new Error("Auto-complete must be a boolean.");
-    if (String(pr.status).toLowerCase() !== "active" || pr.isDraft) throw new Error("Auto-complete is available only for active, non-draft PRs.");
-    const options = pr.completionOptions || {};
-    if (options.bypassPolicy || options.autoCompleteIgnoreConfigIds?.length) throw new Error("This PR has policy-bypass settings. Change auto-complete in Azure DevOps instead.");
-    const strategies = { nofastforward: "NoFastForward", squash: "Squash", rebase: "Rebase", rebasemerge: "RebaseMerge" };
-    const strategy = options.mergeStrategy ? strategies[String(options.mergeStrategy).toLowerCase()] : options.squashMerge ? "Squash" : "NoFastForward";
-    if (!strategy) throw new Error("The PR's merge strategy is not supported. Change auto-complete in Azure DevOps instead.");
-    return {
-        action: "update", orgName: scope.organization, project: scope.project, repositoryId: scope.repository,
-        pullRequestId: pr.pullRequestId, autoComplete: enabled,
-        mergeStrategy: strategy, deleteSourceBranch: options.deleteSourceBranch ?? false,
-        transitionWorkItems: options.transitionWorkItems ?? true,
-        ...(options.mergeCommitMessage ? { mergeCommitMessage: options.mergeCommitMessage } : {}),
-    };
-}
-
-export async function changeAutocomplete(row, input, read, write) {
-    const current = await read();
-    if (current.pullRequestId !== row.id) throw new Error("Azure DevOps returned an unexpected PR.");
-    if (current.lastMergeSourceCommit?.commitId !== input.expectedHead || !!current.autoCompleteSetBy !== input.expectedEnabled) throw new Error("The PR changed since it was displayed. Refresh and review it before trying again.");
-    if (input.enabled === input.expectedEnabled) throw new Error("Choose a different auto-complete setting.");
-    const args = autocompleteArguments(current, row.scope, input.enabled);
-    try { await write(args); }
-    catch (error) { throw new Error(`Auto-complete update was not confirmed: ${error.message}. Check Azure DevOps before retrying.`); }
-    let verified;
-    try { verified = await read(); }
-    catch (error) { throw new Error(`Update sent, but verification failed: ${error.message}. Check Azure DevOps before retrying.`); }
-    if (verified.pullRequestId !== row.id || !!verified.autoCompleteSetBy !== input.enabled) throw new Error("Azure DevOps did not confirm the requested auto-complete setting. Check the PR before retrying.");
-    return verified;
 }
 
 export function validateConfig(config) {
