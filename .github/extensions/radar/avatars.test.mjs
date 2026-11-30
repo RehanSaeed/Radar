@@ -142,10 +142,23 @@ test("avatar caching rejects unsafe sources and HTML disguised as an image", asy
             calls++;
             return new Response("<html>Not a photo</html>", { headers: { "content-type": "image/png" } });
         });
+
         for (const url of ["http://dev.azure.com/avatar", "https://dev.azure.com.attacker.invalid/avatar", "https://user:password@dev.azure.com/avatar", "https://dev.azure.com:8443/avatar"]) {
             await assert.rejects(cache(url), /Unsupported avatar source/);
         }
         assert.equal(calls, 0);
         await assert.rejects(cache(source), /not a valid image/);
+    } finally { await rm(directory, { recursive: true }); }
+});
+
+test("avatar caching rejects missing and oversized response bodies", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
+    let response = new Response(null, { headers: { "content-type": "image/png" } });
+    const cache = createAvatarCache(directory, async () => response);
+    try {
+        await assert.rejects(cache(source), /no image body/);
+        response = new Response(Buffer.alloc(524289), { headers: { "content-type": "image/png" } });
+        await assert.rejects(cache(source), /exceeds 512 KiB/);
+        assert.deepEqual(await readdir(directory), []);
     } finally { await rm(directory, { recursive: true }); }
 });

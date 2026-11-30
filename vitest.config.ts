@@ -54,6 +54,7 @@ export default mergeConfig(
           ".github/extensions/radar/requests.mjs",
           ".github/extensions/radar/fixes.mjs",
           ".github/extensions/radar/estimates.mjs",
+          ".github/extensions/radar/avatars.mjs",
         ],
       },
     },
