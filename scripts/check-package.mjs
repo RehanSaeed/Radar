@@ -219,7 +219,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(opened.url);
-      assert.equal(await page.title(), "Radar");
+      assert.equal(await page.title(), "GitHub Copilot Radar");
       await page
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })

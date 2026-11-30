@@ -44,6 +44,8 @@ Copilot's extension controls before installing Radar. Old open panels must be
 reopened using the `radar` canvas ID. In the same artifact workspace, Radar
 renames the legacy dashboard directory to `radar-dashboards` on first open,
 preserving all dashboard IDs, project selections, snapshots and sidecars.
+Reuse the saved dashboard's existing ID when reopening it; `default` below
+is only an example for new dashboards.
 If both directories exist, opening reports a conflict without changing either;
 stop the old extension and consolidate the saved data before retrying.
 This does not transfer state between users or artifact workspaces.
@@ -135,6 +137,24 @@ provider. `GroupSelector` exposes an immutable selection model, `ProjectActivity
 owns calendar selection, and `ConversationList` owns readiness filtering and
 collapse state while emitting the shared inventory query. `SectionHeading`
 provides their common chapter presentation.
+
+`ChatCard` owns conversation presentation and selected-PR navigation, emitting
+collapse requests to `ConversationList`.
+`PullRequestPanel` renders the selected PR's status, conflict action and signal
+grid without owning its caller's tab selection. Its native root accepts the
+caller's tab-panel attributes, while evidence/action IDs are generated internally.
+Its grid layout uses its own public root class on each signal, never a private
+`SignalTile` selector. `AutocompleteButton` owns its confirmation trigger,
+revision/freshness guards and focus-return identity; read-only signal evidence
+does not require a mutation provider. Its parent positions the otherwise inline
+button through a public root layout class.
+
+Conversation searches use the same scoped work-item associations as card
+summaries and estimate requests. A numeric work-item ID is not a cross-organization
+identity; do not rebuild that relationship with an ID-only filter.
+Native ungrouped/coordinator-without-link records use a nullable group URL.
+Validate that representation without inventing a destination or dropping chats;
+`SafeLink` renders the heading as text when no link is exposed.
 
 Components use explicit typed props, models and events. Their BEM styles are
 scoped; lint rejects unscoped SFC styles. Internal accessible labels use
