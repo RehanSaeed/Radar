@@ -28,7 +28,7 @@ export const chatSchema = z.object({
 export const groupSchema = z.object({
   id: z.string(),
   name: z.string(),
-  url: z.string().optional(),
+  url: z.string().nullish(),
   kind: z.string(),
   chats: z.array(chatSchema),
 });

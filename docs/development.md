@@ -112,6 +112,9 @@ button through a public root layout class.
 Conversation searches use the same scoped work-item associations as card
 summaries and estimate requests. A numeric work-item ID is not a cross-organization
 identity; do not rebuild that relationship with an ID-only filter.
+Native ungrouped/coordinator-without-link records use a nullable group URL.
+Validate that representation without inventing a destination or dropping chats;
+`SafeLink` renders the heading as text when no link is exposed.
 
 Components use explicit typed props, models and events. Their BEM styles are
 scoped; lint rejects unscoped SFC styles. Internal accessible labels use

@@ -531,6 +531,32 @@ it("project coordinators remain headings while project-owned PRs count in overvi
   await app.getComponent(GroupSelector).get("button").trigger("click");
   expect(app.findAll(".radar__stat dd")[1].text()).toBe("1");
 });
+it("native ungrouped snapshots render their chats without inventing a coordinator link", async () => {
+  const data = snapshot({
+    groups: [
+      {
+        id: "ungrouped",
+        name: "Ungrouped chats",
+        url: null,
+        kind: "No exposed project association",
+        chats: [chat],
+      },
+    ],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+  );
+  const app = render(App);
+  await flushPromises();
+  const heading = app
+    .findAll("h3")
+    .find((element) => element.text() === "Ungrouped chats");
+  expect(heading).toBeDefined();
+  expect(heading?.find("a").exists()).toBe(false);
+  expect(app.findAllComponents(ChatCard)).toHaveLength(1);
+  expect(app.get('[role="alert"]').text()).toBe("");
+});
 it("group selectors emit immutable selections and isolate native labels across reused instances", async () => {
   const groups = [
     { id: "one", name: "One" },
