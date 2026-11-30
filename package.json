@@ -21,6 +21,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:package": "node scripts/check-package.mjs",
+    "check:marketplace": "node scripts/check-marketplace.mjs",
     "test:browser": "node scripts/check-package.mjs --browser"
   },
   "dependencies": {
