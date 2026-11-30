@@ -15,7 +15,6 @@ import {
   isRemovedWorkItem,
   selectedGroupRows,
 } from "../.github/extensions/scheduling-work/model.mjs";
-import { githubCalendar } from "../.github/extensions/scheduling-work/model.mjs";
 import { useDashboard } from "./dashboard";
 import { actionsKey, createActions } from "./actions";
 import { avatarFailures } from "./client";
@@ -26,6 +25,7 @@ import SafeLink from "./components/SafeLink.vue";
 import SignalIcon from "./components/SignalIcon.vue";
 import PortfolioChart from "./components/PortfolioChart.vue";
 import ActivityCalendar from "./components/ActivityCalendar.vue";
+import MergedPrActivity from "./components/MergedPrActivity.vue";
 import ChatCard from "./components/ChatCard.vue";
 import WorkInventory from "./components/WorkInventory.vue";
 import ConfirmationDialog from "./components/ConfirmationDialog.vue";
@@ -37,7 +37,6 @@ const {
   refreshing,
   savingPreference,
   errors,
-  githubError,
   activityFreshness,
   timestamp,
   clock,
@@ -161,9 +160,26 @@ const selectedEvents = computed(() =>
     ? calendarTooltip(selectedDay.value, "recorded events").entries
     : [],
 );
-const github = computed(() =>
-  githubCalendar(state.value?.githubActivity, calendar.value.days),
-);
+const activityRepositories = computed(() => [
+  ...new Set(
+    [
+      state.value?.config,
+      ...(state.value?.config?.projects || []),
+      ...rows.value.map((row) => row.scope),
+    ].flatMap((scope) => {
+      if (!scope?.repository) return [];
+      if (scope.provider === "github")
+        return ["https://github.com/" + scope.repository];
+      if (!scope.organization || !scope.project) return [];
+      return [
+        "https://dev.azure.com/" +
+          [scope.organization, scope.project, "_git", scope.repository]
+            .map(encodeURIComponent)
+            .join("/"),
+      ];
+    }),
+  ),
+]);
 const allExpanded = computed(() =>
   visibleCards.value.some((card) => !collapsed.has(card.chat.url)),
 );
@@ -187,13 +203,6 @@ const refreshNowLabel = computed(() =>
 );
 const peakLabel = computed(() =>
   peak.value?.count ? " · " + peak.value.date : "",
-);
-const githubNotice = computed(
-  () =>
-    githubError.value ||
-    (github.value?.partial
-      ? "GitHub history is partial or last-known; some private activity may be unavailable."
-      : ""),
 );
 const expandLabel = computed(() =>
   allExpanded.value ? "Collapse all" : "Expand all",
@@ -449,7 +458,10 @@ watch([state, selectedGroups, query, mode, metricFilter], hideTooltip);
           <div class="radar__calendar-head">
             <h2 id="activityTitle" class="radar__heading">Project activity</h2>
           </div>
-          <h3 class="radar__heading">Azure DevOps</h3>
+          <MergedPrActivity :repositories="activityRepositories" />
+          <h3 class="radar__heading">
+            Azure DevOps · recorded linked-PR events
+          </h3>
           <div
             class="radar__heatmap"
             aria-label="Recorded PR activity calendar"
@@ -485,25 +497,6 @@ watch([state, selectedGroups, query, mode, metricFilter], hideTooltip);
               </p></template
             >
           </div>
-          <h3 class="radar__heading">GitHub · Microsoft organizations</h3>
-          <div
-            class="radar__heatmap"
-            aria-label="Microsoft GitHub contributions calendar"
-          >
-            <ActivityCalendar
-              v-if="github"
-              :days="github.days"
-              prefix="github"
-              unit="GitHub contributions"
-              :sources="github.sources"
-            />
-            <p v-else class="radar__muted radar__description">
-              GitHub contribution history has not been loaded.
-            </p>
-          </div>
-          <p class="radar__muted radar__description" role="status">
-            {{ githubNotice }}
-          </p>
         </figure>
       </section>
       <section id="chats" aria-labelledby="chatsTitle">

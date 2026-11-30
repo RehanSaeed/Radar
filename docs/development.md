@@ -35,8 +35,21 @@ Do not make the repository public to work around an account-access policy.
 2. Ask Copilot to open the `scheduling-work` canvas with `dashboardId` set
    to `scheduling`, discover your coordination groups, and configure the
    project and PRs you want to monitor.
-3. Optional GitHub contribution calendars use your own GitHub CLI accounts.
-   Avatar downloads can use your own Azure CLI sign-in, with a browser
+3. Merged-PR history uses your signed-in GitHub CLI account or Azure DevOps
+   MCP connection. Enter a GitHub `owner/repository` or a repository URL from
+   `github.com`, `dev.azure.com` or `*.visualstudio.com`. Configured row
+   repositories appear as input suggestions. Mine is the default; All includes
+   other authors. Choose the last 3, 6 or 12 calendar months, then Load activity.
+   The interval includes today and clamps month-end dates, using UTC throughout.
+   ADO history uses completed PRs and their completion dates, not creation dates.
+   The separate linked-PR event grid still measures recorded events, not merges.
+   Team membership and approval filters are not included.
+4. Results are cached in memory for up to five minutes per repository, author
+   filter and interval. Each read is limited to 2,000 source PRs. When the limit
+   prevents a complete history, counts are explicitly marked as lower bounds.
+   GitHub scans closed PRs by most recent update; ADO scans completed PRs without
+   stopping at old creation dates. Errors do not become zero-activity results.
+5. Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.

@@ -25,11 +25,17 @@ const emit = defineEmits<{
 const max = computed(() =>
   Math.max(1, ...props.days.map((day) => day.count || 0)),
 );
+const offset = computed(() => {
+  const first = props.days.at(0);
+  return first ? new Date(first.date + "T00:00:00Z").getUTCDay() : 0;
+});
 const months = computed(() => {
   let prior = "";
-  return props.days
-    .filter((_, index) => index % 7 === 0)
-    .map((day) => {
+  return Array.from(
+    { length: Math.ceil((props.days.length + offset.value) / 7) },
+    (_, index) => {
+      const day = props.days.at(Math.max(0, index * 7 - offset.value));
+      if (!day) return { date: String(index), label: "" };
       const month = new Intl.DateTimeFormat(undefined, {
         month: "short",
         timeZone: "UTC",
@@ -37,7 +43,8 @@ const months = computed(() => {
       const label = month !== prior ? month : "";
       prior = month;
       return { date: day.date, label };
-    });
+    },
+  );
 });
 const cells = computed(() =>
   props.days.map((day) => ({
@@ -70,6 +77,12 @@ const select = (day: Day, event: MouseEvent) => {
         >
       </div>
       <div class="activity-calendar__grid">
+        <span
+          v-for="blank in offset"
+          :key="'blank-' + blank"
+          class="activity-calendar__blank"
+          aria-hidden="true"
+        ></span>
         <button
           v-for="cell in cells"
           :id="prefix + '-day-' + cell.day.date"

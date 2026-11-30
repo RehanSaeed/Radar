@@ -69,6 +69,12 @@ try {
           status: "Active",
           mergeStatus: "conflicts",
           head: "synthetic-revision",
+          scope: {
+            provider: "ado",
+            organization: "synthetic",
+            project: "synthetic",
+            repository: "repo",
+          },
           sessions: [chat],
           workItemIds: [1],
           checks: Object.fromEntries(
@@ -112,10 +118,29 @@ try {
       ],
     }),
   );
+  const mergedPrs = [0, 1, 150, 300].map((daysAgo, index) => ({
+    pullRequestId: index + 10,
+    title: [
+      "Add repository filters",
+      "Correct UTC calendar alignment",
+      "Retain merge-date history",
+      "Add keyboard support",
+    ][index],
+    status: "completed",
+    closedDate: new Date(Date.now() - daysAgo * 86400000).toISOString(),
+    createdBy: { id: index % 2 ? "synthetic-other" : "synthetic-mine" },
+  }));
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, rpc: { mcp: { callTool: denied }, tools: { execute: async ({name}) => { if(name === "get_sessions_status") return {sessions:[{id:"chat", activity:"idle"}]}; return denied(); }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }] }) } } }; }`;
+const prs = ${JSON.stringify(mergedPrs)};
+const readFixture = async ({toolName, arguments: args}) => {
+  if (toolName !== "repo_pull_request" || args.action !== "list" || args.orgName !== "synthetic" || args.project !== "synthetic" || !["repo", "repo-two"].includes(args.repositoryId)) return denied();
+  globalThis.__radarPackageReads = (globalThis.__radarPackageReads || 0) + 1;
+  const records = args.repositoryId === "repo-two" ? prs.slice(0, 1) : prs;
+  return {content:[{type:"text",text:JSON.stringify(records.filter(pr => !args.createdByMe || pr.createdBy.id === "synthetic-mine").slice(args.skip, args.skip + args.top))}]};
+};
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, rpc: { mcp: { callTool: readFixture }, tools: { execute: async ({name}) => { if(name === "get_sessions_status") return {sessions:[{id:"chat", activity:"idle"}]}; return denied(); }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }] }) } } }; }`;
   hooks = registerHooks({
     resolve(specifier, context, next) {
       return specifier === "@microsoft/copilot-sdk/extension"
@@ -153,6 +178,50 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     })
   ).json();
   assert.equal(state.groups[0].name, "Synthetic group");
+  const readMerged = async (input, authenticated = true) =>
+    fetch(opened.url + "pr-activity", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(authenticated ? { "X-Dashboard-Token": token } : {}),
+      },
+      body: JSON.stringify(input),
+    });
+  const mergedInput = {
+    repository: "https://dev.azure.com/synthetic/synthetic/_git/repo",
+    audience: "mine",
+    months: 3,
+  };
+  assert.equal((await readMerged(mergedInput, false)).status, 403);
+  assert.equal(
+    (
+      await readMerged({
+        ...mergedInput,
+        repository: "https://example.test/repo",
+      })
+    ).status,
+    500,
+  );
+  const mergedResponse = await readMerged(mergedInput);
+  assert.equal(mergedResponse.status, 200);
+  const merged = await mergedResponse.json();
+  assert.equal(merged.prs.length, 1);
+  assert.equal(merged.audience, "mine");
+  const reads = globalThis.__radarPackageReads;
+  await readMerged(mergedInput);
+  assert.equal(
+    globalThis.__radarPackageReads,
+    reads,
+    "Identical filters reuse the bounded cache",
+  );
+  const allMerged = await (
+    await readMerged({ ...mergedInput, audience: "all", months: 12 })
+  ).json();
+  assert.equal(
+    allMerged.prs.length,
+    4,
+    "Author and interval filters must not share cached results",
+  );
   assert.equal((await fetch(opened.url + "web/index.html")).status, 403);
   assert.equal((await fetch(opened.url + "model.mjs")).status, 403);
   assert.equal(
@@ -182,6 +251,50 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("heading", { name: "Synthetic group", exact: false })
         .waitFor();
       assert.equal(await page.locator(".chat-card__title").count(), 1);
+      await page
+        .getByRole("button", { name: "Load activity", exact: true })
+        .click();
+      await page.getByText("1 merged PRs", { exact: false }).waitFor();
+      await page.getByLabel("Whose PRs").selectOption("all");
+      await page.getByLabel("Time interval").selectOption("12");
+      assert.equal(
+        await page.locator(".merged-activity .activity-calendar").count(),
+        0,
+        "Changed filters hide prior results",
+      );
+      await page
+        .getByRole("button", { name: "Load activity", exact: true })
+        .click();
+      await page.getByText("4 merged PRs", { exact: false }).waitFor();
+      await page
+        .locator(".merged-activity .activity-calendar__day")
+        .first()
+        .focus();
+      await page.keyboard.press("Enter");
+      await page
+        .getByRole("button", { name: "Show latest merged", exact: true })
+        .click();
+      if (process.env.RADAR_ACTIVITY_SCREENSHOT) {
+        await page.setViewportSize({ width: 1280, height: 1200 });
+        await page
+          .getByRole("figure", { name: "Project activity", exact: true })
+          .screenshot({ path: process.env.RADAR_ACTIVITY_SCREENSHOT });
+        await page.setViewportSize({ width: 1280, height: 720 });
+      }
+      await page
+        .getByLabel("Repository", { exact: true })
+        .fill("https://dev.azure.com/synthetic/synthetic/_git/repo-two");
+      await page
+        .getByRole("button", { name: "Load activity", exact: true })
+        .click();
+      await page.getByText("1 merged PRs", { exact: false }).waitFor();
+      await page
+        .getByLabel("Repository", { exact: true })
+        .fill("https://dev.azure.com/synthetic/synthetic/_git/repo");
+      await page
+        .getByRole("button", { name: "Load activity", exact: true })
+        .click();
+      await page.getByText("4 merged PRs", { exact: false }).waitFor();
       await page
         .getByRole("button", { name: "Update estimates", exact: true })
         .click();
@@ -261,11 +374,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await assertCount(page.locator("dialog"), 0);
-      if (process.env.RADAR_SCREENSHOT)
+      if (process.env.RADAR_SCREENSHOT) {
+        await page.evaluate(() => {
+          window.scrollTo(0, 0);
+        });
         await page.screenshot({
           path: process.env.RADAR_SCREENSHOT,
           fullPage: true,
         });
+      }
       await page
         .getByRole("button", { name: "Collapse all", exact: true })
         .click();
@@ -353,6 +470,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (opened) await canvas.onClose({ instanceId: "package-test" });
   hooks?.deregister();
   delete globalThis.__radarPackageCanvas;
+  delete globalThis.__radarPackageReads;
   // Remove only the uniquely-created synthetic package and artifacts.
   assert.ok(basename(temporary).startsWith("radar-package-"));
   await rm(temporary, { recursive: true, force: true });

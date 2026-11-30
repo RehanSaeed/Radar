@@ -133,12 +133,30 @@ export const githubActivitySchema = z.object({
   sources: z.array(githubSourceSchema),
   errors: z.array(z.string()).optional(),
 });
+export const prActivitySchema = z.object({
+  repository: z.url(),
+  audience: z.enum(["mine", "all"]),
+  months: z.union([z.literal(3), z.literal(6), z.literal(12)]),
+  start: z.iso.date(),
+  end: z.iso.date(),
+  observedAt: z.iso.datetime(),
+  partial: z.boolean(),
+  prs: z.array(
+    z.object({
+      id: z.number().int().positive(),
+      title: z.string(),
+      mergedAt: z.iso.datetime({ offset: true }),
+      url: z.url(),
+    }),
+  ),
+});
 export const snapshotSchema = z.object({
   config: z
     .looseObject({
       organization: z.string().optional(),
       project: z.string().optional(),
       repository: z.string().optional(),
+      projects: z.array(scopeSchema).optional(),
       projectSession: chatSchema.optional(),
     })
     .nullable(),

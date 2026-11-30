@@ -8,6 +8,7 @@ import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } fr
 import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
+import { activitySelection, readPrActivity } from "./pr-activity.mjs";
 import { changeAutocomplete, chatActivity, columns, classify, commentAuthors, connectionInterrupted, dashboardGroups, evidenceDetails, groupSessions, light, parseNativeResult, parseNativeValue, parseResult, prUrl, refreshInterval, refreshSelection, retainChecks, retainWorkItems, retryInterruptedRead, reviewApprovalColor, reviewParticipants, validateConfig, workItemRecord } from "./model.mjs";
 
 const servers = new Map();
@@ -25,6 +26,7 @@ let session;
 let activityPending, activityCache;
 let cachedAvatar;
 let githubPending;
+const prActivityReads = new Map();
 const organizationBackoff = new Map();
 const remoteRequests = createRequestScheduler(organizationBackoff);
 let fetchAvatar;
@@ -152,7 +154,7 @@ async function call(toolName, args) {
         remoteRequests.observe(args.orgName, result);
         return parseResult(result);
     });
-    const readOnly = toolName === "repo_pull_request" && args.action === "get"
+    const readOnly = toolName === "repo_pull_request" && ["get", "list"].includes(args.action)
         || toolName === "repo_pull_request_thread" && args.action === "list"
         || toolName === "pipelines_build" && args.action === "list"
         || toolName === "wit_work_item" && ["get_batch", "get_type"].includes(args.action);
@@ -443,6 +445,23 @@ async function startServer(dashboardId) {
         try {
             let data;
             if (req.method === "GET" && path === "/state") data = await load(dashboardId);
+            else if (req.method === "POST" && path === "/pr-activity") {
+                let body = "";
+                for await (const chunk of req) {
+                    body += chunk;
+                    if (Buffer.byteLength(body) > 2048) throw new Error("Request body is too large.");
+                }
+                const selection = activitySelection(JSON.parse(body));
+                const key = JSON.stringify(selection);
+                let entry = prActivityReads.get(key);
+                if (!entry || Date.now() - entry.at > 300000) {
+                    if (prActivityReads.size >= 40) prActivityReads.delete(prActivityReads.keys().next().value);
+                    entry = { at: Date.now(), promise: readPrActivity(selection, call) };
+                    prActivityReads.set(key, entry);
+                    entry.promise.catch(() => { if (prActivityReads.get(key) === entry) prActivityReads.delete(key); });
+                }
+                data = await entry.promise;
+            }
             else if (req.method === "POST" && path === "/github-activity") {
                 const activity = await githubActivity(dashboardId);
                 res.setHeader("Content-Type", "application/json; charset=utf-8");

@@ -5,12 +5,7 @@ import {
 } from "../.github/extensions/scheduling-work/model.mjs";
 import { errorMessage, request } from "./client";
 import type { Activity, Snapshot } from "./contracts";
-import {
-  activitySchema,
-  githubActivitySchema,
-  preferencesSchema,
-  snapshotSchema,
-} from "./schemas";
+import { activitySchema, preferencesSchema, snapshotSchema } from "./schemas";
 export const permissionError = (message: string) => {
   return /permission|\bdenied\b|user rejected|approval required|authentication|sign.in|unauthorized|forbidden/i.test(
     message,
@@ -23,15 +18,13 @@ export const useDashboard = () => {
   const refreshing = ref(false);
   const savingPreference = ref(false);
   const refreshError = ref("");
-  const githubError = ref("");
   const activityFreshness = ref("Checking live chat activity...");
   const failures = ref(0);
   const stopped = ref(false);
   const clock = ref(Date.now());
   const mutationOpen = ref(false);
   let disposed = false,
-    activityInFlight = false,
-    githubInFlight = false;
+    activityInFlight = false;
   const isDisposed = () => disposed;
   let activityFailures = 0,
     activityPaused = false;
@@ -157,39 +150,6 @@ export const useDashboard = () => {
       scheduleActivity();
     }
   };
-  const updateGithub = async (manual = false) => {
-    if (
-      disposed ||
-      !state.value ||
-      githubInFlight ||
-      (!autoRefreshEnabled.value && !manual)
-    )
-      return;
-    githubInFlight = true;
-    try {
-      const next = await request(
-        "/github-activity",
-        githubActivitySchema,
-        "POST",
-      );
-      if (!isDisposed()) {
-        state.value.githubActivity = next;
-        githubError.value = "";
-      }
-    } catch (error) {
-      if (!isDisposed()) {
-        if (state.value.githubActivity) state.value.githubActivity.stale = true;
-        githubError.value =
-          "GitHub activity unavailable: " +
-          errorMessage(error) +
-          (state.value.githubActivity
-            ? " Showing last-known contributions."
-            : "");
-      }
-    } finally {
-      githubInFlight = false;
-    }
-  };
   const load = async () => {
     try {
       const next = await request("/state", snapshotSchema);
@@ -204,7 +164,6 @@ export const useDashboard = () => {
           void update();
         else {
           schedule();
-          void updateGithub();
         }
         void pollActivity();
       } else
@@ -224,7 +183,6 @@ export const useDashboard = () => {
       await load();
       return;
     }
-    void updateGithub(manual);
     if (mutationOpen.value || (state.value.nextRefreshAt || 0) > Date.now()) {
       schedule();
       return;
@@ -243,14 +201,6 @@ export const useDashboard = () => {
         "POST",
       );
       if (isDisposed()) return;
-      // A parallel contribution read must not be overwritten by an older PR snapshot.
-      if (
-        state.value.githubActivity &&
-        (!next.githubActivity ||
-          Date.parse(state.value.githubActivity.observedAt || "") >
-            Date.parse(next.githubActivity.observedAt || ""))
-      )
-        next.githubActivity = state.value.githubActivity;
       state.value = next;
       refreshError.value = "";
       failures.value = next.errors.length ? failures.value + 1 : 0;
@@ -332,7 +282,6 @@ export const useDashboard = () => {
     savingPreference,
     refreshError,
     errors,
-    githubError,
     activityFreshness,
     timestamp,
     clock,
