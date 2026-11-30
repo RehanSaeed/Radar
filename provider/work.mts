@@ -83,6 +83,26 @@ export function workProgress(items: WorkItem[]) {
         : null;
 }
 
+export function retainWorkItems(
+    fresh: WorkItem[],
+    previous: WorkItem[],
+    requestedIds: number[],
+    previousObservedAt?: string,
+) {
+    const current = new Map(fresh.map((item) => [item.id, item]));
+    for (const id of requestedIds) {
+        if (current.has(id)) continue;
+        const old = previous.find((item) => item.id === id);
+        if (old)
+            current.set(id, {
+                ...old,
+                stale: true,
+                observedAt: old.observedAt || previousObservedAt,
+            });
+    }
+    return [...current.values()];
+}
+
 export function workGrid(item: WorkItem) {
     const estimate = amount(item.originalEstimate)
         ? item.originalEstimate

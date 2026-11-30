@@ -43,6 +43,20 @@ function workProgress(items) {
   }
   return completed + remaining > 0 ? Math.round(completed / (completed + remaining) * 100) : null;
 }
+function retainWorkItems(fresh, previous, requestedIds, previousObservedAt) {
+  const current = new Map(fresh.map((item) => [item.id, item]));
+  for (const id of requestedIds) {
+    if (current.has(id)) continue;
+    const old = previous.find((item) => item.id === id);
+    if (old)
+      current.set(id, {
+        ...old,
+        stale: true,
+        observedAt: old.observedAt || previousObservedAt
+      });
+  }
+  return [...current.values()];
+}
 function workGrid(item) {
   const estimate = amount(item.originalEstimate) ? item.originalEstimate : null;
   const remaining = amount(item.remainingWork) ? item.remainingWork : null;
@@ -251,6 +265,7 @@ function groupWorkItems(items) {
 export {
   groupWorkItems,
   remainingWorkTotal,
+  retainWorkItems,
   workGrid,
   workMosaic,
   workProgress,

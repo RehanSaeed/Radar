@@ -13,7 +13,7 @@ import { reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
 export { isRemovedWorkItem, prPresentation, reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
 export { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
 export { activityCalendar, githubCalendar } from "./calendar.mjs";
-export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems } from "./work.mjs";
+export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems, retainWorkItems } from "./work.mjs";
 
 export const refreshInterval = 60000;
 export const workItemRefreshInterval = 600000;
@@ -83,16 +83,6 @@ export function workItemRecord(record, organization) {
         originalEstimate: Number.isFinite(original) && original >= 0 ? original : null,
         url: `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(f["System.TeamProject"])}/_workitems/edit/${record.id}`,
     };
-}
-
-export function retainWorkItems(fresh, previous, requestedIds, previousObservedAt) {
-    const current = new Map(fresh.map(item => [item.id, item]));
-    for (const id of requestedIds) {
-        if (current.has(id)) continue;
-        const old = previous.find(item => item.id === id);
-        if (old) current.set(id, { ...old, stale: true, observedAt: old.observedAt || previousObservedAt });
-    }
-    return [...current.values()];
 }
 
 export function chatActivity(entry) {
