@@ -1,46 +1,10 @@
-export const columns = [
-    ["build", "Build status"],
-    ["autocomplete", "Auto-complete"],
-    ["reviewers", "PR reviewers"],
-    ["comments", "Active comments"],
-    ["presence", "Proof of Presence"],
-    ["requested", "Review requested"],
-    ["screenshots", "PR screenshots"],
-    ["diff", "Screenshot diff"],
-];
-
-import { reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
+import { columns, reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
+export { columns, readinessArcs, visibleColumns } from "./pr-status.mjs";
+export { refreshInterval, workItemRefreshInterval, refreshSelection, prUrl } from "./requests.mjs";
 export { isRemovedWorkItem, prPresentation, reviewApprovalColor, reviewApprovalText } from "./pr-status.mjs";
 export { dashboardGroups, selectedGroupRows, groupChatPrs } from "./groups.mjs";
 export { activityCalendar, githubCalendar } from "./calendar.mjs";
 export { remainingWorkTotal, workProgress, workGrid, workMosaic, workTypePresentation, groupWorkItems, retainWorkItems } from "./work.mjs";
-
-export const refreshInterval = 60000;
-export const workItemRefreshInterval = 600000;
-export function refreshSelection(config, previous, manual = false, now = Date.now()) {
-    const urls = [...new Set((config.projects || [config]).flatMap(project => project.prs.map(pr => prUrl(project, pr.id))))];
-    const attempts = new Map((previous.rows || []).map(row => [row.url, Date.parse(row.lastAttemptedAt || row.observedAt) || 0]));
-    const selected = manual || !previous.rows?.length ? urls : urls.sort((a, b) => (attempts.get(a) || 0) - (attempts.get(b) || 0)).slice(0, 1);
-    const workItemsAttempted = Date.parse(previous.workItemsAttemptedAt || previous.updatedAt);
-    return { urls: new Set(selected), refreshWorkItems: manual || !Number.isFinite(workItemsAttempted) || now - workItemsAttempted >= workItemRefreshInterval };
-}
-
-export function readinessArcs(counts) {
-    const values = Object.entries(counts).filter(([, count]) => Number.isFinite(count) && count > 0);
-    const total = values.reduce((sum, [, count]) => sum + count, 0);
-    let offset = -Math.PI / 2;
-    const point = (r, angle) => `${36 + r * Math.cos(angle)} ${36 + r * Math.sin(angle)}`;
-    return values.map(([color, count]) => {
-        const sweep = count / total * Math.PI * 2;
-        const start = offset, end = offset + sweep;
-        offset += sweep;
-        const large = end - start > Math.PI ? 1 : 0;
-        const d = values.length === 1
-            ? "M36 2a34 34 0 1 1 0 68a34 34 0 1 1 0-68M36 12a24 24 0 1 0 0 48a24 24 0 1 0 0-48"
-            : `M${point(34,start)}A34 34 0 ${large} 1 ${point(34,end)}L${point(24,end)}A24 24 0 ${large} 0 ${point(24,start)}Z`;
-        return { color, d, fraction: count / total, separator: values.length > 1 ? `M${point(23,start)}L${point(35,start)}` : null };
-    });
-}
 
 export function connectionInterrupted(error) {
     return /pending response rejected since connection got disposed|connection (?:got |was )?disposed|connection (?:closed|lost)|not connected/i.test(typeof error === "string" ? error : error?.message || "");
@@ -58,10 +22,6 @@ export async function retryInterruptedRead(read, report, pause = ms => new Promi
 
 export function light(color, text, detail = text, url) {
     return { color, text, detail, ...(url ? { url } : {}) };
-}
-
-export function prUrl(config, id) {
-    return `https://dev.azure.com/${encodeURIComponent(config.organization)}/${encodeURIComponent(config.project)}/_git/${encodeURIComponent(config.repository)}/pullrequest/${id}`;
 }
 
 export function workItemRecord(record, organization) {
@@ -193,10 +153,6 @@ export function classify(pr, threads, buildPage, options, url) {
         : light(screenshots ? "green" : "red", screenshots ? "Present" : "Missing", "Image markup in the PR description. Image content, availability and revision freshness are not verified.", url);
     checks.requested = light(pr.isDraft ? "gray" : reviewers.length ? "green" : "amber", pr.isDraft ? "Draft" : reviewers.length ? "Reviewers assigned" : "Not requested", "Review request means a non-draft PR with assigned reviewers; it does not imply a reviewer has begun work.", url);
     return checks;
-}
-
-export function visibleColumns(checks, definitions = columns) {
-    return definitions.filter(([key]) => checks[key]?.text !== "Unknown" && checks[key]?.text !== "Required approval count unavailable" && !(["diff", "screenshots", "autocomplete", "requested"].includes(key) && checks[key]?.text === "Not applicable") && !(checks.requested?.text === "Draft" && ["autocomplete", "requested"].includes(key)));
 }
 
 export function evidenceDetails(pr, threads, buildPage, scope, url) {

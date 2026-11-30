@@ -12,6 +12,68 @@ interface SchedulerOptions {
     spacing?: number;
 }
 
+interface RefreshProject {
+    organization: string;
+    project: string;
+    repository: string;
+    prs: { id: number }[];
+}
+
+interface RefreshSnapshot {
+    rows?: { url: string; lastAttemptedAt?: string; observedAt?: string }[];
+    workItemsAttemptedAt?: string;
+    updatedAt?: string;
+}
+
+export const refreshInterval = 60000;
+export const workItemRefreshInterval = 600000;
+
+export function prUrl(
+    config: Pick<RefreshProject, "organization" | "project" | "repository">,
+    id: number,
+): string {
+    return `https://dev.azure.com/${encodeURIComponent(config.organization)}/${encodeURIComponent(config.project)}/_git/${encodeURIComponent(config.repository)}/pullrequest/${String(id)}`;
+}
+
+export function refreshSelection(
+    config: RefreshProject & { projects?: RefreshProject[] },
+    previous: RefreshSnapshot,
+    manual = false,
+    now = Date.now(),
+) {
+    const urls = [
+        ...new Set(
+            (config.projects || [config]).flatMap((project) =>
+                project.prs.map((pr) => prUrl(project, pr.id)),
+            ),
+        ),
+    ];
+    const attempts = new Map(
+        (previous.rows || []).map((row) => [
+            row.url,
+            Date.parse(row.lastAttemptedAt || row.observedAt || "") || 0,
+        ]),
+    );
+    const selected =
+        manual || !previous.rows?.length
+            ? urls
+            : urls
+                  .sort(
+                      (a, b) => (attempts.get(a) || 0) - (attempts.get(b) || 0),
+                  )
+                  .slice(0, 1);
+    const workItemsAttempted = Date.parse(
+        previous.workItemsAttemptedAt || previous.updatedAt || "",
+    );
+    return {
+        urls: new Set(selected),
+        refreshWorkItems:
+            manual ||
+            !Number.isFinite(workItemsAttempted) ||
+            now - workItemsAttempted >= workItemRefreshInterval,
+    };
+}
+
 export function createRequestScheduler(
     backoff: Map<string, number>,
     {

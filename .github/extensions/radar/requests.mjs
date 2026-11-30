@@ -1,3 +1,33 @@
+const refreshInterval = 6e4;
+const workItemRefreshInterval = 6e5;
+function prUrl(config, id) {
+  return `https://dev.azure.com/${encodeURIComponent(config.organization)}/${encodeURIComponent(config.project)}/_git/${encodeURIComponent(config.repository)}/pullrequest/${String(id)}`;
+}
+function refreshSelection(config, previous, manual = false, now = Date.now()) {
+  const urls = [
+    ...new Set(
+      (config.projects || [config]).flatMap(
+        (project) => project.prs.map((pr) => prUrl(project, pr.id))
+      )
+    )
+  ];
+  const attempts = new Map(
+    (previous.rows || []).map((row) => [
+      row.url,
+      Date.parse(row.lastAttemptedAt || row.observedAt || "") || 0
+    ])
+  );
+  const selected = manual || !previous.rows?.length ? urls : urls.sort(
+    (a, b) => (attempts.get(a) || 0) - (attempts.get(b) || 0)
+  ).slice(0, 1);
+  const workItemsAttempted = Date.parse(
+    previous.workItemsAttemptedAt || previous.updatedAt || ""
+  );
+  return {
+    urls: new Set(selected),
+    refreshWorkItems: manual || !Number.isFinite(workItemsAttempted) || now - workItemsAttempted >= workItemRefreshInterval
+  };
+}
 function createRequestScheduler(backoff, {
   now = Date.now,
   pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -59,5 +89,9 @@ function createRequestScheduler(backoff, {
   };
 }
 export {
-  createRequestScheduler
+  createRequestScheduler,
+  prUrl,
+  refreshInterval,
+  refreshSelection,
+  workItemRefreshInterval
 };
