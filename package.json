@@ -6,9 +6,9 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "vite build",
+    "build": "tsc -p tsconfig.provider.json && esbuild provider/model.mts provider/http.mts provider/requests.mts provider/fixes.mts provider/pr-status.mts provider/work.mts provider/groups.mts provider/calendar.mts provider/persistence.mts provider/avatar-request.mts --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && esbuild provider/estimates.mts provider/avatars.mts provider/github.mts provider/github-cache.mts provider/discovery.mts provider/autocomplete.mts provider/autocomplete-controller.mts provider/work-record.mts provider/work-fetch.mts provider/project-fetch.mts provider/snapshot-store.mts provider/refresh-controller.mts provider/server.mts provider/presence.mts provider/config.mts provider/evidence.mts provider/connector.mts provider/activity.mts provider/chat-requests.mts --bundle --minify --external:./model.mjs --external:./persistence.mjs --external:./avatars.mjs --external:./http.mjs --external:./discovery.mjs --external:./work.mjs --external:./work-record.mjs --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && vite build",
     "dev": "vite",
-    "preview": "node scripts/check-package.mjs --preview",
+    "preview": "node scripts/check-package.ts --preview",
     "test": "vitest run",
     "test:lint": "vitest run --project tooling",
     "test:provider": "vitest run --project provider",
@@ -17,12 +17,12 @@
     "test:explore": "vitest --ui --watch",
     "test:coverage": "vitest run --coverage",
     "typecheck": "vue-tsc --noEmit",
-    "lint": "eslint ui scripts vite.config.ts vitest.config.ts eslint.config.js --max-warnings 0",
+    "lint": "eslint ui provider scripts vite.config.ts vitest.config.ts eslint.config.js --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check:package": "node scripts/check-package.mjs",
-    "check:marketplace": "node scripts/check-marketplace.mjs",
-    "test:browser": "node scripts/check-package.mjs --browser"
+    "check:package": "node scripts/check-package.ts",
+    "check:marketplace": "node scripts/check-marketplace.ts",
+    "test:browser": "node scripts/check-package.ts --browser"
   },
   "dependencies": {
     "vue": "^3.5.25",
@@ -43,6 +43,7 @@
     "eslint-plugin-unicorn": "^62.0.0",
     "eslint-plugin-vue": "^10.6.1",
     "eslint-plugin-vuejs-accessibility": "^2.4.1",
+    "esbuild": "^0.28.2",
     "globals": "^16.5.0",
     "jsdom": "^27.2.0",
     "prettier": "^3.7.3",

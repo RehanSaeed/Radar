@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId, watch } from "vue";
-import { linkedChatWorkItems } from "../../.github/extensions/radar/estimates.mjs";
+import { linkedChatWorkItems } from "../../provider/estimates.mjs";
 import type {
   Activity,
   Card,

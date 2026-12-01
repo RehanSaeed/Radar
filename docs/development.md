@@ -114,11 +114,11 @@ confirmation actions and Zod-validated snapshot contracts. Behavior-focused Vite
 tests mount the real components rather than extracting functions from HTML.
 One root Vitest configuration shares the Vite/Vue transforms and runs three
 isolated projects: `provider` and `tooling` use Node, while `ui` uses jsdom and
-Vue Test Utils. The `.mjs` model, validation, pacing, avatar and provider regression
-tests retain their native Node assertions; mocks use Vitest and are restored
-between tests. ESLint and Prettier cover the frontend/tooling;
-the existing provider/helper files retain their formatting to keep this migration
-focused. TypeScript uses strict checking plus unused/override/fallthrough checks.
+Vue Test Utils. Provider regression tests retain their native Node assertions;
+mocks use Vitest and are restored between tests. ESLint and Prettier cover
+the frontend, tooling and TypeScript provider source; the remaining MJS
+provider/helper files retain their existing formatting. TypeScript uses strict
+checking plus unused/override/fallthrough checks.
 ESLint uses the type-aware `strictTypeChecked` rules for TypeScript/Vue and
 rejects warnings, alongside Vue accessibility, Playwright, public-property JSDoc
 and selected Unicorn checks; Prettier owns formatting. Run `npm run format` to format
@@ -173,12 +173,18 @@ and custom properties such as `--signal-icon-size` are intentional styling hooks
 parents must not target a child's private classes. The application mounts one
 shared evidence-popover host and mutation-dialog host per document.
 
-The SDK entry point remains
+The model, PR evidence, HTTP server and body parser, snapshot persistence,
+refresh coordinator, request scheduler, avatar cache, activity calendars,
+native discovery, conversation grouping, PR status, auto-complete, project
+and work-item fetching, fix and estimate helpers are authored in `provider/`. The build
+typechecks and emits their committed MJS modules into the extension folder;
+CI checks that those modules match their TypeScript source. The SDK entry point remains
 `.github/extensions/radar/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown
-and confirmation boundaries. **The SDK is supplied by Copilot, never bundled
-or installed by npm.** Declaration files type the shared model's UI-facing
-contracts without converting the runtime entry point to TypeScript.
+and confirmation boundaries. This JavaScript entry point adapts the host SDK
+and remains discoverable by Copilot; ESLint's JavaScript config remains native
+to its loader. **The SDK is supplied by Copilot, never bundled or installed by
+npm.** A declaration file provides the generated model's UI-facing contracts.
 
 `npm run check:package` copies the extension into an isolated temporary
 installation, substitutes only the SDK connection, and opens the real provider.

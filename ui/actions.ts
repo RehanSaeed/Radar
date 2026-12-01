@@ -2,8 +2,8 @@ import { inject, nextTick, reactive, type InjectionKey, type Ref } from "vue";
 import {
   prepareEstimateRequest,
   workItemIdentity,
-} from "../.github/extensions/radar/estimates.mjs";
-import { prepareFixRequest } from "../.github/extensions/radar/fixes.mjs";
+} from "../provider/estimates.mjs";
+import { prepareFixRequest } from "../provider/fixes.mjs";
 import { errorMessage, request } from "./client";
 import type { Chat, FixKind, Row, Snapshot, WorkItem } from "./contracts";
 import { hideTooltip } from "./tooltip";
