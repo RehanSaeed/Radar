@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { connectionInterrupted, refreshInterval } from "../provider/model.mjs";
-import { errorMessage, request } from "./client";
+import { errorMessage, request, retryFailedAvatars } from "./client";
 import type { Activity, Snapshot } from "./contracts";
 import {
   activitySchema,
@@ -265,6 +265,7 @@ export const useDashboard = () => {
   const refreshNow = () => {
     stopped.value = false;
     activityPaused = false;
+    retryFailedAvatars();
     void pollActivity(true);
     void update(true);
   };

@@ -134,6 +134,7 @@ let canvas: z.infer<typeof canvasSchema> | undefined;
 let opened: z.infer<typeof openedSchema> | undefined;
 let fresh: z.infer<typeof openedSchema> | undefined;
 let githubPanel: z.infer<typeof openedSchema> | undefined;
+let avatarPanel: z.infer<typeof openedSchema> | undefined;
 let hooks: ReturnType<typeof registerHooks> | undefined;
 try {
   const version = z.string().regex(/^\d+\.\d+\.\d+$/);
@@ -405,6 +406,13 @@ try {
     join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify(syntheticSnapshot),
   );
+  await avatars.createAvatarCache(
+    join(workspace, "radar-dashboards", "avatar-cache"),
+    () =>
+      Promise.resolve(
+        new Response(image, { headers: { "content-type": "image/png" } }),
+      ),
+  )("https://avatars.githubusercontent.com/u/123");
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
@@ -1201,6 +1209,71 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         });
       assert.deepEqual(errors, []);
       await page.close();
+      const avatarPage = await browser.newPage();
+      const avatarErrors: string[] = [];
+      avatarPage.on("pageerror", (error) => avatarErrors.push(error.message));
+      const portraitSnapshot = {
+        ...syntheticSnapshot,
+        rows: syntheticSnapshot.rows.map((row) => ({
+          ...row,
+          reviewers: [
+            {
+              name: "Synthetic reviewer",
+              avatarUrl: "https://avatars.githubusercontent.com/u/123",
+              color: "green",
+              required: true,
+              verdict: "Approved",
+            },
+          ],
+        })),
+      };
+      await writeFile(
+        join(workspace, "radar-dashboards", "synthetic-avatar.json"),
+        JSON.stringify(portraitSnapshot),
+      );
+      avatarPanel = openedSchema.parse(
+        await canvas.open({
+          instanceId: "avatar-test",
+          input: { dashboardId: "synthetic-avatar" },
+        }),
+      );
+      await avatarPage.route("**/refresh?manual=true", (route) =>
+        route.fulfill({ json: portraitSnapshot }),
+      );
+      let avatarUnavailable = true;
+      await avatarPage.route("**/avatar?**", async (route) => {
+        if (avatarUnavailable)
+          await route.fulfill({
+            status: 503,
+            json: { error: "Synthetic temporary avatar failure" },
+          });
+        else await route.continue();
+      });
+      await avatarPage.goto(avatarPanel.url);
+      await avatarPage
+        .getByText(/Synthetic temporary avatar failure/)
+        .waitFor();
+      avatarUnavailable = false;
+      await avatarPage
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .click();
+      const avatar = avatarPage.locator(".person-avatar__image").first();
+      await avatar.waitFor();
+      await avatar.evaluate(async (element) => {
+        if (!(element instanceof HTMLImageElement))
+          throw new Error("The portrait must be an image.");
+        await element.decode();
+        if (element.naturalWidth !== 1 || element.naturalHeight !== 1)
+          throw new Error("The recovered synthetic avatar did not decode.");
+      });
+      assert.equal(
+        await avatarPage
+          .getByText(/Synthetic temporary avatar failure/)
+          .count(),
+        0,
+      );
+      assert.deepEqual(avatarErrors, []);
+      await avatarPage.close();
     } finally {
       await browser.close();
     }
@@ -1222,6 +1295,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
 } finally {
   if (githubPanel && canvas)
     await canvas.onClose({ instanceId: "github-test" });
+  if (avatarPanel && canvas)
+    await canvas.onClose({ instanceId: "avatar-test" });
   if (fresh && canvas) await canvas.onClose({ instanceId: "fresh-test" });
   if (opened && canvas) await canvas.onClose({ instanceId: "package-test" });
   hooks?.deregister();
