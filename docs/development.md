@@ -267,6 +267,17 @@ A fresh Working indicator animates independently of automatic polling,
 including after Refresh now while polling is off; reduced-motion mode keeps its
 dots visible and stationary. Activity still expires through the existing
 freshness checks.
+The eight dots fall into two columns bottom-first, hold as a complete grid,
+then fall out in the same order. The 2.4-second CSS cycle follows the supplied
+reference's staggered refill and emptying rather than rotating a spinner; no
+reference image is included in the payload. A stationary full grid is expected
+when the webview reports `prefers-reduced-motion: reduce` (for example, Windows
+Accessibility > Visual effects > Animation effects is off).
+The compiled-provider browser check explicitly exercises both motion preferences,
+compares real rendered indicator pixels across wall-clock samples, and checks
+the full-grid/empty-grid phases. It does not sample CSS through the page's mocked
+timer clock. Set `RADAR_MOTION_FRAMES` to an external artifact directory when
+running `npm run test:browser` to retain the indicator-only PNG samples.
 
 `ChatCard` owns conversation presentation, selected-PR identity and collapse
 requests to `ConversationList`. `PullRequestTabs` owns roving focus and keyboard

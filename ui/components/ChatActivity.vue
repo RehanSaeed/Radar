@@ -31,7 +31,7 @@ const valueText = computed(() =>
 </script>
 <template>
   <span
-    class="chat-activity chat-activity__text"
+    class="chat-activity"
     :class="{
       'chat-activity--working': working,
       'chat-activity--waiting': chat.needsInput,
@@ -45,7 +45,7 @@ const valueText = computed(() =>
     <span
       v-for="dot in dots"
       :key="dot.i"
-      class="chat-activity__dot chat-activity__text"
+      class="chat-activity__dot"
       :class="'chat-activity__dot--' + dot.i"
       :data-order="dot.i"
     ></span>
@@ -55,7 +55,12 @@ const valueText = computed(() =>
 .chat-activity {
   inline-size: 1rem;
   block-size: 1rem;
-  display: inline-block;
+  display: inline-grid;
+  grid-template-columns: repeat(2, 2px);
+  grid-template-rows: repeat(4, 2px);
+  gap: 2px;
+  align-content: center;
+  justify-content: center;
   position: relative;
   overflow: hidden;
   color: var(--text-color-muted, #656d76);
@@ -64,18 +69,18 @@ const valueText = computed(() =>
 .chat-activity[hidden] {
   display: none;
 }
-.chat-activity .chat-activity__text {
+.chat-activity__dot {
   display: block;
   inline-size: 2px;
   block-size: 2px;
   border-radius: 50%;
   background: currentColor;
 }
-.chat-activity.chat-activity--working .chat-activity__text {
-  animation: chat-working 3s cubic-bezier(0.4, 0, 0.2, 1) infinite both;
-  animation-delay: calc(var(--i) * 140ms);
+.chat-activity--working .chat-activity__dot {
+  animation: chat-working 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+  animation-delay: calc(var(--i) * 80ms);
 }
-.chat-activity:not(.chat-activity--working) .chat-activity__text {
+.chat-activity:not(.chat-activity--working) .chat-activity__dot {
   display: none;
 }
 .chat-activity.chat-activity--waiting {
@@ -91,32 +96,20 @@ const valueText = computed(() =>
   font: 600 0.6875rem/0.875rem var(--font-sans, system-ui);
 }
 @keyframes chat-working {
-  0%,
-  3% {
+  0% {
     opacity: 0;
     transform: translateY(-1rem);
   }
-  7%,
-  55% {
+  6%,
+  62% {
     opacity: 1;
     transform: translateY(0);
   }
-  59%,
+  68%,
   100% {
     opacity: 0;
     transform: translateY(1rem);
   }
-}
-.chat-activity {
-  display: inline-grid;
-  grid-template-columns: repeat(2, 2px);
-  grid-template-rows: repeat(4, 2px);
-  gap: 2px;
-  align-content: center;
-  justify-content: center;
-}
-.chat-activity .chat-activity__dot {
-  position: static;
 }
 .chat-activity__dot--0 {
   --i: 0;
@@ -143,8 +136,8 @@ const valueText = computed(() =>
   --i: 7;
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-activity.chat-activity--working .chat-activity__dot {
-    animation: none !important;
+  .chat-activity--working .chat-activity__dot {
+    animation: none;
     opacity: 1;
     transform: none;
   }
