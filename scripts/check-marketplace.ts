@@ -72,7 +72,7 @@ try {
   await cp(
     join(
       process.env.RADAR_PACKAGE_ROOT ??
-        fileURLToPath(new URL("../", import.meta.url)),
+        fileURLToPath(new URL("../dist/radar/", import.meta.url)),
       ".github",
     ),
     join(repository, ".github"),

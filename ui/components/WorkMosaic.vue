@@ -187,9 +187,7 @@ const missing = computed(() =>
 </template>
 <style scoped>
 .work-mosaic {
-  margin: 0 var(--space-5) 1.125rem;
-  padding-block-start: var(--space-3);
-  border-block-start: 1px solid var(--line);
+  min-inline-size: 0;
 }
 .work-mosaic__grid {
   display: block;
@@ -215,8 +213,10 @@ const missing = computed(() =>
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
-  margin-block-start: var(--space-3);
   font-size: 0.6875rem;
   color: var(--gray);
+}
+.work-mosaic__grid + .work-mosaic__missing {
+  margin-block-start: var(--space-3);
 }
 </style>

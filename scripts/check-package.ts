@@ -139,7 +139,7 @@ let hooks: ReturnType<typeof registerHooks> | undefined;
 try {
   const root =
     process.env.RADAR_PACKAGE_ROOT ??
-    fileURLToPath(new URL("../", import.meta.url));
+    fileURLToPath(new URL("../dist/radar/", import.meta.url));
   const version = z.string().regex(/^\d+\.\d+\.\d+$/);
   const catalog = z
     .object({
@@ -340,8 +340,14 @@ try {
     name: "Synthetic conversation",
     url: "ghapp://session/chat",
   };
-  const { columns, workItemRecord } =
-    await import("../.github/extensions/radar/model.mjs");
+  const { columns, workItemRecord } = z
+    .object({
+      columns: z.array(z.tuple([z.string(), z.string()])),
+      workItemRecord: z.custom<
+        typeof import("../provider/model.mjs").workItemRecord
+      >((value) => typeof value === "function"),
+    })
+    .parse(await import(pathToFileURL(join(installed, "model.mjs")).href));
   const syntheticSnapshot = {
     config: null,
     columns,
@@ -444,7 +450,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
   return denied();
 } }, tools: { execute: async ({name}) => {
-  if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:{status:"busy"}}]});
+  if(name === "get_sessions_status") return JSON.stringify({scope:"coordinated_sessions",sessions:[{id:"chat", activity:{status:"busy"}}]});
   if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
   return denied();
 }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
@@ -632,6 +638,18 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           0,
         );
         assert.equal(await page.locator("#pr-setup").count(), 0);
+        const omittedActivity = page.getByText("Not in live status", {
+          exact: true,
+        });
+        await omittedActivity.waitFor();
+        assert.match(
+          (await omittedActivity.getAttribute("title")) || "",
+          /only this project's coordinated sessions/,
+        );
+        assert.equal(
+          await page.getByText("Working", { exact: true }).count(),
+          1,
+        );
       } finally {
         await browser.close();
       }
@@ -672,7 +690,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           ) => { chat: ChatIdentity; prs: RowIdentity[] }[]
         >((value) => typeof value === "function"),
       })
-      .parse(await import("../.github/extensions/radar/model.mjs"));
+      .parse(await import(pathToFileURL(join(installed, "model.mjs")).href));
     const cards = model.groupChatPrs(freshSnapshot.groups, freshSnapshot.rows);
     assert.equal(cards.find((card) => card.chat.id === "chat")?.prs.length, 1);
     assert.equal(cards.find((card) => card.chat.id === "other")?.prs.length, 0);
@@ -1291,6 +1309,70 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         `Working rendered motion: ${String(motionSamples)} distinct normal-motion frames; reduced-motion pixels stay still.\n`,
       );
       await motionPage.close();
+      const layoutPage = await browser.newPage({
+        viewport: { width: 320, height: 900 },
+      });
+      try {
+        const zeroItem = {
+          ...syntheticSnapshot.workItems[0],
+          originalEstimate: 0,
+          completedWork: 0,
+          remainingWork: 0,
+        };
+        await layoutPage.route("**/state", (route) =>
+          route.fulfill({
+            json: { ...syntheticSnapshot, workItems: [zeroItem] },
+          }),
+        );
+        await layoutPage.goto(opened.url);
+        const section = layoutPage.locator(".linked-work-summary");
+        const badge = section.locator(".work-mosaic__missing .work-link");
+        await badge.waitFor();
+        assert.equal(await section.locator(".work-mosaic__grid").count(), 0);
+        assert.match(await badge.innerText(), /#1\s*·\s*0/);
+        assert.match(
+          await section.locator(".linked-work-summary__values").innerText(),
+          /0\s*\(remaining\)\s*\/\s*0\s*\(total\)/,
+        );
+        const layout = await section.evaluate((element) => {
+          const mosaic = element.querySelector(".work-mosaic");
+          const badge = element.querySelector(".work-link");
+          const totals = element.querySelector(".linked-work-summary__totals");
+          if (!mosaic || !badge || !totals)
+            throw new Error("Missing work summary elements");
+          const sectionBox = element.getBoundingClientRect();
+          const badgeBox = badge.getBoundingClientRect();
+          const totalsBox = totals.getBoundingClientRect();
+          return {
+            topGap: badgeBox.top - sectionBox.top,
+            rowGap: totalsBox.top - badgeBox.bottom,
+            aligned: Math.abs(badgeBox.left - sectionBox.left) < 1,
+            border: getComputedStyle(badge).borderTopColor,
+            frame: badge.querySelector(".work-link__type-frame") !== null,
+            overflow: element.scrollWidth > element.clientWidth,
+          };
+        });
+        assert.ok(layout.topGap <= 14, "No extra gap above a standalone badge");
+        assert.ok(layout.rowGap <= 13, "No excessive gap before totals");
+        assert.equal(
+          layout.aligned,
+          true,
+          "Work and totals share the card inset",
+        );
+        assert.equal(layout.border, "rgba(0, 0, 0, 0)");
+        assert.equal(layout.frame, true);
+        assert.equal(layout.overflow, false);
+        await layoutPage.emulateMedia({ forcedColors: "active" });
+        assert.notEqual(
+          await badge.evaluate(
+            (element) => getComputedStyle(element).borderTopColor,
+          ),
+          "rgba(0, 0, 0, 0)",
+          "Badge retains an outline in forced colors",
+        );
+      } finally {
+        await layoutPage.close();
+      }
       await page.route("**/state", (route) =>
         route.fulfill({
           json: { ...syntheticSnapshot, rows: [], workItems: [] },

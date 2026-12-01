@@ -27,6 +27,9 @@ test("stages an isolated, versioned marketplace and excludes development files",
       }),
     );
     await writeFile(join(extension, "extension.mjs"), "runtime");
+    await writeFile(join(extension, "model.mjs"), "stale generated module");
+    await mkdir(join(extension, "web"));
+    await writeFile(join(extension, "web", "index.html"), "stale generated UI");
     await writeFile(join(extension, "model.d.mts"), "development only");
     await writeFile(join(extension, "private.txt"), "not part of the package");
     await mkdir(output);
@@ -57,6 +60,14 @@ test("stages an isolated, versioned marketplace and excludes development files",
     );
     await assert.rejects(
       readFile(join(output, ".github", "extensions", "radar", "private.txt")),
+    );
+    await assert.rejects(
+      readFile(join(output, ".github", "extensions", "radar", "model.mjs")),
+    );
+    await assert.rejects(
+      readFile(
+        join(output, ".github", "extensions", "radar", "web", "index.html"),
+      ),
     );
     await assert.rejects(buildDistribution(source, output, "not-a-version"));
     assert.equal(

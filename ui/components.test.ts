@@ -1017,6 +1017,60 @@ it("refresh status stays in help while actionable activity and preference failur
   expect(errors).toContain("Live chat activity unavailable:");
   expect(errors).toContain("Permission denied");
 });
+it("orders PR-linked cards first within each group without disturbing peer order", async () => {
+  const chats = ["No PR 1", "PR 1", "No PR 2", "PR 2", "Other group"].map(
+    (name, index) => ({
+      id: String(index),
+      name,
+      url: `ghapp://session/${String(index)}`,
+    }),
+  );
+  const data = snapshot({
+    groups: [
+      {
+        id: "first",
+        name: "First",
+        kind: "Coordinator",
+        chats: chats.slice(0, 4),
+      },
+      { id: "second", name: "Second", kind: "Coordinator", chats: [chats[4]] },
+    ],
+  });
+  const cards = chats.map((item, index) => ({
+    chat: item,
+    chats: [item],
+    groupId: index === 4 ? "second" : "first",
+    prs: index === 1 || index === 3 ? [row({ id: index })] : [],
+  }));
+  const list = render(ConversationList, {
+    ...provided(data),
+    props: {
+      groups: dashboardGroups(data),
+      cards,
+      state: data,
+      now: Date.now(),
+      query: "",
+      metricFilter: null,
+      errors: [],
+    },
+  });
+  const names = () =>
+    list
+      .findAll(".chat-card__title .chat-card__link")
+      .map((link) => link.text());
+  expect(names()).toEqual([
+    "PR 1",
+    "PR 2",
+    "No PR 1",
+    "No PR 2",
+    "Other group",
+  ]);
+  await list.setProps({ query: "PR 1" });
+  expect(names()).toEqual(["PR 1", "No PR 1"]);
+  expect(cards.map((card) => card.chat.name)).toEqual(
+    chats.map((item) => item.name),
+  );
+});
 it("group heading counts distinct visible chats rather than PR cards", async () => {
   const data = snapshot({
     rows: [row({ sessions: [chat, other] })],
@@ -1078,6 +1132,53 @@ it("group heading counts distinct visible chats rather than PR cards", async () 
   });
   expect(inventory.get("summary h3").text()).toContain("Task");
   expect(inventory.get("h4").text()).toContain("Active");
+});
+it("distinguishes scoped omissions, unknown host activity and expired observations", async () => {
+  const data = snapshot();
+  const now = Date.now();
+  const observedAt = new Date(now).toISOString();
+  const card = render(ChatCard, {
+    ...provided(data),
+    props: {
+      card: { chat, chats: [chat], prs: [], groupId: "group" },
+      state: data,
+      now,
+      collapsed: false,
+      activity: {
+        observedAt,
+        scope: "coordinated_sessions",
+        sessions: [],
+      },
+    },
+  });
+  const subtitle = () => card.get(".chat-card__subtitle");
+  expect(subtitle().text()).toBe("Not in live status");
+  expect(subtitle().attributes("title")).toContain(
+    "only this project's coordinated sessions",
+  );
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
+  await card.setProps({ activity: { observedAt, sessions: [] } });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not include this chat");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "unknown" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not report whether");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "busy" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Working");
+  await card.setProps({ now: now + 10000 });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("stale");
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
 });
 it("no-PR cards stay compact and honest while linked PR failures retain evidence", async () => {
   const data = snapshot();

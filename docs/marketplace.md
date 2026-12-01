@@ -13,19 +13,18 @@ marketplace. It does not create a permanent sidebar item.
 2. Keep the repository private. Confirm that intended users already have read
    access and can sign in to that repository in their Copilot app. Any new access
    grant is a separate owner decision; these instructions do not grant access.
-3. Share `https://github.com/RehanSaeed/Radar` as the marketplace repository URL.
-   The catalog is `.github/plugin/marketplace.json` on `main`; the stable
+3. Share `RehanSaeed/Radar#radar-distribution` as the marketplace source.
+   The published catalog is `.github/plugin/marketplace.json` on that branch; the stable
    marketplace name is `radar-marketplace`, not the repository's name.
 4. Have each recipient follow the app installation steps below. Publishing a
    catalog does not install or enable its plugins for anyone.
 
-A GitHub Release is optional for this branch-based catalog. The catalog and
-plugin files must exist on the ref users add. Before merging, a developer can
-test a branch-specific marketplace with `RehanSaeed/Radar#BRANCH` in a separate
-test profile; do not repoint an existing user's marketplace for a test.
+A GitHub Release is optional for this branch-based catalog. Source branches
+do not contain a complete installable payload. Test a locally built archive in
+an isolated profile; do not repoint an existing user's marketplace for a test.
 
 After the `Tests` workflow succeeds for a push to `main`, the distribution
-workflow builds a separate `radar-distribution` branch from that tested commit.
+workflow publishes its tested archive to the separate `radar-distribution` branch.
 Its `source-revision.txt` identifies the source commit. If a newer main commit
 already exists, the older run does not publish. The catalog can also be added
 using `RehanSaeed/Radar#radar-distribution`; the standalone folder URL uses
@@ -54,8 +53,8 @@ This private catalog neither requests nor implies that inclusion.
    membership alone does not grant private-repository access. Enterprise Managed
    User and enterprise plugin policies can prevent access or installation; do
    not change repository visibility or bypass those policies.
-2. Open **Customize**, then the marketplace settings control beside the
-   marketplace dropdown. Add `https://github.com/RehanSaeed/Radar` as a
+2. Verify the distribution source revision as described below. Open **Customize**, then the marketplace settings control beside the
+   marketplace dropdown. Add `RehanSaeed/Radar#radar-distribution` as a
    marketplace repository. Review any access, trust or installation prompts.
 3. In **Customize** browse/search for **radar** in **radar-marketplace**, then
    select **Install** and approve it yourself. In **Installed**, confirm that
@@ -81,7 +80,7 @@ See the exact evidence boundary below.
 For CLI users, the corresponding catalog operations are:
 
 ```powershell
-copilot plugin marketplace add RehanSaeed/Radar
+copilot plugin marketplace add 'RehanSaeed/Radar#radar-distribution'
 copilot plugin marketplace browse radar-marketplace
 copilot plugin install radar@radar-marketplace
 ```
@@ -92,27 +91,29 @@ Radar's interactive canvas requires a canvas-capable host, not a plain terminal.
 
 ## Publish updates and roll back
 
-1. Change audited source, rebuild the self-contained production assets, and run
+1. Change audited source, build the self-contained production assets, and run
    the checks in [development.md](development.md), including
    `npm run check:marketplace` with a current CLI.
-2. Increment the semantic version in `.github/plugin.json` and the Radar entry
-   in `.github/plugin/marketplace.json`. Increment the catalog's
-   `metadata.version` too (the checks require all three to agree). Keep the
-   plugin name, marketplace name and canvas ID stable.
+2. Keep the source manifest versions consistent and the plugin name, marketplace
+   name and canvas ID stable. Release Drafter chooses the next semantic version;
+   the release build stamps that version into both manifests.
 3. Review the complete diff for runtime state or private data. Merge the reviewed,
-   passing PR into `main` only with owner authorization. That updates the private
-   branch-based marketplace. Do not rely on a version bump alone to update clients.
-4. Recipients refresh the marketplace and update the installed plugin using
-   their client's controls, then reopen in a new session. The CLI equivalents are
-   `copilot plugin marketplace update radar-marketplace` followed by
-   `copilot plugin update radar`. Do not assume automatic updates of a custom
-   marketplace or reload a live dashboard on someone else's behalf.
+   passing PR into `main` only with owner authorization. Wait for successful
+   current-main tests and distribution publication.
+4. Verify the pinned distribution commit's `source-revision.txt` equals the
+   intended current `main` commit before replacing anything. If it does not, or
+   publication failed or is missing, stop and retain the existing installation.
+   The source manifest version does not advance on every main build, so do not
+   assume a marketplace update alone replaces the installed payload. Use a
+   verified, pinned distribution for the replacement, verify the installed
+   payload hashes, and reopen the dashboard. Do not reload a live dashboard on
+   someone else's behalf.
 
 For a rollback, revert the source change in a new reviewed PR and publish a
 **new higher version** containing the known-good implementation. Refresh/update
 clients again; moving a tag or merely lowering the version is not a reliable
-rollback strategy. This catalog intentionally follows `main`, not an immutable
-release pin; audit the ref before installing.
+rollback strategy. The distribution branch moves; verify and pin its commit
+for each update rather than assuming it is current.
 
 ## Layout and compatibility
 
@@ -126,7 +127,7 @@ release pin; audit the ref before installing.
       extension.mjs           # SDK entry point
       *.mjs                   # Bundled helpers
       radar.png               # Icon relative to extension.mjs
-      web/index.html          # Committed self-contained production UI
+      web/index.html          # Published self-contained production UI
 ```
 
 The legacy Copilot plugin manifest deliberately uses
@@ -146,13 +147,27 @@ source files outside the extension folder or a UI CDN. The icon and web paths
 stay relative to `extension.mjs`. `copilot-extension.json`'s numeric version is
 an installer format version, not the plugin's semantic release version.
 
-Existing repository-folder URL installations remain supported at:
+New repository-folder installations use:
 
 ```text
-https://github.com/RehanSaeed/Radar/tree/main/.github/extensions/radar
+https://github.com/RehanSaeed/Radar/tree/radar-distribution/.github/extensions/radar
 ```
 
-There is no forced migration or state deletion. Standalone providers have
+Before migrating an old `main` folder or marketplace installation, resolve the
+current `main` SHA, wait for its required checks and distribution workflow,
+resolve the `radar-distribution` commit SHA, and read `source-revision.txt` at
+that exact commit. Proceed only if it equals the intended current `main` SHA.
+Use that pinned distribution commit for the replacement, verify the installed
+payload hashes against it, then reload extensions and reopen Radar. Serialize
+updates and preserve unrelated extension files and all dashboard artifacts.
+Never replace a live installation with a local build or an older distribution.
+For an existing marketplace, switch its source from `main` to the verified
+distribution ref using the client's controls; a refresh of the old source is
+not a migration. If the client cannot pin or verify a revision, do not claim
+the migration succeeded: retain the existing installation until it can be
+replaced and verified safely.
+
+There is no forced state deletion. Standalone providers have
 different source-qualified identities (`project:radar`, `user:radar`, or a
 session-scoped identity) from `plugin:radar:radar`. Before switching, preserve
 the old session/artifact workspace and disable the old provider through the

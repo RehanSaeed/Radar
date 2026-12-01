@@ -154,6 +154,7 @@ export const snapshotSchema = z.object({
 });
 export const activitySchema = z.object({
   observedAt: z.string(),
+  scope: z.string().nullish(),
   sessions: z.array(z.object({ id: z.string(), ...activityFields })),
 });
 export const avatarSchema = z.object({ image: z.string().nullable() });

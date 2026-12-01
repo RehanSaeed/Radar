@@ -1,1 +1,0 @@
-import"./chunks/chunk-SQ5DNZYO.mjs";function s(n){return function(o,t){let e=new URL(o);if(e.hostname==="avatars.githubusercontent.com")return t();let r=e.hostname==="dev.azure.com"?decodeURIComponent(e.pathname.split("/")[1]):e.hostname.split(".")[0];return n.run(r,()=>t(r))}}export{s as createAvatarRequest};
