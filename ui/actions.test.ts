@@ -174,22 +174,3 @@ it("requires confirmation and discloses notification and revision risks before m
     "Azure DevOps confirmed the PR is published",
   );
 });
-it("uses GitHub's ready-for-review terminology and discloses code-owner requests", () => {
-  const { actions, button } = setup();
-  actions.ready(
-    row({
-      status: "Draft",
-      scope: {
-        provider: "github",
-        organization: "synthetic",
-        project: "repo",
-        repository: "repo",
-      },
-    }),
-    button,
-  );
-  expect(actions.dialog?.confirmLabel).toBe("Ready for review");
-  expect(actions.dialog?.description).toContain(
-    "request reviews from code owners",
-  );
-});

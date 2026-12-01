@@ -42,7 +42,7 @@ it("opens a scoped confirmation and blocks stale, missing or non-draft PRs", asy
   }
 });
 
-it("uses the provider's label and button presentation", async () => {
+it("labels the Azure DevOps action Publish", () => {
   const { global } = provided();
   const ado = row({
     status: "Draft",
@@ -54,22 +54,5 @@ it("uses the provider's label and button presentation", async () => {
   });
   const button = mount(ReadyButton, { props: { row: ado }, global });
   expect(button.get("button").text()).toBe("Publish");
-  expect(button.get("button").classes()).toContain(
-    "ready-control__button--ado",
-  );
-  await button.setProps({
-    row: row({
-      status: "Draft",
-      scope: {
-        provider: "github",
-        organization: "synthetic",
-        project: "repo",
-        repository: "repo",
-      },
-    }),
-  });
-  expect(button.get("button").text()).toBe("Ready for review");
-  expect(button.get("button").classes()).toContain(
-    "ready-control__button--github",
-  );
+  expect(button.get("button").attributes("aria-label")).toBe("Publish PR #1");
 });

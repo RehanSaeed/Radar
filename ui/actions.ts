@@ -36,8 +36,8 @@ export interface Confirmation {
   body: object;
   /** Supported control, icon or issue kind selecting its behavior. */
   kind: "estimates" | "fix" | "autocomplete" | "ready";
-  /** Provider-specific presentation for a draft PR action. */
-  provider?: "github" | "azure-devops";
+  /** Indicates the Azure DevOps publish confirmation. */
+  provider?: "azure-devops";
 }
 export const createActions = (
   state: Ref<Snapshot | undefined>,
@@ -144,19 +144,16 @@ export const createActions = (
       });
     },
     ready(row: Row, button: HTMLButtonElement) {
-      const github = row.scope?.provider === "github";
       open({
         kind: "ready",
-        provider: github ? "github" : "azure-devops",
-        title: github ? "Ready for review?" : "Publish pull request?",
+        provider: "azure-devops",
+        title: "Publish pull request?",
         description:
           `PR #${String(row.id)} — ${row.title}. ` +
-          (github
-            ? "GitHub will mark this draft ready for review and request reviews from code owners."
-            : "Azure DevOps will publish this existing draft, assign required reviewers, evaluate policies and start voting.") +
+          "Azure DevOps will publish this existing draft, assign required reviewers, evaluate policies and start voting." +
           " This does not change repository visibility. Reviewers may be notified, and an existing auto-merge setting may merge the PR. The provider checks permissions. The PR head and draft state are rechecked before the update, but may change between the check and the write.",
         result: "",
-        confirmLabel: github ? "Ready for review" : "Publish",
+        confirmLabel: "Publish",
         finished: false,
         returnId: button.id,
         path: "/ready",
@@ -182,9 +179,7 @@ export const createActions = (
         } else if (dialog.kind === "ready") {
           await request(dialog.path, readySchema, "POST", dialog.body);
           dialog.result =
-            dialog.provider === "github"
-              ? "GitHub confirmed the PR is ready for review. Refresh to update its evidence."
-              : "Azure DevOps confirmed the PR is published. Refresh to update its evidence.";
+            "Azure DevOps confirmed the PR is published. Refresh to update its evidence.";
           try {
             state.value = await request("/state", snapshotSchema);
           } catch (error) {

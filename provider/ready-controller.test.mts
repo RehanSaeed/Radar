@@ -157,77 +157,26 @@ const githubRow = {
         account: "selected",
     },
 };
-const githubList = () =>
-    Promise.resolve({
-        tools: [
-            {
-                name: "update_pull_request",
-                inputSchema: { properties: { draft: { type: "boolean" } } },
-            },
-        ],
-    });
 const githubLoad = () =>
     Promise.resolve({ rows: [structuredClone(githubRow)] });
 const githubRequest = { url: githubUrl, expectedHead: head };
 
-test("uses the selected GitHub account and verifies the exact PR before and after the write", async () => {
-    let draft = true;
-    const call = vi.fn<Call>((_server, name) => {
-        if (name === "get_me")
-            return Promise.resolve(response({ login: "selected" }));
-        if (name === "update_pull_request") {
-            draft = false;
-            return Promise.resolve(response({ ok: true }));
-        }
-        return Promise.resolve(
-            response({
-                number: 1,
-                html_url: githubUrl,
-                title: "Synthetic PR",
-                state: "open",
-                draft,
-                merged: false,
-                head: { sha: head },
-                base: { repo: { full_name: "synthetic/repo" } },
-            }),
-        );
-    });
+test("refuses GitHub PRs before any provider read or write", async () => {
+    const call = vi.fn<Call>(() => Promise.resolve(ado(true)));
+    const listTools = vi.fn(list);
     const controller = createReadyController(
         call,
-        githubList,
-        githubLoad,
-        save,
-        new Map(),
-        new Set(),
-    );
-    await expect(controller("test", githubRequest)).resolves.toEqual({
-        verified: true,
-    });
-    expect(call.mock.calls[2][2]).toEqual({
-        owner: "synthetic",
-        repo: "repo",
-        pullNumber: 1,
-        draft: false,
-    });
-    expect(call).toHaveBeenCalledTimes(4);
-});
-
-test("refuses a different GitHub identity without reading or writing a PR", async () => {
-    const call = vi.fn<Call>(() =>
-        Promise.resolve(response({ login: "other" })),
-    );
-    const controller = createReadyController(
-        call,
-        githubList,
+        listTools,
         githubLoad,
         save,
         new Map(),
         new Set(),
     );
     await expect(controller("test", githubRequest)).rejects.toThrow(
-        "different account",
+        "provider is not supported",
     );
-    expect(call).toHaveBeenCalledTimes(1);
+    expect(listTools).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
 });
 
 test("serializes the same PR across dashboards while a write is pending", async () => {

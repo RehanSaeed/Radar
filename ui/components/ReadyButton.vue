@@ -9,17 +9,13 @@ const props = defineProps<{
 }>();
 const actions = useActions();
 const id = useId();
-const github = computed(() => props.row.scope?.provider === "github");
 const unsupportedProvider = computed(
-  () => !!props.row.scope?.provider && !github.value,
-);
-const text = computed(() => (github.value ? "Ready for review" : "Publish"));
-const label = computed(
   () =>
-    (github.value ? "Mark PR #" : "Publish PR #") +
-    String(props.row.id) +
-    (github.value ? " ready for review" : ""),
+    !!props.row.scope?.provider &&
+    props.row.scope.provider !== "ado" &&
+    props.row.scope.provider !== "azure-devops",
 );
+const label = computed(() => "Publish PR #" + String(props.row.id));
 const reason = computed(() => {
   if (actions.busy) return "Wait for the current action to finish.";
   if (props.row.stale) return "Refresh this PR before marking it ready.";
@@ -48,10 +44,6 @@ const activate = (event: MouseEvent) => {
     <button
       :id="id"
       class="ready-control__button"
-      :class="{
-        'ready-control__button--ado': !github,
-        'ready-control__button--github': github,
-      }"
       type="button"
       :disabled="!!disabled"
       :aria-label="label"
@@ -59,7 +51,6 @@ const activate = (event: MouseEvent) => {
       @click="activate"
     >
       <svg
-        v-if="!github"
         class="ready-control__icon"
         viewBox="0 0 24 24"
         fill="none"
@@ -69,7 +60,7 @@ const activate = (event: MouseEvent) => {
       >
         <path d="M4 4 21 12 4 20 7 12zM7 12h14" />
       </svg>
-      {{ text }}
+      Publish
     </button>
     <span v-if="reason" :id="id + '-reason'" class="ready-control__reason">{{
       reason
@@ -89,23 +80,13 @@ const activate = (event: MouseEvent) => {
   flex: none;
   min-block-size: 2.75rem;
   font-weight: 600;
-}
-.ready-control__button--ado {
   color: var(--ado-action-text);
   background: var(--ado-action-background);
   border-color: var(--ado-action-background);
   border-radius: 0.125rem;
 }
-.ready-control__button--ado:hover:not(:disabled) {
+.ready-control__button:hover:not(:disabled) {
   background: var(--ado-action-hover);
-}
-.ready-control__button--github {
-  color: var(--canvas-text);
-  background: var(--surface);
-  border-color: var(--line);
-}
-.ready-control__button--github:hover:not(:disabled) {
-  background: var(--canvas-background);
 }
 .ready-control__icon {
   inline-size: 1rem;

@@ -4,6 +4,7 @@ import { row, snapshot, chat } from "../test/fixtures";
 import { defineComponent, h, ref } from "vue";
 import AutocompleteButton from "./AutocompleteButton.vue";
 import PullRequestPanel from "./PullRequestPanel.vue";
+import ReadyButton from "./ReadyButton.vue";
 import { provided } from "../test/component-test-setup";
 
 it("PR panels own unique evidence controls and preserve open details across row refreshes", async () => {
@@ -50,4 +51,26 @@ it("PR panels own unique evidence controls and preserve open details across row 
     second.getComponent(AutocompleteButton).get<HTMLButtonElement>("button")
       .element.disabled,
   ).toBe(false);
+});
+
+it("shows Publish only for Azure DevOps drafts", async () => {
+  const scope = {
+    organization: "synthetic",
+    project: "project",
+    repository: "repo",
+  };
+  const panel = mount(PullRequestPanel, {
+    props: { row: row({ status: "Draft", scope }), chat, state: snapshot() },
+    ...provided(),
+  });
+  expect(panel.getComponent(ReadyButton).text()).toContain("Publish");
+  expect(panel.getComponent(ReadyButton).classes()).toContain(
+    "pull-request-panel__publish",
+  );
+  await panel.setProps({
+    row: row({ status: "Draft", scope: { ...scope, provider: "github" } }),
+  });
+  expect(panel.findComponent(ReadyButton).exists()).toBe(false);
+  await panel.setProps({ row: row({ status: "Active", scope }) });
+  expect(panel.findComponent(ReadyButton).exists()).toBe(false);
 });

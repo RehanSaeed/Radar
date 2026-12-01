@@ -40,7 +40,7 @@ const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ 
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const fetchProject = createProjectFetcher(call, fetchWorkItems);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
-const setReady = createReadyController(async (serverName, toolName, args) => serverName === dependencies.azureDevops.serverName ? { structuredContent: await call(toolName, args) } : session.rpc.mcp.callTool({ serverName, toolName, arguments: args }), serverName => session.rpc.mcp.listTools({ serverName }), load, save, pending, mutatingDashboards);
+const setReady = createReadyController(async (_serverName, toolName, args) => ({ structuredContent: await call(toolName, args) }), serverName => session.rpc.mcp.listTools({ serverName }), load, save, pending, mutatingDashboards);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.mcp.listTools({ serverName }), dependencies);
 const readActivity = createActivityReader(executeNative, () => session.sessionId);

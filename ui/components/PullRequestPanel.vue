@@ -22,11 +22,20 @@ const parts = computed(() => {
 const columns = computed(() =>
   visibleColumns(props.row.checks, props.state.columns),
 );
-const draft = computed(() => props.row.status.toLowerCase() === "draft");
+const canPublish = computed(
+  () =>
+    props.row.status.toLowerCase() === "draft" &&
+    (!props.row.scope?.provider ||
+      props.row.scope.provider === "ado" ||
+      props.row.scope.provider === "azure-devops"),
+);
 </script>
 <template>
   <div class="pull-request-panel">
-    <div class="pull-request-panel__title">
+    <div
+      class="pull-request-panel__title"
+      :class="{ 'pull-request-panel__title--with-publish': canPublish }"
+    >
       <span
         class="pull-request-panel__badge"
         :class="'pull-request-panel__badge--' + presentation.tone"
@@ -35,7 +44,11 @@ const draft = computed(() => props.row.status.toLowerCase() === "draft");
         :href="row.url"
         >#{{ row.id }} · {{ row.title }}</SafeLink
       >
-      <ReadyButton v-if="draft" :row="row" />
+      <ReadyButton
+        v-if="canPublish"
+        class="pull-request-panel__publish"
+        :row="row"
+      />
     </div>
     <div v-if="presentation.conflict" class="pull-request-panel__warning">
       <SignalIcon kind="diff" /><span>Merge conflicts</span>
@@ -82,6 +95,16 @@ const draft = computed(() => props.row.status.toLowerCase() === "draft");
   text-decoration: none;
   font-weight: 600;
   line-height: inherit;
+}
+.pull-request-panel__title--with-publish {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pull-request-panel__title--with-publish .pull-request-panel__link {
+  flex: 1 1 10rem;
+}
+.pull-request-panel__publish {
+  margin-inline-start: auto;
 }
 .pull-request-panel__link:hover {
   text-decoration: underline;

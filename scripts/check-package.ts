@@ -405,32 +405,6 @@ try {
                 ]),
               ),
             },
-            {
-              id: 3,
-              title: "Synthetic GitHub draft",
-              url: "https://github.com/synthetic/repo/pull/3",
-              status: "Draft",
-              head: "b".repeat(40),
-              scope: {
-                provider: "github",
-                account: "synthetic",
-                organization: "synthetic",
-                project: "repo",
-                repository: "repo",
-              },
-              sessions: [chat],
-              workItemIds: [],
-              checks: Object.fromEntries(
-                columns.map(([key]) => [
-                  key,
-                  {
-                    color: "gray",
-                    text: "Synthetic",
-                    detail: "Synthetic evidence",
-                  },
-                ]),
-              ),
-            },
           ]
         : []),
     ],
@@ -515,19 +489,10 @@ export class CanvasError extends Error { constructor(code, message) { super(mess
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
 let syntheticDraft = true;
-let syntheticGithubDraft = true;
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : []), ...(preview && serverName === "github" ? [{name:"update_pull_request",inputSchema:{properties:{draft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (preview && serverName === "azure-devops" && args.orgName === "synthetic" && args.project === "project" && args.repositoryId === "repo" && args.pullRequestId === 2) {
     if (toolName === "repo_pull_request" && args.action === "get") return {structuredContent:{pullRequestId:2,status:"active",isDraft:syntheticDraft,lastMergeSourceCommit:{commitId:"a".repeat(40)}}};
     if (toolName === "repo_pull_request_write" && args.action === "update" && args.isDraft === false) { syntheticDraft = false; return {structuredContent:{ok:true}}; }
-  }
-  if (preview && serverName === "github") {
-    if (toolName === "get_me") return {structuredContent:{login:"synthetic"}};
-    if (args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 3) {
-      if (toolName === "pull_request_read" && args.method === "get") return {structuredContent:{number:3,html_url:"https://github.com/synthetic/repo/pull/3",title:"Synthetic GitHub draft",state:"open",draft:syntheticGithubDraft,merged:false,head:{sha:"b".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
-      if (toolName === "update_pull_request" && args.draft === false) { syntheticGithubDraft = false; return {structuredContent:{ok:true}}; }
-    }
-    return denied();
   }
   if (!preview && serverName === "github") {
     const mock = globalThis.__radarGithubMock;

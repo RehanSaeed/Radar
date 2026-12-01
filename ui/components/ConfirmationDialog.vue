@@ -62,8 +62,6 @@ const cancelEvent = (event: Event) => {
           :class="{
             'confirmation-dialog__primary--ado':
               actions.dialog.provider === 'azure-devops',
-            'confirmation-dialog__primary--github':
-              actions.dialog.provider === 'github',
           }"
           type="button"
           :disabled="actions.busy"
@@ -105,10 +103,5 @@ const cancelEvent = (event: Event) => {
   border-color: var(--ado-action-background);
   color: var(--ado-action-text);
   border-radius: 0.125rem;
-}
-.confirmation-dialog__primary--github {
-  background: var(--surface);
-  border-color: var(--line);
-  color: var(--canvas-text);
 }
 </style>

@@ -1,9 +1,5 @@
 import { z } from "zod";
 import { parseResult } from "./discovery.mjs";
-import {
-    parseGithubPullRequest,
-    parseGithubViewer,
-} from "../ui/github-pr-schema";
 
 const requestSchema = z.object({
     url: z.url(),
@@ -22,7 +18,6 @@ const rowSchema = z.looseObject({
             organization: z.string().min(1),
             project: z.string().min(1),
             repository: z.string().min(1),
-            account: z.string().optional(),
         }),
     ),
 });
@@ -123,98 +118,50 @@ export function createReadyController(
             const scope = row.scope;
             if (!scope)
                 throw new Error("The PR provider scope is unavailable.");
-            const github = scope.provider === "github";
-            if (scope.provider && !github)
+            if (
+                scope.provider &&
+                scope.provider !== "ado" &&
+                scope.provider !== "azure-devops"
+            )
                 throw new Error("This provider is not supported.");
-            const server = github ? "github" : "azure-devops";
-            const tool = github
-                ? "update_pull_request"
-                : "repo_pull_request_write";
-            await requireCapability(
-                list,
-                server,
-                tool,
-                github ? "draft" : "isDraft",
-            );
+            const server = "azure-devops";
+            const tool = "repo_pull_request_write";
+            await requireCapability(list, server, tool, "isDraft");
             const invoke = async (
                 name: string,
                 args: Record<string, unknown>,
             ) => parseResult(await call(server, name, args));
-            let read: () => Promise<void>;
-            let verify: () => Promise<void>;
-            let args: Record<string, unknown>;
-            if (github) {
-                if (!scope.account)
+            const target = {
+                orgName: scope.organization,
+                project: scope.project,
+                repositoryId: scope.repository,
+                pullRequestId: row.id,
+            };
+            const inspect = async (draft: boolean) => {
+                const pr = adoSchema.parse(
+                    await invoke("repo_pull_request", {
+                        action: "get",
+                        ...target,
+                    }),
+                );
+                if (
+                    pr.pullRequestId !== row.id ||
+                    pr.status.toLowerCase() !== "active" ||
+                    pr.isDraft !== draft ||
+                    pr.lastMergeSourceCommit.commitId !== request.expectedHead
+                )
                     throw new Error(
-                        "The selected GitHub account is unavailable.",
+                        "Azure DevOps returned a changed or unexpected PR. Check the PR before retrying.",
                     );
-                const viewer = parseGithubViewer(await invoke("get_me", {}));
-                if (viewer.login.toLowerCase() !== scope.account.toLowerCase())
-                    throw new Error(
-                        "GitHub MCP is signed in to a different account than the selected account.",
-                    );
-                const target = {
-                    owner: scope.organization,
-                    repo: scope.repository,
-                    pullNumber: row.id,
-                };
-                const inspect = async (draft: boolean) => {
-                    const pr = parseGithubPullRequest(
-                        await invoke("pull_request_read", {
-                            method: "get",
-                            ...target,
-                        }),
-                    );
-                    if (
-                        pr.number !== row.id ||
-                        pr.html_url.toLowerCase() !== row.url.toLowerCase() ||
-                        pr.base.repo.full_name.toLowerCase() !==
-                            `${scope.organization}/${scope.repository}`.toLowerCase() ||
-                        pr.state !== "open" ||
-                        pr.merged ||
-                        pr.draft !== draft ||
-                        pr.head.sha !== request.expectedHead
-                    )
-                        throw new Error(
-                            "GitHub returned a changed or unexpected PR. Check the PR before retrying.",
-                        );
-                };
-                read = () => inspect(true);
-                verify = () => inspect(false);
-                args = { ...target, draft: false };
-            } else {
-                const target = {
-                    orgName: scope.organization,
-                    project: scope.project,
-                    repositoryId: scope.repository,
-                    pullRequestId: row.id,
-                };
-                const inspect = async (draft: boolean) => {
-                    const pr = adoSchema.parse(
-                        await invoke("repo_pull_request", {
-                            action: "get",
-                            ...target,
-                        }),
-                    );
-                    if (
-                        pr.pullRequestId !== row.id ||
-                        pr.status.toLowerCase() !== "active" ||
-                        pr.isDraft !== draft ||
-                        pr.lastMergeSourceCommit.commitId !==
-                            request.expectedHead
-                    )
-                        throw new Error(
-                            "Azure DevOps returned a changed or unexpected PR. Check the PR before retrying.",
-                        );
-                };
-                read = () => inspect(true);
-                verify = () => inspect(false);
-                args = { action: "update", ...target, isDraft: false };
-            }
-            await read();
+            };
+            await inspect(true);
             try {
-                await invoke(tool, args);
-                await verify();
+                await invoke(tool, {
+                    action: "update",
+                    ...target,
+                    isDraft: false,
+                });
+                await inspect(false);
             } catch (error) {
                 throw new Error(
                     `The ready-for-review update was not confirmed: ${error instanceof Error ? error.message : String(error)}. Check the PR before retrying.`,
