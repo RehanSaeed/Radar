@@ -63,6 +63,14 @@ transferred between users or artifact workspaces.
    Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
 
+Azure DevOps MCP access and avatar authentication are separate connections.
+The image proxy uses the isolated `radar-dashboards/azure-auth` Azure CLI
+profile in the current artifact workspace, not the default CLI profile.
+If that profile is not signed in, Radar tries the browser's existing image
+authentication after the dashboard authorizes the source. Neither connection
+creates a sign-in automatically; a sign-in redirect or unavailable browser
+session is not an image decoding failure.
+
 After a temporary avatar failure, **Refresh now** retries failed portraits even
 when the PR refresh is in cooldown or automatic refresh is off. Successfully
 loaded portraits are retained. Undisplayable portraits are removed from the

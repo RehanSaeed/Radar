@@ -1,10 +1,58 @@
-import { test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
+
+const azureCommand = vi.hoisted(() =>
+    vi.fn<(...args: unknown[]) => Promise<{ stdout: string }>>(),
+);
+vi.mock("node:child_process", () => ({
+    execFile: Object.assign(vi.fn(), {
+        [Symbol.for("nodejs.util.promisify.custom")]: azureCommand,
+    }),
+}));
+
+test.each([
+    ["ERROR: Please run 'az login' to setup account.", /Please run 'az login'/],
+    ["ERROR: Decryption failed: synthetic detail", /sign-in repair/],
+])(
+    "CLI failures with a null signal permit browser authentication: %s",
+    async (stderr, diagnostic) => {
+        azureCommand.mockRejectedValueOnce(
+            Object.assign(
+                new Error("Command failed: synthetic private detail"),
+                {
+                    code: 1,
+                    killed: false,
+                    signal: null,
+                    stderr,
+                },
+            ),
+        );
+        const fetchImage = vi.fn<() => Promise<Response>>();
+        const authenticated = createAzureAvatarFetch(undefined, fetchImage, {
+            configDirectory: "synthetic-azure-profile",
+        });
+        await assert.rejects(
+            authenticated("https://dev.azure.com/example/avatar"),
+            (error: unknown) => {
+                assert.ok(error instanceof Error);
+                assert.match(error.message, /Azure CLI|sign.in/);
+                assert.match(error.message, diagnostic);
+                assert.doesNotMatch(error.message, /synthetic private detail/);
+                assert.match(error.message, /no failed photo is cached/i);
+                return true;
+            },
+        );
+        assert.equal(fetchImage.mock.calls.length, 0);
+        expect(azureCommand.mock.lastCall?.[2]).toMatchObject({
+            env: { AZURE_CONFIG_DIR: "synthetic-azure-profile" },
+        });
+    },
+);
 
 test("Azure avatar fetch coalesces sign-in reads and never sends its token to GitHub or redirects", async () => {
     let reads = 0;
