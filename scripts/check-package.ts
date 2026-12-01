@@ -371,15 +371,24 @@ try {
         head: "synthetic-revision",
         sessions: [chat],
         workItemIds: [1],
-        commentAuthors: commentAuthors({}, [
-          {
-            status: "Active",
-            comments: [
-              { author: syntheticAuthor, content: "Synthetic finding" },
-              { author: syntheticAuthor, content: "Synthetic reply" },
-            ],
-          },
-        ]),
+        commentAuthors: commentAuthors(
+          {},
+          [
+            {
+              id: 1,
+              status: "Active",
+              comments: [1, 2].map((id) => ({
+                id,
+                author: {
+                  displayName: syntheticAuthor.displayName,
+                  uniqueName: "synthetic-author",
+                },
+                content: "Synthetic finding",
+              })),
+            },
+          ],
+          [{ id: 1, comments: [{ id: 1, author: syntheticAuthor }] }],
+        ),
         evidence: { threads: { active: 1, other: 0 } },
         checks: Object.fromEntries(
           columns.map(([key]) => [
@@ -441,16 +450,21 @@ try {
   );
   const installedAvatars = avatars.createAvatarCache(
     join(workspace, "radar-dashboards", "avatar-cache"),
-    (source) =>
+    (source, options) =>
       Promise.resolve(
-        source === azureAvatarSource
-          ? new Response(
-              '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#287d36" d="M0 0h32v32H0z"/><circle fill="#fff" cx="16" cy="11" r="6"/><path fill="#fff" d="M5 32v-4a11 11 0 0 1 22 0v4z"/></svg>',
-              { headers: { "content-type": "image/svg+xml" } },
-            )
-          : new Response(image, {
-              headers: { "content-type": "image/png" },
-            }),
+        source === azureAvatarSource &&
+          !new Headers(options?.headers)
+            .get("Accept")
+            ?.includes("image/svg+xml")
+          ? new Response(null, { status: 406 })
+          : source === azureAvatarSource
+            ? new Response(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#287d36" d="M0 0h32v32H0z"/><circle fill="#fff" cx="16" cy="11" r="6"/><path fill="#fff" d="M5 32v-4a11 11 0 0 1 22 0v4z"/></svg>',
+                { headers: { "content-type": "image/svg+xml" } },
+              )
+            : new Response(image, {
+                headers: { "content-type": "image/png" },
+              }),
       ),
   );
   await installedAvatars("https://avatars.githubusercontent.com/u/123");

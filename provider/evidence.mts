@@ -47,6 +47,19 @@ const threadSchema = z.looseObject({
     status: text,
     comments: z.nullish(z.array(commentSchema)),
 });
+const avatarThreadsSchema = z.array(
+    z.object({
+        id: identifier,
+        comments: z.nullish(
+            z.array(
+                z.object({
+                    id: identifier,
+                    author: z.nullish(identitySchema),
+                }),
+            ),
+        ),
+    }),
+);
 const buildSchema = z.looseObject({
     id: identifier,
     definitionId: identifier,
@@ -94,10 +107,22 @@ export function light(
     return { color, text, detail, ...(url ? { url } : {}) };
 }
 
-export function commentAuthors(prInput: unknown, threadInput: unknown) {
+export function commentAuthors(
+    prInput: unknown,
+    threadInput: unknown,
+    avatarInput: unknown = [],
+) {
     if (!threadInput) return null;
     const pr = z.parse(prSchema, prInput);
     const threads = z.parse(z.array(threadSchema), threadInput);
+    const avatars = new Map<string, z.infer<typeof identitySchema>>();
+    for (const thread of z.parse(avatarThreadsSchema, avatarInput))
+        for (const comment of thread.comments || [])
+            if (thread.id != null && comment.id != null && comment.author)
+                avatars.set(
+                    JSON.stringify([String(thread.id), String(comment.id)]),
+                    comment.author,
+                );
     const identities = [...(pr.reviewers || []), pr.createdBy].filter(
         (identity) => identity != null,
     );
@@ -125,7 +150,14 @@ export function commentAuthors(prInput: unknown, threadInput: unknown) {
                             author.uniqueName.toLowerCase()) ||
                     item.displayName === name,
             );
-            const avatar = identityAvatar(author) || identityAvatar(identity);
+            const avatar =
+                identityAvatar(author) ||
+                identityAvatar(identity) ||
+                identityAvatar(
+                    avatars.get(
+                        JSON.stringify([String(thread.id), String(comment.id)]),
+                    ),
+                );
             if (!authors.has(key)) {
                 authors.set(key, {
                     name,
