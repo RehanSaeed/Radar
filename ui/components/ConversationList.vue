@@ -111,14 +111,10 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
 </script>
 <template>
   <section class="conversation-list" :aria-labelledby="headingId">
-    <SectionHeading
-      :heading-id="headingId"
-      eyebrow="01 / The conversations"
-      title="One workstream. A clear trail."
-    >
-      Chats sharing a PR share one card, with links to every related
-      conversation. Rings count checks needing action, not completion.
-    </SectionHeading>
+    <h2 :id="headingId" class="conversation-list__title">
+      Projects &amp; Sessions
+    </h2>
+    <slot />
     <div class="conversation-list__toolbar">
       <input
         v-model="query"
@@ -200,6 +196,9 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   </section>
 </template>
 <style scoped>
+.conversation-list__title {
+  margin-block: 3rem 1.125rem;
+}
 .conversation-list__toolbar {
   display: flex;
   flex-wrap: wrap;
