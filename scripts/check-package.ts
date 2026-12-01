@@ -1088,10 +1088,44 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await mosaicBug.locator("svg.work-link__work-icon").count(),
         1,
       );
-      assert.equal(
-        await mosaicBug.evaluate((element) => getComputedStyle(element).color),
-        "rgb(207, 34, 46)",
-      );
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        const palette = await mosaicBug.evaluate((element) => {
+          const identity = element.querySelector(".work-link__number");
+          const estimate = element.querySelector("strong");
+          const icon = element.querySelector(".work-link__work-icon");
+          if (!identity || !estimate || !icon)
+            throw new Error("Missing central label elements");
+          return {
+            number: getComputedStyle(identity).color,
+            estimate: getComputedStyle(estimate).color,
+            neutral: getComputedStyle(document.body).color,
+            icon: getComputedStyle(icon).color,
+            border: getComputedStyle(element).borderTopColor,
+          };
+        });
+        assert.equal(
+          palette.number,
+          palette.neutral,
+          "The central ID uses readable neutral text",
+        );
+        assert.equal(
+          palette.estimate,
+          palette.neutral,
+          "The central estimate uses readable neutral text",
+        );
+        assert.equal(
+          palette.icon,
+          "rgb(207, 34, 46)",
+          "The bug icon retains its red identity",
+        );
+        assert.equal(
+          palette.border,
+          palette.icon,
+          "The bug label retains its red outline",
+        );
+      }
+      await page.emulateMedia({ colorScheme: "light" });
       assert.equal(await page.locator(".chat-card__title").count(), 1);
       await page
         .getByRole("button", { name: "Update estimates", exact: true })
@@ -1534,9 +1568,21 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await badge.getByText(/not estimated/).waitFor();
         const geometry = await badge.evaluate((element) => {
           const icon = element.querySelector(".work-link__work-icon");
-          if (!icon) throw new Error("Missing work-item icon");
+          const number = element.querySelector(".work-link__number");
+          const separator = element.querySelector(".work-link__separator");
+          const estimate = element.querySelector(".work-link__estimate");
+          if (!icon || !number || !separator || !estimate)
+            throw new Error("Missing work-item badge elements");
           const box = element.getBoundingClientRect(),
             iconBox = icon.getBoundingClientRect();
+          const textBox = (node: Element) => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return range.getBoundingClientRect();
+          };
+          const numberBox = textBox(number),
+            separatorBox = textBox(separator),
+            estimateBox = textBox(estimate);
           const style = getComputedStyle(element);
           return {
             height: box.height,
@@ -1546,6 +1592,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             top: style.paddingTop,
             bottom: style.paddingBottom,
             progress: element.classList.contains("work-link--progress"),
+            beforeDot: separatorBox.left - numberBox.right,
+            afterDot: estimateBox.left - separatorBox.right,
+            numberCenterError: Math.abs(
+              (numberBox.top + numberBox.bottom - box.top - box.bottom) / 2,
+            ),
+            estimateCenterError: Math.abs(
+              (estimateBox.top + estimateBox.bottom - box.top - box.bottom) / 2,
+            ),
+            textAlignmentError: Math.abs(numberBox.bottom - estimateBox.bottom),
           };
         });
         assert.ok(
@@ -1562,6 +1617,22 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           "No hidden progress gutter below an unestimated badge",
         );
         assert.equal(geometry.progress, false);
+        assert.ok(
+          geometry.beforeDot >= 3 && geometry.afterDot >= 3,
+          "The ID and estimate both have breathing room around the dot",
+        );
+        assert.ok(
+          Math.abs(geometry.beforeDot - geometry.afterDot) <= 0.5,
+          "The dot has equal space on both sides",
+        );
+        assert.ok(
+          geometry.numberCenterError <= 1 && geometry.estimateCenterError <= 1,
+          "The ID and estimate text are vertically centered",
+        );
+        assert.ok(
+          geometry.textAlignmentError <= 0.5,
+          "The ID and estimate share the same baseline",
+        );
         assert.equal(
           await layoutPage
             .locator(".pull-request-panel__checks")

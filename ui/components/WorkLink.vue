@@ -93,11 +93,12 @@ const fullTitle = computed(() =>
         v-else-if="isBug"
         class="work-link__work-icon"
         kind="bug"
-      /><span v-else>{{ item.type || "Work item" }} </span> #{{ item.id
-      }}{{ fullTitle }}
+      /><span v-else>{{ item.type || "Work item" }} </span>
+      <span class="work-link__number">#{{ item.id }}{{ fullTitle }}</span>
     </span>
     <slot
-      ><span> · {{ estimate }}</span></slot
+      ><span class="work-link__separator"> · </span
+      ><span class="work-link__estimate">{{ estimate }}</span></slot
     >
     <ProgressMark v-if="!full && !mosaic" :items="[item]" />
   </SafeLink>
@@ -127,6 +128,10 @@ const fullTitle = computed(() =>
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
+}
+.work-link__separator {
+  margin-inline: var(--space-1);
+  flex: none;
 }
 .work-link--progress {
   padding-block-end: 0.5625rem;
@@ -158,6 +163,10 @@ const fullTitle = computed(() =>
 }
 .work-link--mosaic.work-link--bug {
   border-color: var(--red);
+  color: var(--canvas-text);
+}
+.work-link--mosaic.work-link--bug .work-link__work-icon {
+  color: var(--red);
 }
 @media (forced-colors: active) {
   .work-link--badge:not(.work-link--mosaic) {
