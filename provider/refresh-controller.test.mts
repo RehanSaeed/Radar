@@ -7,7 +7,7 @@ import { createRefreshController } from "./refresh-controller.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 
-test("persists discovery gaps on the empty default dashboard instead of returning an error-free empty result", async () => {
+test("reports connector failures without treating unlinked chats as discovery errors", async () => {
     let current: unknown = {
         config: { title: "Radar", prs: [], workItemIds: [] },
         rows: [],
@@ -49,17 +49,46 @@ test("persists discovery gaps on the empty default dashboard instead of returnin
             return Promise.resolve(["synthetic MCP tool discovery failed"]);
         },
     );
-    expect(await refresh("default", true)).toMatchObject({
+    const refreshed = await refresh("default", true);
+    expect(refreshed).toMatchObject({
         rows: [],
-        errors: [
-            "synthetic MCP tool discovery failed",
-            expect.stringContaining('"Synthetic group": 1 chat(s)'),
-        ],
+        errors: ["synthetic MCP tool discovery failed"],
     });
     expect(current).toMatchObject({
-        errors: [expect.any(String), expect.any(String)],
+        errors: ["synthetic MCP tool discovery failed"],
     });
     expect(checked).toEqual([["azureDevops", "github"]]);
+});
+
+test("keeps successfully discovered unlinked chats visible without an error", async () => {
+    let current: unknown = {
+        config: { title: "Radar", prs: [], workItemIds: [] },
+        rows: [],
+        errors: [],
+    };
+    const group = {
+        id: "group",
+        name: "Synthetic group",
+        kind: "Coordinator",
+        chats: [{ id: "unlinked" }],
+    };
+    const refresh = createRefreshController(
+        () => Promise.resolve(current),
+        (_id, data) => {
+            current = data;
+            return Promise.resolve();
+        },
+        () => Promise.resolve({ rows: [], workItems: [], errors: [] }),
+        () => Promise.resolve([group]),
+        new Map(),
+        new Set(),
+        new Map(),
+    );
+    expect(await refresh("default", true)).toMatchObject({
+        rows: [],
+        groups: [group],
+        errors: [],
+    });
 });
 
 test("coalesces concurrent refreshes and retains discovery errors", async () => {

@@ -104,6 +104,7 @@ test("loads scoped preferences, presence and cooldown while rejecting invalid st
             workItems: [],
             errors: [],
         });
+
         await writeJsonAtomically(path + ".cooldown.json", { until });
         await writeJsonAtomically(path + ".preferences.json", {
             autoRefreshEnabled: false,
@@ -123,6 +124,50 @@ test("loads scoped preferences, presence and cooldown while rejecting invalid st
         ]);
         await writeJsonAtomically(path, { rows: "invalid" });
         await expect(store.load("dashboard")).rejects.toThrow();
+    } finally {
+        await rm(directory, { recursive: true });
+    }
+});
+
+test("does not report a work-item failure when only a PR is unavailable", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "radar-store-"));
+    try {
+        const path = join(directory, "dashboard.json");
+        const store = createSnapshotStore(
+            () => path,
+            () => directory,
+            new Map(),
+        );
+        const config = { organization: "example", workItemIds: [10] };
+        const item = {
+            id: 10,
+            scope: { organization: "example" },
+            stale: false,
+            observedAt: "2026-01-02T00:00:00Z",
+        };
+        await store.save("dashboard", {
+            config,
+            rows: [],
+            workItems: [item],
+            errors: [],
+        });
+        await store.save("dashboard", {
+            config,
+            rows: [
+                {
+                    url: "https://example.test/pr/1",
+                    status: "Unavailable",
+                    workItemIds: [10],
+                    scope: { organization: "example" },
+                },
+            ],
+            workItems: [item],
+            errors: ["PR #1: Unavailable"],
+        });
+        await expect(store.load("dashboard")).resolves.toMatchObject({
+            workItems: [item],
+            errors: ["PR #1: Unavailable"],
+        });
     } finally {
         await rm(directory, { recursive: true });
     }
