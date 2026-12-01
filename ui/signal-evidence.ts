@@ -12,15 +12,20 @@ export interface SignalPart {
 
 export const signalEvidence = (row: Row, signal: Signal, label: string) => {
   const check = row.checks[signal];
+  const github = row.scope?.provider === "github";
   const people =
     signal === "comments"
       ? row.commentAuthors || []
-      : ["reviewers", "requested"].includes(signal)
-        ? row.evidence?.reviewers || row.reviewers || []
-        : [];
+      : github && signal === "reviewers"
+        ? row.reviewers || []
+        : github && signal === "requested"
+          ? row.evidence?.reviewers || []
+          : ["reviewers", "requested"].includes(signal)
+            ? row.evidence?.reviewers || row.reviewers || []
+            : [];
   let status = check.text;
   if (check.color !== "gray") {
-    if (signal === "reviewers" && row.evidence?.reviewers)
+    if (signal === "reviewers" && row.evidence?.reviewers && !github)
       status = reviewApprovalText(row.evidence.reviewers);
     if (signal === "comments" && row.commentAuthors) {
       const count = row.commentAuthors.reduce(
@@ -36,11 +41,17 @@ export const signalEvidence = (row: Row, signal: Signal, label: string) => {
     ["Pull request", "#" + String(row.id)],
   ];
   if (observed) fields.push(["Observed", new Date(observed).toLocaleString()]);
-  if (["reviewers", "requested"].includes(signal) && people.length)
-    fields.push(
-      ["Assigned", people.length],
-      ["Required", people.filter((person) => person.required).length],
-    );
+  if (["reviewers", "requested"].includes(signal) && people.length) {
+    fields.push([
+      github && signal === "reviewers" ? "Submitted verdicts" : "Assigned",
+      people.length,
+    ]);
+    if (!github)
+      fields.push([
+        "Required",
+        people.filter((person) => person.required).length,
+      ]);
+  }
   const entries: Tooltip["entries"] = people.map((person) => ({
     label: person.name,
     person,
@@ -48,9 +59,11 @@ export const signalEvidence = (row: Row, signal: Signal, label: string) => {
     detail:
       signal === "comments"
         ? String(person.count ?? "Unknown") + " active-thread comments"
-        : (person.required ? "Required" : "Optional") +
-          " · " +
-          (person.verdict || "Review state not available"),
+        : github
+          ? person.verdict || "Review state not available"
+          : (person.required ? "Required" : "Optional") +
+            " · " +
+            (person.verdict || "Review state not available"),
   }));
   if (signal === "build")
     entries.push(
@@ -61,8 +74,9 @@ export const signalEvidence = (row: Row, signal: Signal, label: string) => {
         url: build.url,
       })),
     );
-  const note =
-    signal === "requested"
+  const note = github
+    ? "GitHub submitted verdicts and outstanding requests are distinct. Required reviewer and branch-protection policies have not been evaluated."
+    : signal === "requested"
       ? "Assigned means reviewers were added to a non-draft PR. It does not mean they have started reviewing or approved the latest iteration."
       : signal === "reviewers"
         ? "Colours count explicitly required reviewers: green when all approved, yellow when one remains, red when two or more remain or a reviewer requests changes. This is not an all-policies verdict."

@@ -93,7 +93,6 @@ const groups = computed(() =>
         cards,
         count,
         countLabel: String(count) + (count === 1 ? " chat" : " chats"),
-        suffix: group.url ? " ↗" : "",
         ungrouped: group.id === "ungrouped",
       };
     })
@@ -203,9 +202,9 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
                 d="M21 11.5a9 9 0 0 1-9 9 9.5 9.5 0 0 1-4-.9L3 21l1.4-5a9.5 9.5 0 0 1-.9-4 9 9 0 0 1 9-9 9 9 0 0 1 8.5 8.5Z"
               />
             </svg>
-            <SafeLink class="conversation-list__group-link" :href="group.url"
-              >{{ group.name }}{{ group.suffix }}</SafeLink
-            >
+            <SafeLink class="conversation-list__group-link" :href="group.url">{{
+              group.name
+            }}</SafeLink>
             <small
               class="conversation-list__group-count"
               :aria-label="group.countLabel"

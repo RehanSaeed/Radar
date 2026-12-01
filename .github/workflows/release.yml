@@ -1,21 +1,46 @@
-name: Build release assets
+name: Prepare release assets
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Release Drafter draft tag
+        required: true
+        type: string
+      source_sha:
+        description: Exact tested main commit to release
+        required: true
+        type: string
 
 permissions:
   actions: read
   contents: write
+
+concurrency:
+  group: radar-release-preparation
+  cancel-in-progress: false
 
 jobs:
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Validate requested draft and source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -eu
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$SOURCE_SHA"
+          gh release view "$TAG" --repo "$GH_REPO" --json isDraft,assets \
+            --jq '.isDraft and (.assets | length == 0)' | grep -qx true
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ inputs.source_sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -24,11 +49,11 @@ jobs:
       - name: Validate release version
         id: version
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag }}
         run: |
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           echo "value=${TAG#v}" >> "$GITHUB_OUTPUT"
-      - name: Require a successful main test run for the tagged commit
+      - name: Require a successful main test run for the source commit
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -39,6 +64,17 @@ jobs:
           git merge-base --is-ancestor "$sha" FETCH_HEAD
           result="$(gh api "repos/$GH_REPO/actions/workflows/tests.yml/runs?event=push&head_sha=$sha&per_page=100" --jq '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success")] | length')"
           test "$result" -gt 0
+      - name: Reject an existing release tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          status=0
+          git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null || status=$?
+          if [ "$status" -ne 2 ]; then
+            echo "Release tag already exists or could not be checked."
+            exit 1
+          fi
       - run: npm ci
       - run: npm run build:distribution
         env:
@@ -73,14 +109,33 @@ jobs:
       - run: npm run test:browser
         env:
           RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
-      - name: Upload release package and checksum
+      - name: Pin draft and upload release package and checksum
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
           VERSION: ${{ steps.version.outputs.value }}
         run: |
           set -eu
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$(cat "$RUNNER_TEMP/radar-extracted/source-revision.txt")"
+          test "$(cat "$RUNNER_TEMP/radar-extracted/source-revision.txt")" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$SOURCE_SHA"
+          status=0
+          git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null || status=$?
+          test "$status" -eq 2
+          release_id="$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$TAG\" and (.assets | length == 0)) | .id")"
+          test -n "$release_id"
+          gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -f "tag_name=$TAG" -f "target_commitish=$SOURCE_SHA" >/dev/null
+          gh release view "$TAG" --repo "$GH_REPO" --json isDraft,targetCommitish,assets \
+            --jq ".isDraft and .targetCommitish == \"$SOURCE_SHA\" and (.assets | length == 0)" | grep -qx true
           mv "$RUNNER_TEMP/radar.zip" "radar-$VERSION.zip"
           sha256sum "radar-$VERSION.zip" > "radar-$VERSION.zip.sha256"
-          gh release upload "$TAG" "radar-$VERSION.zip" "radar-$VERSION.zip.sha256"
+          gh release upload "$TAG" "radar-$VERSION.zip" "radar-$VERSION.zip.sha256" --repo "$GH_REPO"
+          gh release view "$TAG" --repo "$GH_REPO" --json isDraft,targetCommitish \
+            --jq ".isDraft and .targetCommitish == \"$SOURCE_SHA\"" | grep -qx true
+          mkdir "$RUNNER_TEMP/uploaded"
+          gh release download "$TAG" --repo "$GH_REPO" --dir "$RUNNER_TEMP/uploaded" \
+            --pattern "radar-$VERSION.zip" --pattern "radar-$VERSION.zip.sha256"
+          cmp "radar-$VERSION.zip" "$RUNNER_TEMP/uploaded/radar-$VERSION.zip"
+          (cd "$RUNNER_TEMP/uploaded" && sha256sum --check "radar-$VERSION.zip.sha256")
+          test "$(unzip -p "$RUNNER_TEMP/uploaded/radar-$VERSION.zip" source-revision.txt)" = "$SOURCE_SHA"

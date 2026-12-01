@@ -34,6 +34,11 @@ const bodyId = computed(() => id.value + "-body");
 const items = computed(() =>
   linkedChatWorkItems(props.card.prs, props.state.workItems),
 );
+const emptyWorkLabel = computed(() =>
+  props.card.prs.every((row) => row.scope?.provider === "github")
+    ? "Linked GitHub issues are not exposed by this connector"
+    : undefined,
+);
 const counts = computed(() =>
   active.value
     ? distribution(active.value)
@@ -146,7 +151,12 @@ const collapse = () => {
     </div>
     <div :id="bodyId" class="chat-card__body" :hidden="collapsed">
       <template v-if="active">
-        <LinkedWorkSummary :items="items" :chat="card.chat" :card-id="id" />
+        <LinkedWorkSummary
+          :items="items"
+          :chat="card.chat"
+          :card-id="id"
+          :empty-label="emptyWorkLabel"
+        />
         <hr class="chat-card__pr-divider" />
         <PullRequestTabs
           v-if="card.prs.length > 1"
@@ -172,22 +182,27 @@ const collapse = () => {
 </template>
 <style scoped>
 .chat-card {
+  --card-inset: 1.375rem;
+  --card-text-size: 0.875rem;
+  --card-label-size: 0.8125rem;
+  --card-detail-size: 0.75rem;
+  --card-line-height: 1.5;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   overflow: hidden;
   background: var(--canvas-background);
 }
 .chat-card__top {
-  padding: 1.375rem 1.375rem var(--space-4);
-  display: flex;
-  flex-wrap: wrap;
+  padding: var(--card-inset) var(--card-inset) var(--space-4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.9375rem;
+  gap: var(--space-4);
 }
 .chat-card__collapse {
-  inline-size: 1.375rem;
-  block-size: 1.625rem;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
   flex: none;
   display: grid;
   place-items: center;
@@ -207,34 +222,40 @@ const collapse = () => {
 }
 .chat-card__title {
   display: flex;
-  align-items: center;
-  gap: 0.4375rem;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.chat-card__link {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 .chat-card__subtitle {
-  margin: 0.3125rem 0 0 1.8125rem;
-  font-size: 0.75rem;
+  margin: var(--space-2) 0 0 2.25rem;
+  font-size: var(--card-detail-size);
   color: var(--gray);
-  line-height: 1.45;
+  line-height: var(--card-line-height);
 }
 .chat-card__pr {
   padding: 0 1.375rem;
 }
 .chat-card__empty {
   margin: 0;
-  padding: 0 1.375rem var(--space-4);
-  font-size: 0.8125rem;
+  padding: 0 var(--card-inset) var(--space-4);
+  font-size: var(--card-text-size);
+  line-height: var(--card-line-height);
 }
 .chat-card__pr-divider {
   border: 0;
   border-block-start: 1px solid var(--line);
-  margin: 0 1.375rem 0.875rem;
+  margin: 0 var(--card-inset) var(--space-4);
 }
 .chat-card__related-chats {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
-  margin-block-start: 0.375rem;
-  font-size: 0.6875rem;
+  gap: var(--space-1) var(--space-2);
+  margin-block-start: var(--space-2);
+  font-size: var(--card-detail-size);
+  line-height: var(--card-line-height);
 }
 .chat-card {
   transition:
@@ -247,8 +268,8 @@ const collapse = () => {
   box-shadow: 0 0.375rem 1.25rem #0000000c;
 }
 @media (max-width: 600px) {
-  .chat-card__top {
-    padding: 1.125rem;
+  .chat-card {
+    --card-inset: 1.125rem;
   }
   .chat-card__pr {
     padding: 0 1.125rem;
@@ -260,7 +281,7 @@ const collapse = () => {
 .chat-card .chat-card__heading {
   margin: 0;
   font-size: 1rem;
-  line-height: 1.4;
+  line-height: var(--card-line-height);
 }
 .chat-card .chat-card__heading .chat-card__link {
   color: var(--true-color-blue, #0969da);

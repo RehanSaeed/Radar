@@ -163,10 +163,24 @@ is present in the native session list and matches that repository. This single
 field does not establish a complete list of all PRs associated with a chat.
 Radar does not search by branch or guess associations. Sign-in
 and access errors are displayed; no other account is selected automatically.
-GitHub PR metadata is shown, but its readiness checks are not yet evaluated.
+GitHub PR cards read current-head commit statuses/check runs, submitted review
+verdicts, unresolved review threads, outstanding review requests, auto-merge
+configuration and image markup in the description. Evidence is verified against
+an unchanged PR head; failed reads remain unknown with explicit refresh errors.
+Large first pages are labelled partial, never inferred complete. Review verdicts
+do not establish branch-protection approval requirements. Proof of Presence and
+screenshot comparison remain unknown, and linked GitHub issues are not exposed
+by the available PR connector. An empty issue summary is not proof of no links.
 Azure DevOps sources still require explicit PR and conversation selections.
 Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
 cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.
+
+Conversation cards expose inherited styling hooks for their non-work-item content:
+`--card-inset`, `--card-text-size`, `--card-label-size`, `--card-detail-size` and
+`--card-line-height`. Header, PR and signal components share these values; the
+work-item mosaic and estimate badges retain their own sizing.
+Standalone badge outlines are inset by half their stroke width so the complete
+border stays inside the SVG viewport, including at fractional badge widths.
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.

@@ -10,6 +10,8 @@ const props = defineProps<{
   chat: Chat;
   /** Stable card identity used by the estimate action and focus return. */
   cardId: string;
+  /** Explains unavailable provider link evidence instead of asserting no links. */
+  emptyLabel?: string;
 }>();
 const total = computed(() => remainingWorkTotal(props.items));
 const summary = computed(
@@ -50,7 +52,7 @@ const original = computed(() =>
       </div>
     </template>
     <div v-else class="linked-work-summary__empty">
-      <small>No directly linked work items</small>
+      <small>{{ emptyLabel || "No directly linked work items" }}</small>
     </div>
   </div>
 </template>

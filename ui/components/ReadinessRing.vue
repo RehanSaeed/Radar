@@ -86,7 +86,7 @@ const mask = computed(() =>
   font: 600 1.1875rem var(--font-sans, system-ui);
 }
 .readiness-ring .readiness-ring__svg-text.readiness-ring__caption {
-  font-size: 0.35625rem;
+  font-size: 0.4375rem;
   font-weight: 500;
   fill: var(--gray);
 }

@@ -27,8 +27,9 @@ const reviewActionAvailable = computed(
 );
 const hasControl = computed(
   () =>
-    props.signal === "build" ||
-    props.signal === "autocomplete" ||
+    (props.signal === "build" && fixAvailable(props.row, "build")) ||
+    (props.signal === "autocomplete" &&
+      props.row.scope?.provider !== "github") ||
     reviewActionAvailable.value,
 );
 </script>
@@ -131,7 +132,8 @@ const hasControl = computed(
 .signal-tile__summary {
   cursor: pointer;
   list-style: none;
-  display: block;
+  display: grid;
+  gap: var(--space-2);
 }
 .signal-tile__summary::-webkit-details-marker {
   display: none;
@@ -139,21 +141,24 @@ const hasControl = computed(
 .signal-tile__label {
   display: flex;
   align-items: center;
-  gap: 0.4375rem;
-  font-size: 0.75rem;
-  margin-block-end: var(--space-2);
+  gap: var(--space-2);
+  font-size: var(--card-label-size, 0.8125rem);
+  line-height: var(--card-line-height, 1.5);
 }
 .signal-tile__status {
   display: flex;
-  align-items: center;
-  font-size: 0.875rem;
+  align-items: baseline;
+  font-size: var(--card-text-size, 0.875rem);
+  line-height: var(--card-line-height, 1.5);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .signal-tile__evidence {
-  font-size: 0.75rem;
+  font-size: var(--card-detail-size, 0.75rem);
+  line-height: var(--card-line-height, 1.5);
   color: var(--gray);
   white-space: pre-wrap;
-  margin: 0.625rem 0 0.1875rem;
+  margin-block-start: var(--space-3);
   overflow-wrap: anywhere;
 }
 .signal-tile__evidence .signal-tile__link {

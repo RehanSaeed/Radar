@@ -1,0 +1,171 @@
+import { expect, it, vi } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
+import { row, snapshot, chat } from "./test/fixtures";
+import ReadinessRing from "./components/ReadinessRing.vue";
+import ChatCard from "./components/ChatCard.vue";
+import GroupSelector from "./components/GroupSelector.vue";
+import App from "./App.vue";
+import "./test/component-test-setup";
+
+it("removes the requested overview without hiding discovery gaps or unlinked chats", async () => {
+  const data = snapshot({
+    rows: [],
+    workItems: [],
+    errors: ["Discovery gap: no verified PR association."],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+  );
+  const app = mount(App);
+  await flushPromises();
+  expect(app.find("#pr-setup").exists()).toBe(false);
+  expect(app.find(".radar__overview").exists()).toBe(false);
+  expect(app.findComponent({ name: "PortfolioChart" }).exists()).toBe(false);
+  expect(app.text()).not.toMatch(/Set up pull requests|Every selected PR/);
+  expect(app.get('[role="alert"]').text()).toContain("Discovery gap:");
+  expect(app.get("h1").text()).toBe("Radar");
+  expect(app.get("h1").classes()).toContain("u-visually-hidden");
+  expect(app.findAll("h1")).toHaveLength(1);
+  expect(app.get(".chat-card").text()).toContain("PR checks unavailable.");
+  expect(app.findComponent(ReadinessRing).exists()).toBe(false);
+  expect(app.find('a[href="#pr-setup"]').exists()).toBe(false);
+  app.unmount();
+});
+
+it("keeps refresh controls in navigation and group scope with Projects & Sessions", async () => {
+  const data = snapshot();
+  const fetcher = vi.fn((path: string) => {
+    const response =
+      path === "/activity"
+        ? { observedAt: new Date().toISOString(), sessions: [] }
+        : data;
+    return Promise.resolve(new Response(JSON.stringify(response)));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const app = mount(App);
+  await flushPromises();
+  const nav = app.get("nav");
+  expect(nav.get('a[href="#overview"] img').attributes("alt")).toBe("");
+  expect(nav.get('a[aria-current="location"]').text()).toBe("Contributions");
+  expect(app.get("#overview").attributes("aria-label")).toBe("Contributions");
+  expect(app.get("#overview h2").text()).toBe("Contributions");
+  const projectsLink = nav.get('a[href="#chats"]');
+  expect(projectsLink.text()).toBe("Projects & Sessions");
+  await projectsLink.trigger("click");
+  expect(projectsLink.attributes("aria-current")).toBe("location");
+  expect(nav.get('a[href="#work"]').text()).toBe("Work Items");
+  expect(app.get("#chats h2").text()).toBe("Projects & Sessions");
+  expect(app.get("#chats fieldset").text()).toContain("All groups");
+  expect(app.get("#chats legend").classes()).toContain("u-visually-hidden");
+  expect(app.find("#overview fieldset").exists()).toBe(false);
+  expect(app.get("#work h2").text()).toBe("Work Items (1)");
+  expect(app.text()).not.toMatch(
+    /Work, in perspective|field guide|One workstream|The conversations|The commitments|Behind every change|Follow-up tasks remain|No synthetic scores/,
+  );
+  const toggle = nav.get('[role="switch"]');
+  expect(toggle.attributes("aria-checked")).toBe("false");
+  await toggle.trigger("click");
+  await flushPromises();
+  expect(toggle.attributes("aria-checked")).toBe("true");
+  expect(fetcher).toHaveBeenCalledWith(
+    "/preferences",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ autoRefreshEnabled: true }),
+    }),
+  );
+  await nav.get('button:not([role="switch"])').trigger("click");
+  await flushPromises();
+  expect(fetcher).toHaveBeenCalledWith(
+    "/refresh?manual=true",
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+
+it("refresh status stays in help while actionable activity and preference failures stay visible", async () => {
+  const data = snapshot();
+  const fetcher = vi.fn((path: string) => {
+    if (path === "/preferences" || path === "/activity")
+      return Promise.reject(Error("Permission denied"));
+    return Promise.resolve(new Response(JSON.stringify(data)));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const app = mount(App);
+  await flushPromises();
+  expect(app.text()).not.toContain("Last refresh:");
+  expect(app.text()).not.toContain("Automatic chat-activity refresh is off.");
+  await app.get('[role="switch"]').trigger("click");
+  await flushPromises();
+  expect(app.get('[role="switch"]').attributes("aria-checked")).toBe("false");
+  expect(app.get('[role="alert"]').text()).toContain(
+    "Could not save refresh preference:",
+  );
+  await app.get('nav button:not([role="switch"])').trigger("click");
+  await flushPromises();
+  const errors = app.get('[role="alert"]').text();
+  expect(errors).toContain("Live chat activity unavailable:");
+  expect(errors).toContain("Permission denied");
+});
+
+it("project coordinators remain headings while project-owned PRs scope work items", async () => {
+  const project = {
+    id: "project",
+    name: "Synthetic project",
+    url: "ghapp://session/project",
+  };
+  const data = snapshot({
+    rows: [row({ sessions: [project] })],
+    groups: [{ ...project, kind: "Coordinator", chats: [project, chat] }],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+  );
+  const app = mount(App);
+  await flushPromises();
+  expect(
+    app
+      .findAll("h3")
+      .filter((heading) => heading.text() === project.name + " (1)"),
+  ).toHaveLength(1);
+  const projectLink = app.get("h3 .conversation-list__group-link");
+  expect(projectLink.text()).toBe(project.name);
+  expect(projectLink.attributes("href")).toBe(project.url);
+  expect(app.findAll(".chat-card__title")).toHaveLength(1);
+  expect(app.get(".chat-card__title").text()).toContain(chat.name);
+  expect(app.get(".chat-card__title").text()).not.toContain(project.name);
+  expect(app.get(".conversation-list__group-count").text()).toBe("(1)");
+  expect(app.get("#work").text()).toContain("Synthetic work");
+  await app.get('input[type="checkbox"]').setValue(false);
+  expect(app.findAll(".conversation-list__group-count")).toHaveLength(0);
+  await app.getComponent(GroupSelector).get("button").trigger("click");
+  expect(app.get(".conversation-list__group-count").text()).toBe("(1)");
+});
+
+it("native ungrouped snapshots render their chats without inventing a coordinator link", async () => {
+  const data = snapshot({
+    groups: [
+      {
+        id: "ungrouped",
+        name: "Ungrouped chats",
+        url: null,
+        kind: "No exposed project association",
+        chats: [chat],
+      },
+    ],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+  );
+  const app = mount(App);
+  await flushPromises();
+  const heading = app
+    .findAll("h3")
+    .find((element) => element.text() === "Ungrouped chats (1)");
+  expect(heading).toBeDefined();
+  expect(heading?.find("a").exists()).toBe(false);
+  expect(app.findAllComponents(ChatCard)).toHaveLength(1);
+  expect(app.get('[role="alert"]').text()).toBe("");
+});

@@ -33,14 +33,22 @@ installation sources, not an automatic migration of existing installations.
 The branch contains the extension at its normal path, not inside `dist/`.
 
 Release Drafter maintains a draft with semantic versions and merged PR notes.
-An owner reviews and publishes the draft deliberately. After publication, the
-release workflow builds a versioned ZIP and SHA-256 checksum from the release
-tag and adds them to the GitHub Release. Assets appear only after that workflow
-succeeds; publication itself does not prove that the package is ready. The ZIP
+Enable GitHub immutable releases before preparing a new release. An owner runs
+the **Prepare release assets** workflow with the draft tag and the exact tested
+current-main SHA. It tests the archived versioned payload, pins the draft to that
+SHA and uploads and verifies its ZIP and checksum. The workflow token cannot read
+the repository's administrator-only immutable-release setting: an administrator
+must check it is enabled both before preparation and immediately before publishing.
+Review the draft and successful workflow before publishing: verify its target
+SHA and the archive's `source-revision.txt` still match the intended source and
+that both assets are present. Ensure the tag does not already exist. Publishing
+then locks the assets and tag. Do not publish an incomplete or stale draft. The ZIP
 contains a repository-shaped marketplace and can be extracted for local plugin
 installation. A GitHub Release asset URL is not the documented app folder-URL
 installer; use a supported marketplace or folder source instead. Publishing a
 release does not update a live installation or change the main-update contract.
+If preparation fails after an upload, the draft may contain partial assets;
+inspect and reconcile it before retrying. Never publish that partial draft.
 
 Public/default marketplace inclusion would require a separate submission to
 that marketplace's maintainers, their review, and a distribution/access decision.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { workTypePresentation } from "../../provider/model.mjs";
+import { workProgress, workTypePresentation } from "../../provider/model.mjs";
 import type { WorkItem } from "../contracts";
 import { formatWork, safeUrl, workTooltip, tint } from "../presentation";
 import { vTooltip } from "../tooltip";
@@ -15,9 +15,11 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 const failed = ref(false);
+const isBug = computed(() => props.item.type === "Bug");
 const icon = computed(() =>
   safeUrl(
-    props.item.iconUrl || workTypePresentation(props.item.type).iconUrl,
+    props.item.iconUrl ||
+      (isBug.value ? "" : workTypePresentation(props.item.type).iconUrl),
     true,
   ),
 );
@@ -38,6 +40,9 @@ const badgeClass = computed(() => ({
   "work-link--badge": !props.full,
   "work-link--mosaic": props.mosaic,
   "work-link--compact": props.compact,
+  "work-link--bug": isBug.value,
+  "work-link--progress":
+    !props.full && !props.mosaic && workProgress([props.item]) !== null,
 }));
 const color = computed(() =>
   tint(
@@ -67,16 +72,17 @@ const fullTitle = computed(() =>
       aria-hidden="true"
     >
       <rect
-        width="100%"
-        height="100%"
+        class="work-link__type-outline"
+        x=".5"
+        y=".5"
         rx="5"
         :fill="color"
         fill-opacity=".09"
         :stroke="color"
-        stroke-width="2"
+        stroke-width="1"
       />
     </svg>
-    <slot>
+    <span class="work-link__identity">
       <img
         v-if="icon && !failed"
         class="work-link__work-icon"
@@ -84,11 +90,18 @@ const fullTitle = computed(() =>
         :alt="item.type"
         referrerpolicy="no-referrer"
         @error="failed = true"
-      /><span v-else>{{ item.type || "Work item" }} </span> #{{ item.id
-      }}{{ fullTitle }} ·
-      {{ estimate }}
-      <ProgressMark v-if="!full" :items="[item]" />
-    </slot>
+      /><SignalIcon
+        v-else-if="isBug"
+        class="work-link__work-icon"
+        kind="bug"
+      /><span v-else>{{ item.type || "Work item" }} </span>
+      <span class="work-link__number">#{{ item.id }}{{ fullTitle }}</span>
+    </span>
+    <slot
+      ><span class="work-link__separator"> · </span
+      ><span class="work-link__estimate">{{ estimate }}</span></slot
+    >
+    <ProgressMark v-if="!full && !mosaic" :items="[item]" />
   </SafeLink>
 </template>
 <style scoped>
@@ -96,25 +109,43 @@ const fullTitle = computed(() =>
   inline-size: 1rem;
   block-size: 1rem;
   display: inline-block;
-  vertical-align: -0.1875rem;
-  margin-inline-end: 0.3125rem;
+  flex: none;
 }
 .work-link {
   position: relative;
 }
 .work-link--badge {
-  display: inline-block;
-  padding: var(--space-1) 0.375rem 0.5625rem;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) 0.375rem;
   border: 1px solid transparent;
   border-radius: 0.3125rem;
   text-decoration: none;
   font: 0.75rem var(--font-mono, Consolas, monospace);
+  line-height: 1.4;
+}
+.work-link__identity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+.work-link__separator {
+  margin-inline: var(--space-1);
+  flex: none;
+}
+.work-link--progress {
+  padding-block-end: 0.5625rem;
 }
 .work-link__type-frame {
   position: absolute;
   inset: 0;
   pointer-events: none;
   border-radius: inherit;
+}
+.work-link__type-outline {
+  width: calc(100% - 1px);
+  height: calc(100% - 1px);
 }
 .work-link--mosaic {
   display: grid;
@@ -131,6 +162,16 @@ const fullTitle = computed(() =>
 .work-link--compact {
   font-size: 0.625rem;
   padding: var(--space-1);
+}
+.work-link--badge.work-link--bug {
+  color: var(--red);
+}
+.work-link--mosaic.work-link--bug {
+  border-color: var(--red);
+  color: var(--canvas-text);
+}
+.work-link--mosaic.work-link--bug .work-link__work-icon {
+  color: var(--red);
 }
 @media (forced-colors: active) {
   .work-link--badge:not(.work-link--mosaic) {
