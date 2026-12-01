@@ -227,6 +227,9 @@ try {
   assert.equal(activity.sources[0]?.organization, "synthetic");
   const avatars = z
     .object({
+      readAvatarThreads: z.custom<
+        typeof import("../provider/avatars.mjs").readAvatarThreads
+      >((value) => typeof value === "function"),
       createAvatarCache: z.custom<
         (
           directory: string,
@@ -358,6 +361,25 @@ try {
     displayName: "Synthetic reviewer",
     _links: { avatar: { href: azureAvatarSource } },
   };
+  const syntheticThreadSource =
+    "https://dev.azure.com/synthetic/project/_apis/git/repositories/repo/pullRequests/1/threads?api-version=7.1";
+  const syntheticThreadMetadata = await avatars.readAvatarThreads(
+    syntheticThreadSource,
+    (source) => {
+      if (source === syntheticThreadSource)
+        return Promise.resolve(
+          new Response(new Uint8Array(2097153), {
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      assert.equal(
+        source,
+        syntheticThreadSource.replace("/threads?", "/threads/1/comments/1?"),
+      );
+      return Promise.resolve(Response.json({ id: 1, author: syntheticAuthor }));
+    },
+    [{ threadId: "1", commentId: "1" }],
+  );
   const syntheticSnapshot = {
     config: null,
     columns,
@@ -387,7 +409,7 @@ try {
               })),
             },
           ],
-          [{ id: 1, comments: [{ id: 1, author: syntheticAuthor }] }],
+          syntheticThreadMetadata,
         ),
         evidence: { threads: { active: 1, other: 0 } },
         checks: Object.fromEntries(

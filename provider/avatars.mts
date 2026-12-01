@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
+import {
+    commentAvatarThread,
+    type CommentAvatarReference,
+} from "./evidence.mjs";
 
 const execute = promisify(execFile);
 const tokenSchema = z.object({
@@ -26,6 +30,7 @@ const threadPageSchema = z.object({ value: z.array(z.unknown()) });
 type Token = z.infer<typeof tokenSchema>;
 type CachedImage = z.infer<typeof cacheSchema>;
 type FetchImage = (source: string, options?: RequestInit) => Promise<Response>;
+class AvatarMetadataSizeError extends Error {}
 
 function fetchAvatarImage(source: string, options: RequestInit = {}) {
     const timeout = AbortSignal.timeout(8000);
@@ -191,7 +196,7 @@ export function avatarUrl(value: string) {
 async function readResponseBytes(
     body: ReadableStream<Uint8Array>,
     maximum: number,
-    message: string,
+    failure: Error,
 ) {
     const reader = body.getReader();
     const chunks: Uint8Array[] = [];
@@ -203,7 +208,7 @@ async function readResponseBytes(
             size += chunk.value.length;
             if (size > maximum) {
                 await reader.cancel();
-                throw new Error(message);
+                throw failure;
             }
             chunks.push(chunk.value);
         }
@@ -213,10 +218,7 @@ async function readResponseBytes(
     return Buffer.concat(chunks);
 }
 
-export async function readAvatarThreads(
-    source: string,
-    fetchImage: FetchImage,
-) {
+async function readAvatarMetadata(source: string, fetchImage: FetchImage) {
     const response = await fetchImage(avatarUrl(source), {
         redirect: "manual",
         headers: { Accept: "application/json" },
@@ -233,10 +235,44 @@ export async function readAvatarThreads(
     const bytes = await readResponseBytes(
         response.body,
         2097152,
-        "Comment photo metadata exceeds 2 MiB.",
+        new AvatarMetadataSizeError("Comment photo metadata exceeds 2 MiB."),
     );
-    return threadPageSchema.parse(JSON.parse(bytes.toString("utf8")) as unknown)
-        .value;
+    return JSON.parse(bytes.toString("utf8")) as unknown;
+}
+
+export async function readAvatarThreads(
+    source: string,
+    fetchImage: FetchImage,
+    references: CommentAvatarReference[] = [],
+) {
+    try {
+        return threadPageSchema.parse(
+            await readAvatarMetadata(source, fetchImage),
+        ).value;
+    } catch (error) {
+        if (!(error instanceof AvatarMetadataSizeError) || !references.length)
+            throw error;
+    }
+    const threads = [];
+    for (const reference of references) {
+        if (
+            ![reference.threadId, reference.commentId].every((id) =>
+                /^\d+$/.test(id),
+            )
+        )
+            throw new Error(
+                "Comment photo metadata requires numeric thread/comment identifiers.",
+            );
+        const url = new URL(source);
+        url.pathname += `/${encodeURIComponent(reference.threadId)}/comments/${encodeURIComponent(reference.commentId)}`;
+        threads.push(
+            commentAvatarThread(
+                reference,
+                await readAvatarMetadata(url.href, fetchImage),
+            ),
+        );
+    }
+    return threads;
 }
 
 export function createAvatarCache(
@@ -323,7 +359,7 @@ export function createAvatarCache(
         const bytes = await readResponseBytes(
             response.body,
             524288,
-            "Avatar image exceeds 512 KiB.",
+            new Error("Avatar image exceeds 512 KiB."),
         );
         if (!validate(bytes))
             throw new Error("Avatar response is not a valid image.");

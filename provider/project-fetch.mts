@@ -2,6 +2,7 @@ import * as z from "zod/mini";
 import {
     classify,
     commentAuthors,
+    missingCommentAvatarReferences,
     evidenceDetails,
     light,
     reviewParticipants,
@@ -9,6 +10,7 @@ import {
     prUrl,
     retainChecks,
 } from "./model.mjs";
+import type { CommentAvatarReference } from "./evidence.mjs";
 
 const text = z.nullish(z.string());
 const scopeSchema = z.looseObject({
@@ -117,7 +119,10 @@ const errorMessage = (error: unknown) =>
 export function createProjectFetcher(
     call: Call,
     fetchWorkItems: WorkItems,
-    fetchAvatarThreads?: (source: string) => Promise<unknown>,
+    fetchAvatarThreads?: (
+        source: string,
+        references: CommentAvatarReference[],
+    ) => Promise<unknown>,
 ) {
     return async function fetchProject(
         configInput: unknown,
@@ -312,7 +317,13 @@ export function createProjectFetcher(
                                 authors = commentAuthors(
                                     pr,
                                     threads,
-                                    await fetchAvatarThreads(source),
+                                    await fetchAvatarThreads(
+                                        source,
+                                        missingCommentAvatarReferences(
+                                            pr,
+                                            threads,
+                                        ),
+                                    ),
                                 );
                             } catch (error) {
                                 errors.push(

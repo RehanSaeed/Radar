@@ -107,7 +107,14 @@ export function light(
     return { color, text, detail, ...(url ? { url } : {}) };
 }
 
-export function commentAuthors(
+export type CommentAvatarReference = {
+    /** Thread containing the representative comment for an author. */
+    threadId: string;
+    /** Comment identifier within that thread. */
+    commentId: string;
+};
+
+function collectCommentAuthors(
     prInput: unknown,
     threadInput: unknown,
     avatarInput: unknown = [],
@@ -128,7 +135,12 @@ export function commentAuthors(
     );
     const authors = new Map<
         string,
-        { name: string; count: number; avatarUrl: string | null }
+        {
+            name: string;
+            count: number;
+            avatarUrl: string | null;
+            reference: CommentAvatarReference | null;
+        }
     >();
     for (const thread of threads) {
         if (thread.isDeleted || thread.status !== "Active") continue;
@@ -163,17 +175,60 @@ export function commentAuthors(
                     name,
                     count: 0,
                     avatarUrl: avatar,
+                    reference: null,
                 });
             }
             const entry = authors.get(key);
             if (!entry) throw new Error("Unable to record comment author.");
             entry.avatarUrl ||= avatar;
+            if (!entry.reference && thread.id != null && comment.id != null)
+                entry.reference = {
+                    threadId: String(thread.id),
+                    commentId: String(comment.id),
+                };
             entry.count++;
         }
     }
     return [...authors.values()].sort(
         (a, b) => b.count - a.count || a.name.localeCompare(b.name),
     );
+}
+
+export function commentAuthors(
+    prInput: unknown,
+    threadInput: unknown,
+    avatarInput: unknown = [],
+) {
+    return (
+        collectCommentAuthors(prInput, threadInput, avatarInput)?.map(
+            ({ name, count, avatarUrl }) => ({ name, count, avatarUrl }),
+        ) || null
+    );
+}
+
+export function missingCommentAvatarReferences(
+    prInput: unknown,
+    threadInput: unknown,
+) {
+    return (collectCommentAuthors(prInput, threadInput) || []).flatMap(
+        ({ avatarUrl, reference }) =>
+            !avatarUrl && reference ? [reference] : [],
+    );
+}
+
+export function commentAvatarThread(
+    reference: CommentAvatarReference,
+    input: unknown,
+) {
+    const comment = z.parse(commentSchema, input);
+    if (comment.id == null || String(comment.id) !== reference.commentId)
+        throw new Error(
+            "Comment photo metadata returned an unexpected comment.",
+        );
+    return {
+        id: reference.threadId,
+        comments: [{ id: comment.id, author: comment.author }],
+    };
 }
 
 export function reviewParticipants(prInput: unknown) {
