@@ -44,7 +44,7 @@ it("shows the summary status below the title and offers a compact report action"
     global,
   });
   expect(card.get(".chat-card__summary-text").text()).toBe(
-    "Agent replies are not available in Radar yet; no summary can be displayed.",
+    "Agent reply text unavailable.",
   );
   const action = card.get(".chat-card__summary-action");
   const button = action.get("button");
@@ -76,8 +76,8 @@ it("explains when report-only messaging and the summary request are unavailable"
   expect(
     card.get(".chat-card__summary-action button").attributes("disabled"),
   ).toBe("");
-  expect(card.get(".chat-card__summary-text").text()).toContain(
-    "This Copilot host does not expose chat messaging.",
+  expect(card.get(".chat-card__summary-text").text()).toBe(
+    "Chat messaging unavailable.",
   );
 });
 

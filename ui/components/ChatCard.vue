@@ -53,10 +53,10 @@ const summaryReason = computed(() => {
 });
 const summaryMessage = computed(() =>
   !actions.messaging
-    ? "This Copilot host does not expose chat messaging. A summary request is unavailable."
+    ? "Chat messaging unavailable."
     : !summaryTargetVerified.value
-      ? "No verified chat target is available; refresh before requesting a summary."
-      : "Agent replies are not available in Radar yet; no summary can be displayed.",
+      ? "Refresh to verify this chat."
+      : "Agent reply text unavailable.",
 );
 const summaryTip = computed<Tooltip>(() => ({
   source: "Agent action",
@@ -246,7 +246,7 @@ const requestSummary = (button: HTMLButtonElement) => {
   background: var(--canvas-background);
 }
 .chat-card__top {
-  padding: var(--card-inset) var(--card-inset) var(--space-4);
+  padding: var(--card-inset) var(--card-inset) var(--space-3);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: flex-start;
