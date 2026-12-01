@@ -5,6 +5,7 @@ import {
     validateConfig,
 } from "./model.mjs";
 import type { GithubApi } from "./github-pr.mjs";
+import { unresolvedPrAssociations } from "./discovery.mjs";
 
 const text = z.nullish(z.string());
 const chatSchema = z.looseObject({ id: text, url: text });
@@ -135,6 +136,7 @@ export function createRefreshController(
     organizationBackoff: Map<string | undefined, number>,
     github?: GithubRefreshAdapters,
     discoverProjectData?: ProjectDiscovery,
+    checkConnectors?: (providers: string[]) => Promise<string[]>,
 ) {
     return async function refresh(
         id: string,
@@ -183,6 +185,29 @@ export function createRefreshController(
             const rows: z.infer<typeof resultSchema>["rows"] = [];
             const workItems: z.infer<typeof resultSchema>["workItems"] = [];
             const errors: string[] = [];
+            if (checkConnectors) {
+                try {
+                    const configured = projects.filter(
+                        (project) =>
+                            project.organization ||
+                            project.prs.length ||
+                            project.workItemIds.length,
+                    );
+                    errors.push(
+                        ...(await checkConnectors(
+                            configured.length
+                                ? configured.map((project) =>
+                                      project.provider === "github"
+                                          ? "github"
+                                          : "azureDevops",
+                                  )
+                                : ["azureDevops", "github"],
+                        )),
+                    );
+                } catch (error) {
+                    errors.push(`MCP prerequisites: ${errorMessage(error)}`);
+                }
+            }
             let groups = old.groups || [];
             let discoveryItems: unknown[] | null = null;
             let discoveryFailed = false;
@@ -379,6 +404,8 @@ export function createRefreshController(
                 byUrl.set(row.url, row);
             }
             const uniqueRows = [...byUrl.values()];
+            if (!discoveryFailed)
+                errors.push(...unresolvedPrAssociations(groups, uniqueRows));
             const uniqueItems = [
                 ...new Map(workItems.map((item) => [item.url, item])).values(),
             ];

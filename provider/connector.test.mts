@@ -1,6 +1,52 @@
 import { expect, test } from "vitest";
-import { createConnectorCall } from "./connector.mjs";
+import {
+    createConnectorCall,
+    createConnectorDiagnostics,
+} from "./connector.mjs";
 import { createRequestScheduler } from "./requests.mjs";
+
+test("checks live tool availability without claiming to verify authentication", async () => {
+    const servers: string[] = [];
+    const inspect = createConnectorDiagnostics(
+        (server) => {
+            servers.push(server);
+            return Promise.resolve({ tools: [{ name: "read_pr" }] });
+        },
+        { synthetic: { serverName: "synthetic", readTools: ["read_pr"] } },
+    );
+    expect(await inspect(["synthetic", "synthetic"])).toEqual([
+        {
+            serverName: "synthetic",
+            missingTools: [],
+            authentication: "unverified",
+            errors: [],
+        },
+    ]);
+    expect(servers).toEqual(["synthetic"]);
+});
+
+test("distinguishes missing MCP tools from server failures and preserves the exact reason", async () => {
+    const inspect = createConnectorDiagnostics(
+        (server) =>
+            server === "missing-tools"
+                ? Promise.resolve({ tools: [] })
+                : Promise.reject(new Error("Native sign-in required")),
+        {
+            first: { serverName: "missing-tools", readTools: ["read_pr"] },
+            second: { serverName: "disconnected", readTools: ["read_pr"] },
+        },
+    );
+    const result = await inspect(["first", "second"]);
+    expect(result[0].errors).toEqual([
+        expect.stringContaining("missing required read tools: read_pr"),
+    ]);
+    expect(result[1].errors).toEqual([
+        expect.stringContaining(
+            "disconnected MCP tool discovery failed: Native sign-in required",
+        ),
+    ]);
+    expect(result[1].authentication).toBe("unverified");
+});
 
 test("retries interrupted reads and preserves parsed connector results", async () => {
     let attempts = 0;

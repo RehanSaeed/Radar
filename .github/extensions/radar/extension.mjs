@@ -9,7 +9,7 @@ import { readGithubActivity } from "./github.mjs";
 import { dependencies } from "./dependencies.mjs";
 import { createGithubProjectFetcher, discoverGithubPrs } from "./github-fetch.mjs";
 import { createWorkItemFetcher } from "./work-fetch.mjs";
-import { createConnectorCall } from "./connector.mjs";
+import { createConnectorCall, createConnectorDiagnostics } from "./connector.mjs";
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
 import { createGithubActivityCache } from "./github-cache.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
@@ -40,13 +40,14 @@ const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const fetchProject = createProjectFetcher(call, fetchWorkItems);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
+const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.mcp.listTools({ serverName }), dependencies);
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
 const fetchGithubProject = createGithubProjectFetcher((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args }));
 const refresh = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
     sessionPrs: (source, items) => discoverGithubPrs(source, items, session.sessionId),
     fetchProject: fetchGithubProject,
-}, discoverProjects.data);
+}, discoverProjects.data, async providers => (await inspectConnectors(providers)).flatMap(result => result.errors));
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
@@ -115,8 +116,8 @@ session = await joinSession({
             actions: [
                 {
                     name: "get_dependencies",
-                    description: "List MCP server and tool prerequisites; users must install and connect them separately.",
-                    handler: async () => dependencies,
+                    description: "Inspect live MCP tool availability and list prerequisites. Tool availability does not verify authentication or repository access; users must install and connect servers separately.",
+                    handler: async () => ({ ...dependencies, diagnostics: await inspectConnectors(Object.keys(dependencies)) }),
                 },
                 {
                     name: "record_presence",

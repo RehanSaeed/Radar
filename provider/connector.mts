@@ -34,6 +34,56 @@ type Invoke = (
 ) => Promise<unknown>;
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
+const toolsSchema = z.looseObject({
+    tools: z.array(z.looseObject({ name: z.string() })),
+});
+
+export function createConnectorDiagnostics(
+    listTools: (serverName: string) => Promise<unknown>,
+    dependencies: Partial<
+        Record<string, { serverName: string; readTools: string[] }>
+    >,
+) {
+    return async (providers: string[]) =>
+        Promise.all(
+            [...new Set(providers)].map(async (provider) => {
+                const dependency = dependencies[provider];
+                if (!dependency)
+                    throw new Error(
+                        `Unknown connector dependency: ${provider}`,
+                    );
+                try {
+                    const { tools } = z.parse(
+                        toolsSchema,
+                        await listTools(dependency.serverName),
+                    );
+                    const names = new Set(tools.map((tool) => tool.name));
+                    const missingTools = dependency.readTools.filter(
+                        (name) => !names.has(name),
+                    );
+                    return {
+                        serverName: dependency.serverName,
+                        missingTools,
+                        authentication: "unverified",
+                        errors: missingTools.length
+                            ? [
+                                  `${dependency.serverName} MCP is missing required read tools: ${missingTools.join(", ")}. Check the server's enabled tools in Copilot settings. Tool availability does not verify account or repository access.`,
+                              ]
+                            : [],
+                    };
+                } catch (error) {
+                    return {
+                        serverName: dependency.serverName,
+                        authentication: "unverified",
+                        errors: [
+                            `${dependency.serverName} MCP tool discovery failed: ${errorMessage(error)}. Check this server in Customize > Installed or the project's Repository customizations > MCP servers; use its Sign in action if authentication is requested.`,
+                        ],
+                    };
+                }
+            }),
+        );
+}
+
 const thrownToolSignal = (error: unknown) => {
     const parsed = z.safeParse(thrownResponseSchema, error);
     const headers = parsed.success
