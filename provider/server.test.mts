@@ -2,12 +2,13 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { get } from "node:http";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { startDashboardServer } from "./server.mjs";
 
 test("protects the loopback API and restricts avatar sources to the dashboard", async () => {
     const directory = await mkdtemp(join(tmpdir(), "radar-server-"));
     const source = "https://avatars.githubusercontent.com/u/123";
+    const setReady = vi.fn(() => Promise.resolve({ verified: true }));
     const cachedAvatar = Object.assign(
         () => Promise.resolve({ type: "image/png", content: "YWJj" }),
         {
@@ -30,6 +31,7 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         githubActivity: () => Promise.resolve({}),
         readActivity: () => Promise.resolve({}),
         setAutocomplete: () => Promise.resolve({}),
+        setReady,
         requestEstimates: () => Promise.resolve({}),
         requestFix: () => Promise.resolve({}),
         avatarRequest: () => Promise.resolve(),
@@ -65,6 +67,24 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             "x-dashboard-token": token || "",
             "content-type": "application/json",
         };
+        expect(
+            (
+                await fetch(new URL("ready", entry.url), {
+                    method: "POST",
+                    body: JSON.stringify({ url: "synthetic" }),
+                })
+            ).status,
+        ).toBe(403);
+        expect(setReady).not.toHaveBeenCalled();
+        const ready = await fetch(new URL("ready", entry.url), {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ url: "synthetic" }),
+        });
+        expect(await ready.json()).toEqual({ verified: true });
+        expect(setReady).toHaveBeenCalledWith("dashboard", {
+            url: "synthetic",
+        });
         expect(
             (await fetch(new URL("state", entry.url), { headers })).status,
         ).toBe(200);

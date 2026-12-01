@@ -7,7 +7,12 @@ import { prepareFixRequest } from "../provider/fixes.mjs";
 import { errorMessage, request } from "./client";
 import type { Chat, FixKind, Row, Snapshot, WorkItem } from "./contracts";
 import { hideTooltip } from "./tooltip";
-import { autocompleteSchema, receiptSchema, snapshotSchema } from "./schemas";
+import {
+  autocompleteSchema,
+  readySchema,
+  receiptSchema,
+  snapshotSchema,
+} from "./schemas";
 export interface Confirmation {
   /** Confirmation heading describing the exact proposed action. */
   title: string;
@@ -30,7 +35,7 @@ export interface Confirmation {
   /** Reviewed request payload, including expected revision or item scope. */
   body: object;
   /** Supported control, icon or issue kind selecting its behavior. */
-  kind: "estimates" | "fix" | "autocomplete";
+  kind: "estimates" | "fix" | "autocomplete" | "ready";
 }
 export const createActions = (
   state: Ref<Snapshot | undefined>,
@@ -136,20 +141,44 @@ export const createActions = (
         },
       });
     },
+    ready(row: Row, button: HTMLButtonElement) {
+      open({
+        kind: "ready",
+        title: "Mark draft ready for review?",
+        description: `PR #${String(row.id)} — ${row.title}. This publishes the draft for review and may notify reviewers, trigger policies or allow an existing auto-merge setting to merge the PR. The provider checks permissions. The PR head and draft state are rechecked before the update, but may change between the check and the write.`,
+        result: "",
+        confirmLabel: "Mark ready for review",
+        finished: false,
+        returnId: button.id,
+        path: "/ready",
+        body: { url: row.url, expectedHead: row.head },
+      });
+    },
     async confirm() {
       const dialog = actions.dialog;
       if (!dialog || actions.busy || dialog.finished) return;
       actions.busy = true;
       dialog.result =
-        dialog.kind === "autocomplete"
-          ? "Requesting the update through your Azure DevOps connection..."
-          : "Submitting the request to Copilot...";
+        dialog.kind === "ready"
+          ? "Requesting the update through the PR provider..."
+          : dialog.kind === "autocomplete"
+            ? "Requesting the update through your Azure DevOps connection..."
+            : "Submitting the request to Copilot...";
       try {
         if (dialog.kind === "autocomplete") {
           await request(dialog.path, autocompleteSchema, "POST", dialog.body);
           // Read the confirmed setting rather than guessing from the request.
           state.value = await request("/state", snapshotSchema);
           dialog.result = "Azure DevOps confirmed the auto-complete update.";
+        } else if (dialog.kind === "ready") {
+          await request(dialog.path, readySchema, "POST", dialog.body);
+          dialog.result =
+            "The provider confirmed the PR is ready for review. Refresh to update its evidence.";
+          try {
+            state.value = await request("/state", snapshotSchema);
+          } catch (error) {
+            dialog.result += ` Dashboard state could not be reloaded: ${errorMessage(error)}.`;
+          }
         } else {
           const receipt = await request(
             dialog.path,
@@ -171,8 +200,8 @@ export const createActions = (
       } catch (error) {
         dialog.result =
           errorMessage(error) +
-          (dialog.kind === "autocomplete"
-            ? " No automatic retry will be made. Verify the setting in Azure DevOps before another attempt."
+          (dialog.kind === "autocomplete" || dialog.kind === "ready"
+            ? " No automatic retry will be made. Verify the PR in its provider before another attempt."
             : " No automatic retry will be made. Check the target chat before sending another request.");
       } finally {
         actions.busy = false;

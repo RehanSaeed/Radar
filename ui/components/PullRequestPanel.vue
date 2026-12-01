@@ -22,6 +22,7 @@ const parts = computed(() => {
 const columns = computed(() =>
   visibleColumns(props.row.checks, props.state.columns),
 );
+const draft = computed(() => props.row.status.toLowerCase() === "draft");
 </script>
 <template>
   <div class="pull-request-panel">
@@ -34,6 +35,7 @@ const columns = computed(() =>
         :href="row.url"
         >#{{ row.id }} · {{ row.title }}</SafeLink
       >
+      <ReadyButton v-if="draft" :row="row" />
     </div>
     <div v-if="presentation.conflict" class="pull-request-panel__warning">
       <SignalIcon kind="diff" /><span>Merge conflicts</span>
