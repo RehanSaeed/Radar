@@ -3,6 +3,8 @@ import * as z from "zod/mini";
 const configSchema = z.looseObject({
     title: z.string(),
     projects: z.optional(z.unknown()),
+    provider: z.optional(z.unknown()),
+    account: z.optional(z.unknown()),
     organization: z.optional(z.unknown()),
     project: z.optional(z.unknown()),
     repository: z.optional(z.unknown()),
@@ -11,11 +13,15 @@ const configSchema = z.looseObject({
 });
 const prsSchema = z.array(
     z.looseObject({
-        id: z.number().check(z.int(), z.minimum(1)),
+        id: z
+            .number()
+            .check(z.int(), z.minimum(1), z.maximum(Number.MAX_SAFE_INTEGER)),
         ui: z.optional(z.boolean()),
     }),
 );
-const workItemIdsSchema = z.array(z.number().check(z.int(), z.minimum(1)));
+const workItemIdsSchema = z.array(
+    z.number().check(z.int(), z.minimum(1), z.maximum(Number.MAX_SAFE_INTEGER)),
+);
 
 export function validateConfig(input: unknown) {
     const parsed = z.safeParse(configSchema, input);
@@ -27,8 +33,46 @@ export function validateConfig(input: unknown) {
         if (!projects.success || projects.data.length > 20)
             throw new Error("Supply up to 20 project data sources.");
         for (const project of projects.data) validateConfig(project);
+        const githubRepos = projects.data
+            .filter(
+                (project) =>
+                    project !== null &&
+                    typeof project === "object" &&
+                    "provider" in project &&
+                    project.provider === "github",
+            )
+            .map((project) => {
+                const source = project as {
+                    organization?: unknown;
+                    repository?: unknown;
+                };
+                return `${String(source.organization)}/${String(source.repository)}`.toLowerCase();
+            });
+        if (new Set(githubRepos).size !== githubRepos.length)
+            throw new Error("Select only one GitHub account per repository.");
         return config;
     }
+    if (config.provider === "github") {
+        const username = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+        if (
+            typeof config.account !== "string" ||
+            !username.test(config.account) ||
+            typeof config.organization !== "string" ||
+            !username.test(config.organization) ||
+            typeof config.repository !== "string" ||
+            !/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/.test(config.repository) ||
+            !Array.isArray(config.prs) ||
+            config.prs.length > 0 ||
+            !Array.isArray(config.workItemIds) ||
+            config.workItemIds.length > 0
+        )
+            throw new Error(
+                "Select a GitHub account, owner and repository; GitHub PR associations come from Copilot session metadata.",
+            );
+        return config;
+    }
+    if (config.provider && config.provider !== "azure-devops")
+        throw new Error("Unsupported PR provider.");
     const prs = z.safeParse(prsSchema, config.prs);
     const workItemIds = z.safeParse(workItemIdsSchema, config.workItemIds);
     const hasRecords =

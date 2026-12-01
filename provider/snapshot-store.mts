@@ -13,6 +13,13 @@ const text = z.nullish(z.string());
 const chatSchema = z.looseObject({ id: text, url: text });
 const groupSchema = z.looseObject({
     id: z.string(),
+    name: z.string(),
+    kind: z.string(),
+    url: text,
+    chats: z.array(chatSchema),
+});
+const persistedGroupSchema = z.looseObject({
+    id: z.string(),
     name: z.optional(z.string()),
     kind: z.optional(z.string()),
     url: text,
@@ -28,7 +35,13 @@ const checkSchema = z.looseObject({
     refreshError: z.optional(z.string()),
     blockingCount: z.optional(z.number()),
 });
-const scopeSchema = z.looseObject({ organization: text });
+const scopeSchema = z.looseObject({
+    provider: text,
+    account: text,
+    organization: text,
+    project: text,
+    repository: text,
+});
 const rowSchema = z.looseObject({
     url: z.string(),
     title: text,
@@ -37,6 +50,7 @@ const rowSchema = z.looseObject({
     refreshError: text,
     head: text,
     observedAt: text,
+    lastAttemptedAt: text,
     workItemIds: z.nullish(z.array(z.number())),
     scope: z.nullish(scopeSchema),
     checks: z.nullish(z.partialRecord(z.string(), checkSchema)),
@@ -49,7 +63,10 @@ const itemSchema = z.looseObject({
     stale: z.optional(z.boolean()),
 });
 const sourceSchema = z.looseObject({
+    provider: text,
+    account: text,
     organization: text,
+    repository: text,
     workItemIds: z.nullish(z.array(z.number())),
 });
 const configSchema = z.extend(sourceSchema, {
@@ -62,12 +79,13 @@ const snapshotSchema = z.looseObject({
     config: z.nullish(configSchema),
     rows: z.nullish(z.array(rowSchema)),
     workItems: z.nullish(z.array(itemSchema)),
-    groups: z.optional(z.array(groupSchema)),
+    groups: z.optional(z.array(persistedGroupSchema)),
     errors: z.nullish(z.array(z.string())),
     updatedAt: text,
     nextRefreshAt: z.nullish(z.number()),
     autoRefreshEnabled: z.optional(z.boolean()),
     githubActivity: z.optional(z.unknown()),
+    githubCooldowns: z.optional(z.record(z.string(), z.number())),
 });
 const backupSchema = z.looseObject({
     rows: z.nullish(z.array(rowSchema)),
@@ -87,6 +105,15 @@ const missing = (error: unknown) =>
     typeof error === "object" &&
     "code" in error &&
     error.code === "ENOENT";
+const rowBackupKey = (row: z.infer<typeof rowSchema>) => {
+    if (row.scope?.provider === "github")
+        return [
+            row.url.toLowerCase(),
+            "github",
+            row.scope.account?.toLowerCase() || "",
+        ].join("|");
+    return row.url;
+};
 
 export function createSnapshotStore(
     filePath: (id: string) => string,
@@ -100,11 +127,18 @@ export function createSnapshotStore(
     async function load(id: string) {
         try {
             const data = z.parse(snapshotSchema, await readJson(filePath(id)));
-            data.groups = dashboardGroups({
-                ...data,
-                rows: data.rows || [],
-                config: data.config || null,
-            });
+            data.groups = z.parse(
+                z.array(groupSchema),
+                dashboardGroups({
+                    ...data,
+                    rows: data.rows || [],
+                    config: data.config || null,
+                }).map((group) => ({
+                    ...group,
+                    name: group.name || "Untitled group",
+                    kind: group.kind || "No exposed project association",
+                })),
+            );
             if (
                 data.rows?.some(
                     (row) => row.status === "Unavailable" || row.stale,
@@ -119,7 +153,7 @@ export function createSnapshotStore(
                         if (row.status !== "Unavailable" && !row.stale)
                             continue;
                         const last = backup.rows?.find(
-                            (item) => item.url === row.url,
+                            (item) => rowBackupKey(item) === rowBackupKey(row),
                         );
                         if (!last) continue;
                         const checks = retainChecks(
@@ -129,7 +163,12 @@ export function createSnapshotStore(
                             last.observedAt || backup.updatedAt || undefined,
                             last.head || undefined,
                         );
+                        const sessions = row.sessions ?? last.sessions;
+                        const lastAttemptedAt =
+                            row.lastAttemptedAt ?? last.lastAttemptedAt;
                         Object.assign(row, last, {
+                            ...(sessions ? { sessions } : {}),
+                            ...(lastAttemptedAt ? { lastAttemptedAt } : {}),
                             checks,
                             stale: true,
                             refreshError:
@@ -153,7 +192,7 @@ export function createSnapshotStore(
                     for (const row of data.rows || []) {
                         if (row.status !== "Unavailable") continue;
                         const last = backup.rows?.find(
-                            (item) => item.url === row.url,
+                            (item) => rowBackupKey(item) === rowBackupKey(row),
                         );
                         if (last) {
                             row.title = last.title;
@@ -169,6 +208,8 @@ export function createSnapshotStore(
                         const recovered = backup.workItems
                             .filter((item) =>
                                 sources.some((source) => {
+                                    if (source.provider === "github")
+                                        return false;
                                     if (
                                         source.organization?.toLowerCase() !==
                                         item.scope?.organization?.toLowerCase()
@@ -220,7 +261,11 @@ export function createSnapshotStore(
                     for (const project of data.config?.projects || [
                         data.config,
                     ]) {
-                        if (!project?.organization) continue;
+                        if (
+                            !project?.organization ||
+                            project.provider === "github"
+                        )
+                            continue;
                         const key = project.organization.toLowerCase();
                         organizationBackoff.set(
                             key,
@@ -337,11 +382,11 @@ export function createSnapshotStore(
                 if (!missing(error)) throw error;
             }
             const rows = new Map(
-                (last.rows || []).map((row) => [row.url, row]),
+                (last.rows || []).map((row) => [rowBackupKey(row), row]),
             );
             for (const row of data.rows)
                 if (!row.stale && row.status !== "Unavailable")
-                    rows.set(row.url, row);
+                    rows.set(rowBackupKey(row), row);
             await writeJsonAtomically(backup, {
                 rows: [...rows.values()],
                 updatedAt: data.updatedAt,

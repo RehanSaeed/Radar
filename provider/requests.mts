@@ -13,6 +13,7 @@ interface SchedulerOptions {
 }
 
 interface RefreshProject {
+    provider?: string;
     organization: string;
     project: string;
     repository: string;
@@ -29,9 +30,14 @@ export const refreshInterval = 60000;
 export const workItemRefreshInterval = 600000;
 
 export function prUrl(
-    config: Pick<RefreshProject, "organization" | "project" | "repository">,
+    config: Pick<
+        RefreshProject,
+        "organization" | "project" | "repository" | "provider"
+    >,
     id: number,
 ): string {
+    if (config.provider === "github")
+        return `https://github.com/${encodeURIComponent(config.organization)}/${encodeURIComponent(config.repository)}/pull/${String(id)}`;
     return `https://dev.azure.com/${encodeURIComponent(config.organization)}/${encodeURIComponent(config.project)}/_git/${encodeURIComponent(config.repository)}/pullrequest/${String(id)}`;
 }
 

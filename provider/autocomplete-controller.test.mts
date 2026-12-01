@@ -11,6 +11,7 @@ test("serializes updates and persists the verified state after a fresh load", as
     const gate = new Promise<void>((resolve) => {
         release = resolve;
     });
+
     const writeStarted = new Promise<void>((resolve) => {
         started = resolve;
     });
@@ -82,4 +83,43 @@ test("serializes updates and persists the verified state after a fresh load", as
             },
         ],
     });
+});
+
+test("never sends GitHub auto-merge requests to Azure DevOps", async () => {
+    let calls = 0;
+    const url = "https://github.com/example/repo/pull/1";
+    const controller = createAutocompleteController(
+        () => {
+            calls++;
+            return Promise.resolve({});
+        },
+        () =>
+            Promise.resolve({
+                rows: [
+                    {
+                        id: 1,
+                        url,
+                        scope: {
+                            provider: "github",
+                            organization: "example",
+                            project: "repo",
+                            repository: "repo",
+                        },
+                        checks: {},
+                    },
+                ],
+            }),
+        () => Promise.resolve(),
+        new Map(),
+        new Set(),
+    );
+    await expect(
+        controller("dashboard", {
+            url,
+            enabled: true,
+            expectedEnabled: false,
+            expectedHead: "abc",
+        }),
+    ).rejects.toThrow("Change GitHub auto-merge on GitHub");
+    expect(calls).toBe(0);
 });

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import * as z from "zod/mini";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,6 +100,198 @@ test("respects disabled auto-refresh and cooldown without contacting providers",
     current = { ...current, nextRefreshAt: Date.now() + 60000 };
     expect(await refresh("dashboard", true)).toMatchObject({
         errors: [expect.stringContaining("requested a cooldown")],
+    });
+});
+
+test("resolves GitHub PRs from native discovery and forwards them to the injected fetcher", async () => {
+    let current: unknown = {
+        config: {
+            title: "Synthetic",
+            projects: ["repo", "repo-2"].map((repository) => ({
+                title: "Synthetic source",
+                provider: "github",
+                account: "copilot-user",
+                organization: "example",
+                repository,
+                prs: [],
+                workItemIds: [],
+            })),
+        },
+        rows: [],
+        workItems: [],
+        errors: [],
+        updatedAt: null,
+    };
+    const clientMaps: Map<string, unknown>[] = [];
+    const refresh = createRefreshController(
+        () => Promise.resolve(current),
+        (_id, data) => {
+            current = data;
+            return Promise.resolve();
+        },
+        () => Promise.reject(new Error("ADO fetcher should not run")),
+        () => Promise.reject(new Error("Legacy discovery should not run")),
+        new Map(),
+        new Set(),
+        new Map(),
+        {
+            sessionPrs: (project, items) => {
+                expect(project).toMatchObject({
+                    provider: "github",
+                    organization: "example",
+                });
+                expect(items).toEqual([{ id: "session-1" }]);
+                const source = z.parse(
+                    z.looseObject({ repository: z.string() }),
+                    project,
+                );
+                const id = source.repository === "repo" ? 12 : 13;
+                return [
+                    {
+                        id,
+                        sessions: [
+                            {
+                                id: "session-1",
+                                url: "https://copilot.test/session/1",
+                            },
+                        ],
+                    },
+                ];
+            },
+            fetchProject: (
+                project,
+                _previous,
+                selection,
+                cooldowns,
+                clients,
+            ) => {
+                const source = z.parse(
+                    z.looseObject({
+                        repository: z.string(),
+                        prs: z.array(z.looseObject({ id: z.number() })),
+                    }),
+                    project,
+                );
+                const id = source.repository === "repo" ? 12 : 13;
+                const url = `https://github.com/example/${source.repository}/pull/${String(id)}`;
+                expect(source.prs).toMatchObject([{ id }]);
+                expect(selection.urls.has(url)).toBe(true);
+                cooldowns["copilot-user"] = Date.now() + 50000;
+                clientMaps.push(clients);
+                return Promise.resolve({
+                    rows: [
+                        {
+                            id,
+                            url,
+                            sessions: [
+                                {
+                                    id: "session-1",
+                                    url: "https://copilot.test/session/1",
+                                },
+                            ],
+                            scope: {
+                                provider: "github",
+                                account: "copilot-user",
+                                organization: "example",
+                                repository: source.repository,
+                            },
+                        },
+                    ],
+                    workItems: [],
+                    errors: [],
+                });
+            },
+        },
+        () =>
+            Promise.resolve({
+                groups: [],
+                items: [{ id: "session-1" }],
+            }),
+    );
+
+    const refreshed = await refresh("dashboard", true);
+    expect(refreshed).toMatchObject({
+        rows: [{ id: 12 }, { id: 13 }],
+        errors: [],
+    });
+    expect(
+        z.parse(
+            z.looseObject({
+                githubCooldowns: z.record(z.string(), z.number()),
+            }),
+            refreshed,
+        ).githubCooldowns["copilot-user"],
+    ).toBeGreaterThan(Date.now());
+    expect(clientMaps).toHaveLength(2);
+    expect(clientMaps[0]).toBe(clientMaps[1]);
+});
+
+test("keeps last-known GitHub associations scoped to the selected account on discovery failure", async () => {
+    const url = "https://github.com/example/repo/pull/12";
+    const rows = ["account-a", "account-b"].map((account) => ({
+        id: 12,
+        url,
+        title: account,
+        status: "Open",
+        sessions: [
+            {
+                id: `${account}-session`,
+                url: `https://copilot.test/${account}`,
+            },
+        ],
+        scope: {
+            provider: "github",
+            account,
+            organization: "example",
+            repository: "repo",
+        },
+    }));
+    let current: unknown = {
+        config: {
+            title: "Synthetic",
+            provider: "github",
+            account: "account-a",
+            organization: "example",
+            repository: "repo",
+            prs: [],
+            workItemIds: [],
+        },
+        rows,
+        workItems: [],
+        errors: [],
+        updatedAt: null,
+    };
+    const refresh = createRefreshController(
+        () => Promise.resolve(current),
+        (_id, data) => {
+            current = data;
+            return Promise.resolve();
+        },
+        () => Promise.resolve({ rows: [], workItems: [], errors: [] }),
+        () => Promise.resolve([]),
+        new Map(),
+        new Set(),
+        new Map(),
+        {
+            sessionPrs: () => [],
+            fetchProject: () =>
+                Promise.reject(
+                    new Error("Must not fetch after discovery failure"),
+                ),
+        },
+        () => Promise.reject(new Error("Synthetic discovery failure")),
+    );
+
+    await expect(refresh("dashboard", true)).resolves.toMatchObject({
+        rows: [
+            {
+                id: 12,
+                title: "account-a",
+                scope: { account: "account-a" },
+                stale: true,
+            },
+        ],
+        errors: ["Copilot group discovery: Synthetic discovery failure"],
     });
 });
 

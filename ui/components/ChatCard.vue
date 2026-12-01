@@ -250,6 +250,7 @@ const tabKey = (event: KeyboardEvent, index: number) => {
           association is exposed or configured. Its checks are unknown, not
           passing.
         </p>
+        <p><a href="#pr-setup">Set up PR associations</a></p>
       </div>
     </div>
   </article>

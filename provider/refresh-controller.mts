@@ -4,32 +4,61 @@ import {
     refreshProjectSelection,
     validateConfig,
 } from "./model.mjs";
+import type { GithubApi } from "./github-pr.mjs";
 
 const text = z.nullish(z.string());
+const chatSchema = z.looseObject({ id: text, url: text });
 const projectSchema = z.looseObject({
+    provider: text,
+    account: text,
     organization: text,
     project: text,
     repository: text,
-    prs: z.array(z.looseObject({ id: z.number() })),
+    prs: z.array(
+        z.looseObject({
+            id: z.number(),
+            sessions: z.optional(z.array(chatSchema)),
+        }),
+    ),
     workItemIds: z.array(z.number()),
 });
 const configuredProjectSchema = z.extend(projectSchema, {
+    provider: z.optional(z.string()),
     organization: z.string(),
     project: z.string(),
     repository: z.string(),
 });
+const githubProjectSchema = z.extend(projectSchema, {
+    provider: z.literal("github"),
+    account: z.string(),
+    organization: z.string(),
+    repository: z.string(),
+    discoveryFailed: z.optional(z.boolean()),
+});
 const configSchema = z.looseObject({
     projects: z.nullish(z.array(projectSchema)),
 });
-const chatSchema = z.looseObject({ url: text });
 const groupSchema = z.looseObject({
     id: z.string(),
+    name: z.string(),
+    kind: z.string(),
+    url: text,
     chats: z.array(chatSchema),
 });
 const rowSchema = z.looseObject({
+    id: z.optional(z.number()),
     url: z.string(),
     lastAttemptedAt: text,
     observedAt: text,
+    sessions: z.optional(z.array(chatSchema)),
+    scope: z.nullish(
+        z.looseObject({
+            provider: text,
+            account: text,
+            organization: text,
+            repository: text,
+        }),
+    ),
 });
 const snapshotSchema = z.looseObject({
     config: z.optional(z.unknown()),
@@ -40,6 +69,7 @@ const snapshotSchema = z.looseObject({
     workItemsAttemptedAt: text,
     nextRefreshAt: z.nullish(z.number()),
     autoRefreshEnabled: z.optional(z.boolean()),
+    githubCooldowns: z.optional(z.record(z.string(), z.number())),
 });
 const resultSchema = z.looseObject({
     rows: z.array(
@@ -48,16 +78,52 @@ const resultSchema = z.looseObject({
     workItems: z.array(z.looseObject({ url: text })),
     errors: z.array(z.string()),
 });
-type Selection = ReturnType<typeof refreshProjectSelection>;
+export type RefreshSelection = ReturnType<typeof refreshProjectSelection>;
 type ProjectFetcher = (
     config: unknown,
     previous: unknown,
-    selection: Selection,
+    selection: RefreshSelection,
 ) => Promise<unknown>;
+export type GithubRefreshAdapters = {
+    sessionPrs?: (project: unknown, items: unknown[]) => unknown;
+    fetchProject?: (
+        config: unknown,
+        previous: unknown,
+        selection: RefreshSelection,
+        cooldowns: Record<string, number>,
+        clients: Map<string, Promise<GithubApi>>,
+    ) => Promise<unknown>;
+};
+export type ProjectDiscovery = () => Promise<{
+    groups: unknown;
+    items: unknown;
+}>;
 type Load = (id: string) => Promise<unknown>;
 type Save = (id: string, snapshot: unknown) => Promise<void>;
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
+const githubRowsForProject = (
+    rows: z.infer<typeof rowSchema>[],
+    project: z.infer<typeof projectSchema>,
+    message: string,
+) =>
+    rows
+        .filter(
+            (row) =>
+                row.scope?.provider === "github" &&
+                row.scope.account?.toLowerCase() ===
+                    project.account?.toLowerCase() &&
+                row.scope.organization?.toLowerCase() ===
+                    project.organization?.toLowerCase() &&
+                row.scope.repository?.toLowerCase() ===
+                    project.repository?.toLowerCase(),
+        )
+        .map((row) => ({
+            ...row,
+            sessions: row.sessions || [],
+            stale: true,
+            refreshError: message,
+        }));
 
 export function createRefreshController(
     load: Load,
@@ -67,6 +133,8 @@ export function createRefreshController(
     pending: Map<string, Promise<unknown>>,
     mutatingDashboards: Set<string>,
     organizationBackoff: Map<string | undefined, number>,
+    github?: GithubRefreshAdapters,
+    discoverProjectData?: ProjectDiscovery,
 ) {
     return async function refresh(
         id: string,
@@ -85,10 +153,11 @@ export function createRefreshController(
             ];
             if ((old.nextRefreshAt || 0) > Date.now()) {
                 for (const project of projects)
-                    organizationBackoff.set(
-                        project.organization?.toLowerCase(),
-                        old.nextRefreshAt || 0,
-                    );
+                    if (project.provider !== "github" && project.organization)
+                        organizationBackoff.set(
+                            project.organization.toLowerCase(),
+                            old.nextRefreshAt || 0,
+                        );
                 return {
                     ...old,
                     errors: [
@@ -115,19 +184,108 @@ export function createRefreshController(
             const workItems: z.infer<typeof resultSchema>["workItems"] = [];
             const errors: string[] = [];
             let groups = old.groups || [];
+            let discoveryItems: unknown[] | null = null;
+            let discoveryFailed = false;
             try {
-                groups = z.parse(
-                    z.array(groupSchema),
-                    await discoverProjects(),
-                );
+                if (discoverProjectData) {
+                    const discovery = z.parse(
+                        z.looseObject({
+                            groups: z.array(groupSchema),
+                            items: z.array(z.unknown()),
+                        }),
+                        await discoverProjectData(),
+                    );
+                    groups = discovery.groups;
+                    discoveryItems = discovery.items;
+                } else {
+                    groups = z.parse(
+                        z.array(groupSchema),
+                        await discoverProjects(),
+                    );
+                    discoveryFailed = projects.some(
+                        (project) => project.provider === "github",
+                    );
+                    if (discoveryFailed)
+                        errors.push(
+                            "Copilot discovery returned groups only; GitHub PR associations are unavailable.",
+                        );
+                }
             } catch (error) {
                 errors.push(`Copilot group discovery: ${errorMessage(error)}`);
+                discoveryFailed = true;
             }
+            const cooldowns = { ...(old.githubCooldowns || {}) };
+            const githubClients = new Map<string, Promise<GithubApi>>();
+            const projectSources = projects.map((project) => {
+                if (project.provider !== "github") return project;
+                const source = z.parse(githubProjectSchema, project);
+                let sessionResolverFailed = false;
+                if (discoveryItems && github?.sessionPrs) {
+                    try {
+                        const prs = z.parse(
+                            z.array(
+                                z.looseObject({
+                                    id: z.number(),
+                                    sessions: z.optional(z.array(chatSchema)),
+                                }),
+                            ),
+                            github.sessionPrs(source, discoveryItems),
+                        );
+                        if (prs.length > 30) {
+                            errors.push(
+                                `GitHub ${source.organization}/${source.repository}: more than 30 linked PRs; narrow the selected scope.`,
+                            );
+                            return { ...source, prs: [] };
+                        }
+                        return { ...source, prs };
+                    } catch (error) {
+                        sessionResolverFailed = true;
+                        errors.push(
+                            `GitHub ${source.organization}/${source.repository}: PR association discovery failed: ${errorMessage(error)}`,
+                        );
+                    }
+                }
+                if (
+                    !discoveryFailed &&
+                    discoveryItems &&
+                    !sessionResolverFailed
+                )
+                    errors.push(
+                        `GitHub ${source.organization}/${source.repository}: session PR resolver is unavailable.`,
+                    );
+                const account = source.account.toLowerCase();
+                const organization = source.organization.toLowerCase();
+                const repository = source.repository.toLowerCase();
+                const prs = (old.rows || [])
+                    .filter(
+                        (row) =>
+                            row.scope?.provider === "github" &&
+                            row.scope.account?.toLowerCase() === account &&
+                            row.scope.organization?.toLowerCase() ===
+                                organization &&
+                            row.scope.repository?.toLowerCase() === repository,
+                    )
+                    .flatMap((row) =>
+                        row.id === undefined
+                            ? []
+                            : [
+                                  {
+                                      id: row.id,
+                                      sessions: row.sessions || [],
+                                  },
+                              ],
+                    );
+                return { ...source, prs, discoveryFailed: true };
+            });
             const selection = refreshProjectSelection(
-                projects
+                projectSources
                     .filter((project) => project.prs.length)
                     .map((project) =>
-                        z.parse(configuredProjectSchema, project),
+                        z.parse(configuredProjectSchema, {
+                            ...project,
+                            provider: project.provider || undefined,
+                            project: project.project || "",
+                        }),
                     ),
                 {
                     rows: old.rows?.map((row) => ({
@@ -140,11 +298,66 @@ export function createRefreshController(
                 },
                 manual,
             );
-            for (const project of projects) {
-                const data = z.parse(
-                    resultSchema,
-                    await fetchProject(project, old, selection),
-                );
+            for (const project of projectSources) {
+                let result: unknown;
+                if (project.provider === "github") {
+                    const source = z.parse(githubProjectSchema, project);
+                    if (source.discoveryFailed) {
+                        result = {
+                            rows: githubRowsForProject(
+                                old.rows || [],
+                                source,
+                                "Copilot discovery failed; associations are last-known.",
+                            ).filter((row) =>
+                                source.prs.some((pr) => pr.id === row.id),
+                            ),
+                            workItems: [],
+                            errors: [],
+                        };
+                    } else if (!github?.fetchProject) {
+                        result = {
+                            rows: githubRowsForProject(
+                                old.rows || [],
+                                source,
+                                "GitHub project fetcher is unavailable; showing last-known data.",
+                            ).filter((row) =>
+                                source.prs.some((pr) => pr.id === row.id),
+                            ),
+                            workItems: [],
+                            errors: [
+                                `GitHub ${source.organization}/${source.repository}: project fetcher is unavailable.`,
+                            ],
+                        };
+                    } else {
+                        try {
+                            result = await github.fetchProject(
+                                source,
+                                old,
+                                selection,
+                                cooldowns,
+                                githubClients,
+                            );
+                        } catch (error) {
+                            const message = errorMessage(error);
+                            result = {
+                                rows: githubRowsForProject(
+                                    old.rows || [],
+                                    source,
+                                    message,
+                                ).filter((row) =>
+                                    source.prs.some((pr) => pr.id === row.id),
+                                ),
+                                workItems: [],
+                                errors: [
+                                    `GitHub ${source.organization}/${source.repository}: ${message}`,
+                                ],
+                            };
+                        }
+                    }
+                } else {
+                    result = await fetchProject(project, old, selection);
+                }
+                const data = z.parse(resultSchema, result);
                 rows.push(...data.rows);
                 workItems.push(...data.workItems);
                 errors.push(...data.errors);
@@ -171,11 +384,12 @@ export function createRefreshController(
             ];
             const nextRefreshAt = Math.max(
                 0,
-                ...projects.map(
-                    (project) =>
-                        organizationBackoff.get(
-                            project.organization?.toLowerCase(),
-                        ) || 0,
+                ...projects.map((project) =>
+                    project.provider === "github"
+                        ? 0
+                        : organizationBackoff.get(
+                              project.organization?.toLowerCase(),
+                          ) || 0,
                 ),
             );
             const workItemsAttemptedAt = selection.refreshWorkItems
@@ -190,6 +404,7 @@ export function createRefreshController(
                 startedAt,
                 updatedAt: new Date().toISOString(),
                 nextRefreshAt,
+                githubCooldowns: cooldowns,
                 workItemsAttemptedAt,
             };
             await save(id, data);

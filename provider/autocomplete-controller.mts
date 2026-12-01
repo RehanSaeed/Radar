@@ -12,6 +12,7 @@ const rowSchema = z.looseObject({
     url: z.string(),
     scope: z.nullish(
         z.looseObject({
+            provider: z.optional(z.string()),
             organization: z.string(),
             project: z.string(),
             repository: z.string(),
@@ -63,6 +64,8 @@ export function createAutocompleteController(
                     "This PR is not part of the configured dashboard.",
                 );
             const scope = row.scope;
+            if (scope.provider === "github")
+                throw new Error("Change GitHub auto-merge on GitHub.");
             const read = () =>
                 call("repo_pull_request", {
                     action: "get",

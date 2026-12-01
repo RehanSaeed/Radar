@@ -53,7 +53,7 @@ export function createProjectDiscoverer(
     sessionId: () => string,
     readActivity: ReturnType<typeof createActivityReader>,
 ) {
-    return async function discoverProjects() {
+    const discoverData = async () => {
         const available = z.parse(metadataSchema, await metadata());
         if (
             !available.tools?.some(
@@ -64,7 +64,8 @@ export function createProjectDiscoverer(
                 "This Copilot host does not expose session discovery. Configure chat links explicitly.",
             );
         const result = await execute("list_sessions_and_chats", {});
-        const groups = groupSessions(parseNativeResult(result), sessionId());
+        const items = parseNativeResult(result);
+        const groups = groupSessions(items, sessionId());
         if (
             available.tools.some((tool) => tool.name === "get_sessions_status")
         ) {
@@ -77,6 +78,9 @@ export function createProjectDiscoverer(
                     Object.assign(chat, entry || chatActivity(null));
                 }
         }
-        return groups;
+        return { groups, items };
     };
+    const discoverProjects = async () => (await discoverData()).groups;
+    discoverProjects.data = discoverData;
+    return discoverProjects;
 }

@@ -18,11 +18,35 @@ const responseSchema = z.looseObject({
         ),
     ),
 });
+const thrownResponseSchema = z.looseObject({
+    headers: z.optional(headersSchema),
+    _meta: z.optional(z.looseObject({ headers: z.optional(headersSchema) })),
+    response: z.optional(
+        z.looseObject({
+            headers: z.optional(headersSchema),
+        }),
+    ),
+});
 type Scheduler = ReturnType<typeof createRequestScheduler>;
 type Invoke = (
     toolName: string,
     args: Record<string, unknown>,
 ) => Promise<unknown>;
+const errorMessage = (error: unknown) =>
+    error instanceof Error ? error.message : String(error);
+const thrownToolSignal = (error: unknown) => {
+    const parsed = z.safeParse(thrownResponseSchema, error);
+    const headers = parsed.success
+        ? parsed.data.headers ||
+          parsed.data._meta?.headers ||
+          parsed.data.response?.headers
+        : undefined;
+    return {
+        isError: true,
+        ...(headers ? { headers } : {}),
+        content: [{ type: "text", text: errorMessage(error) }],
+    };
+};
 
 export function createConnectorCall(
     invokeTool: Invoke,
@@ -38,10 +62,14 @@ export function createConnectorCall(
             typeof args.orgName === "string" ? args.orgName : undefined;
         const invoke = () =>
             scheduler.run(organization, async () => {
-                const result = z.parse(
-                    responseSchema,
-                    await invokeTool(toolName, args),
-                );
+                let raw: unknown;
+                try {
+                    raw = await invokeTool(toolName, args);
+                } catch (error) {
+                    scheduler.observe(organization, thrownToolSignal(error));
+                    throw error;
+                }
+                const result = z.parse(responseSchema, raw);
                 scheduler.observe(organization, result);
                 return parseResult(result);
             });

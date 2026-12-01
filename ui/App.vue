@@ -243,11 +243,21 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
           <small
             >Copilot currently exposes coordinator relationships, not a complete
             persistent-Project catalog. Groups below follow those relationships;
-            unassociated chats remain separate. PR data sources must be
-            configured for each workstream; the current adapter is Azure
-            DevOps.</small
+            unassociated chats remain separate. Select the Azure DevOps and
+            GitHub sources you want to monitor.</small
           >
         </p>
+        <details id="pr-setup" :open="rows.length === 0 && !!state">
+          <summary>Set up pull requests</summary>
+          <p>
+            Automatic discovery is incomplete. In selected GitHub repositories,
+            Radar can show a session's created PR when Copilot exposes its
+            identity. Other GitHub associations and Azure DevOps chat-to-PR
+            associations are not automatically discovered. Existing explicit
+            selections remain available.
+          </p>
+          <p>A missing association does not mean that checks are passing.</p>
+        </details>
         <dl class="radar__overview" aria-label="Project overview">
           <div class="radar__stat">
             <dt class="radar__field-label">linked chats</dt>

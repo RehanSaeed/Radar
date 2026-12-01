@@ -6,6 +6,8 @@ import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } fr
 import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
+import { dependencies } from "./dependencies.mjs";
+import { createGithubProjectFetcher, discoverGithubPrs } from "./github-fetch.mjs";
 import { createWorkItemFetcher } from "./work-fetch.mjs";
 import { createConnectorCall } from "./connector.mjs";
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
@@ -33,14 +35,18 @@ const { load, save } = createSnapshotStore(filePath, () => join(session.workspac
 const remoteRequests = createRequestScheduler(organizationBackoff);
 const avatarRequest = createAvatarRequest(remoteRequests);
 const recordPresence = createPresenceRecorder(filePath, load, () => new CanvasError("unknown_pr", "This PR is not configured in the dashboard."));
-const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: "azure-devops", toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
+const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const fetchProject = createProjectFetcher(call, fetchWorkItems);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
-const refresh = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff);
+const fetchGithubProject = createGithubProjectFetcher((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args }));
+const refresh = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
+    sessionPrs: (source, items) => discoverGithubPrs(source, items, session.sessionId),
+    fetchProject: fetchGithubProject,
+}, discoverProjects.data);
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
@@ -108,6 +114,11 @@ session = await joinSession({
             inputSchema,
             actions: [
                 {
+                    name: "get_dependencies",
+                    description: "List MCP server and tool prerequisites; users must install and connect them separately.",
+                    handler: async () => dependencies,
+                },
+                {
                     name: "record_presence",
                     description: "Save a Proof of Presence verdict actually observed in this user's signed-in ADO PR page. Does not authenticate, attest presence, or change the PR.",
                     inputSchema: { type: "object", properties: { url: { type: "string" }, status: { enum: ["required", "verified"] }, text: { type: "string", minLength: 1, maxLength: 500 } }, required: ["url", "status", "text"], additionalProperties: false },
@@ -124,7 +135,7 @@ session = await joinSession({
                 },
                 {
                     name: "configure",
-                    description: "Set this session dashboard's project and PR selection; stores configuration outside the shareable extension.",
+                    description: "Replace this dashboard's configuration. Read get_snapshot first and preserve existing selections unless asked to replace them. Azure DevOps source: {title, organization, project, repository, prs:[{id, sessions:[{id, name, url}]}], workItemIds:[]}. GitHub source: {title, provider:'github', account, organization, repository, prs:[], workItemIds:[]}; select the GitHub MCP account explicitly. Use {title, projects:[...]} for multiple sources, then refresh.",
                     inputSchema: { type: "object", properties: { config: { type: "object" } }, required: ["config"], additionalProperties: false },
                     handler: async ctx => {
                         const entry = servers.get(ctx.instanceId);
@@ -137,7 +148,7 @@ session = await joinSession({
                 },
                 {
                     name: "refresh",
-                    description: "Read fresh PRs, votes, comments, builds and work items through the connected Azure DevOps MCP server.",
+                    description: "Refresh selected Azure DevOps and GitHub sources through their connected MCP servers.",
                     handler: async ctx => {
                         const entry = servers.get(ctx.instanceId);
                         if (!entry) throw new CanvasError("not_open", "Open the canvas first.");

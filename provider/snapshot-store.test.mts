@@ -22,6 +22,10 @@ test("restores explicitly stale rows and work items from last-known data", async
             url: "https://example.test/pr/1",
             title: "Synthetic PR",
             status: "Active",
+            lastAttemptedAt: "2026-01-01T00:00:00Z",
+            sessions: [
+                { id: "last-known-chat", url: "https://copilot.test/last" },
+            ],
             checks: {
                 build: { color: "green", text: "Passed", detail: "Passed" },
             },
@@ -38,7 +42,21 @@ test("restores explicitly stale rows and work items from last-known data", async
         });
         await store.save("dashboard", {
             config,
-            rows: [{ ...row, status: "Unavailable", stale: true, checks: {} }],
+            rows: [
+                {
+                    ...row,
+                    status: "Unavailable",
+                    stale: true,
+                    lastAttemptedAt: "2026-01-02T00:00:00Z",
+                    sessions: [
+                        {
+                            id: "current-chat",
+                            url: "https://copilot.test/current",
+                        },
+                    ],
+                    checks: {},
+                },
+            ],
             workItems: [],
             errors: [],
             updatedAt: "2026-01-02T00:00:00Z",
@@ -48,6 +66,13 @@ test("restores explicitly stale rows and work items from last-known data", async
             {
                 title: "Synthetic PR",
                 status: "Active",
+                lastAttemptedAt: "2026-01-02T00:00:00Z",
+                sessions: [
+                    {
+                        id: "current-chat",
+                        url: "https://copilot.test/current",
+                    },
+                ],
                 stale: true,
                 checks: { build: { color: "green", stale: true } },
             },
@@ -98,6 +123,116 @@ test("loads scoped preferences, presence and cooldown while rejecting invalid st
         ]);
         await writeJsonAtomically(path, { rows: "invalid" });
         await expect(store.load("dashboard")).rejects.toThrow();
+    } finally {
+        await rm(directory, { recursive: true });
+    }
+});
+
+test("keeps GitHub backup rows isolated by account and retains account cooldowns", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "radar-store-"));
+    try {
+        const path = join(directory, "dashboard.json");
+        const store = createSnapshotStore(
+            () => path,
+            () => directory,
+            new Map(),
+        );
+        const url = "https://github.com/example/repo/pull/1";
+        const row = (account: string, title: string) => ({
+            id: 1,
+            url,
+            title,
+            status: "Open",
+            scope: {
+                provider: "github",
+                account,
+                organization: "example",
+                repository: "repo",
+            },
+            checks: {},
+            sessions: [],
+        });
+        await store.save("dashboard", {
+            config: { title: "Test", prs: [], workItemIds: [] },
+            rows: [row("account-a", "Account A")],
+            workItems: [],
+            errors: [],
+            updatedAt: "2026-01-01T00:00:00Z",
+        });
+        await store.save("dashboard", {
+            config: { title: "Test", prs: [], workItemIds: [] },
+            rows: [row("account-b", "Account B")],
+            workItems: [],
+            errors: [],
+            githubCooldowns: { "account-a": 4102444800000 },
+            updatedAt: "2026-01-02T00:00:00Z",
+        });
+        await store.save("dashboard", {
+            config: { title: "Test", prs: [], workItemIds: [] },
+            rows: [
+                {
+                    ...row("account-a", "Unavailable"),
+                    status: "Unavailable",
+                    stale: true,
+                },
+            ],
+            workItems: [],
+            errors: [],
+            githubCooldowns: { "account-a": 4102444800000 },
+            updatedAt: "2026-01-03T00:00:00Z",
+        });
+
+        await expect(store.load("dashboard")).resolves.toMatchObject({
+            rows: [{ title: "Account A", scope: { account: "account-a" } }],
+            githubCooldowns: { "account-a": 4102444800000 },
+        });
+    } finally {
+        await rm(directory, { recursive: true });
+    }
+});
+
+test("does not recover work items from GitHub source backups", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "radar-store-"));
+    try {
+        const path = join(directory, "dashboard.json");
+        const store = createSnapshotStore(
+            () => path,
+            () => directory,
+            new Map(),
+        );
+        const config = {
+            title: "Test",
+            projects: [
+                {
+                    provider: "github",
+                    organization: "example",
+                    workItemIds: [10],
+                },
+                {
+                    provider: "azure-devops",
+                    organization: "example",
+                    workItemIds: [],
+                },
+            ],
+        };
+        await store.save("dashboard", {
+            config,
+            rows: [],
+            workItems: [{ id: 10, scope: { organization: "example" } }],
+            errors: [],
+            updatedAt: "2026-01-01T00:00:00Z",
+        });
+        await store.save("dashboard", {
+            config,
+            rows: [],
+            workItems: [],
+            errors: [],
+            updatedAt: "2026-01-02T00:00:00Z",
+        });
+
+        await expect(store.load("dashboard")).resolves.toMatchObject({
+            workItems: [],
+        });
     } finally {
         await rm(directory, { recursive: true });
     }

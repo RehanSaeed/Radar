@@ -57,3 +57,51 @@ test("does not retry mutations and rejects malformed connector envelopes", async
         malformed("wit_work_item", { action: "get_batch" }),
     ).rejects.toThrow();
 });
+
+test("records Azure DevOps throttle signals thrown by the connector", async () => {
+    const backoff = new Map<string, number>();
+    const scheduler = createRequestScheduler(backoff, {
+        now: () => 1000,
+        spacing: 0,
+    });
+    const error = Object.assign(new Error("TF400733 throttled"), {
+        headers: { "retry-after": "9" },
+    });
+    const call = createConnectorCall(
+        () => Promise.reject(error),
+        scheduler,
+        () => {},
+    );
+
+    await expect(
+        call("repo_pull_request", {
+            orgName: "Example",
+            action: "get",
+        }),
+    ).rejects.toThrow("TF400733");
+    expect(backoff.get("example")).toBe(10000);
+});
+
+test("reads retry headers from thrown connector metadata", async () => {
+    const backoff = new Map<string, number>();
+    const scheduler = createRequestScheduler(backoff, {
+        now: () => 1000,
+        spacing: 0,
+    });
+    const error = Object.assign(new Error("Request throttled"), {
+        _meta: { headers: { "retry-after": "11" } },
+    });
+    const call = createConnectorCall(
+        () => Promise.reject(error),
+        scheduler,
+        () => {},
+    );
+
+    await expect(
+        call("repo_pull_request", {
+            orgName: "Example",
+            action: "get",
+        }),
+    ).rejects.toThrow("Request throttled");
+    expect(backoff.get("example")).toBe(12000);
+});

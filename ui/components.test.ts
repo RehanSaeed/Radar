@@ -500,6 +500,27 @@ it("read-only signal evidence does not require the mutation provider", () => {
   expect(tile.get("summary").text()).toContain("0 active comments");
   expect(tile.find("button").exists()).toBe(false);
 });
+it("offers actionable setup for discovered chats without PR associations", async () => {
+  const data = snapshot({ rows: [], workItems: [] });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+  );
+  const app = render(App);
+  await flushPromises();
+  expect(app.get("#pr-setup").attributes("open")).toBeDefined();
+  expect(app.get("#pr-setup").text()).toContain(
+    "Automatic discovery is incomplete",
+  );
+  expect(app.get("#pr-setup").text()).toContain(
+    "Azure DevOps chat-to-PR associations are not automatically discovered",
+  );
+  expect(app.get(".chat-card").text()).toContain("checks are unknown");
+  expect(app.get('.chat-card a[href="#pr-setup"]').text()).toBe(
+    "Set up PR associations",
+  );
+  app.unmount();
+});
 it("project coordinators remain headings while project-owned PRs count in overview and work items", async () => {
   const project = {
     id: "project",

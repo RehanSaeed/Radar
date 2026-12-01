@@ -47,6 +47,9 @@ test("discovers coordinator relationships and reports unavailable host tools", a
     );
     const groups = await discover();
     expect(groups[0].chats[0]).toMatchObject({ id: "child", activity: "idle" });
+    const data = await discover.data();
+    expect(data.items).toMatchObject([{ id: "child" }]);
+    expect(data.groups[0].chats[0]).toMatchObject({ id: "child" });
     const unavailable = createProjectDiscoverer(
         () => Promise.resolve({ tools: [] }),
         execute,

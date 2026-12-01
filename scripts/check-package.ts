@@ -16,6 +16,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Locator } from "@playwright/test";
 import { z } from "zod";
 
+type SyntheticMock = { calls: number; throttle: boolean };
+
+declare global {
+  var __radarPackageCanvas: unknown;
+  var __radarGithubMock: SyntheticMock;
+  var __radarAdoMock: SyntheticMock;
+}
+
 const canvasInput = z.object({
   instanceId: z.string(),
   input: z.object({ dashboardId: z.string() }),
@@ -34,7 +42,7 @@ const canvasSchema = z.object({
   actions: z.array(
     z.object({
       name: z.string(),
-      handler: z.custom<(input: { instanceId: string }) => unknown>(
+      handler: z.custom<(input?: unknown) => Promise<unknown>>(
         (value) => typeof value === "function",
       ),
     }),
@@ -43,6 +51,52 @@ const canvasSchema = z.object({
 const snapshotSchema = z.object({
   groups: z.array(z.object({ name: z.string() })),
   config: z.object({ title: z.string() }).nullable(),
+});
+const providerResultSchema = z.object({
+  errors: z.array(z.string()),
+  rows: z.array(
+    z.object({
+      title: z.string(),
+      url: z.string().optional(),
+      sessions: z
+        .array(
+          z.object({
+            id: z.string().nullable().optional(),
+            url: z.string().nullable().optional(),
+          }),
+        )
+        .optional(),
+      stale: z.boolean().optional(),
+      scope: z.object({ account: z.string().optional() }).optional(),
+      observedAt: z.string().optional(),
+    }),
+  ),
+  groups: z.array(z.object({ chats: z.array(z.unknown()) })).optional(),
+  nextRefreshAt: z.number().optional(),
+});
+const providerSnapshotSchema = providerResultSchema.extend({
+  groups: z.array(
+    z.object({
+      id: z.string(),
+      chats: z.array(
+        z.object({
+          id: z.string().nullable().optional(),
+          url: z.string().nullable().optional(),
+        }),
+      ),
+    }),
+  ),
+  config: z.object({ title: z.string() }).nullable().optional(),
+});
+const dependenciesSchema = z.object({
+  azureDevops: z.object({
+    serverName: z.string(),
+    readTools: z.array(z.string()),
+  }),
+  github: z.object({
+    serverName: z.string(),
+    readTools: z.array(z.string()),
+  }),
 });
 
 // Exercise only an isolated copy, never the user's installed extension or state.
@@ -63,6 +117,8 @@ if (preview) {
 }
 let canvas: z.infer<typeof canvasSchema> | undefined;
 let opened: z.infer<typeof openedSchema> | undefined;
+let fresh: z.infer<typeof openedSchema> | undefined;
+let githubPanel: z.infer<typeof openedSchema> | undefined;
 let hooks: ReturnType<typeof registerHooks> | undefined;
 try {
   const version = z.string().regex(/^\d+\.\d+\.\d+$/);
@@ -326,7 +382,28 @@ try {
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, rpc: { mcp: { callTool: denied }, tools: { execute: async ({name}) => { if(name === "get_sessions_status") return {sessions:[{id:"chat", activity:"idle"}]}; return denied(); }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }] }) } } }; }`;
+const preview = ${JSON.stringify(preview)};
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "self", rpc: { mcp: { callTool: async ({serverName, toolName, arguments: args}) => {
+  if (!preview && serverName === "github") {
+    const mock = globalThis.__radarGithubMock;
+    if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
+    if (toolName === "pull_request_read" && args.method === "get" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,mergeable_state:"unknown",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+    return denied();
+  }
+  if (preview || args.orgName !== "synthetic") return denied();
+  globalThis.__radarAdoMock.calls++;
+  if (globalThis.__radarAdoMock.throttle) { const error = new Error("429 throttled"); error.headers = {"retry-after":"120"}; throw error; }
+  if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[],workItemRefs:[]}};
+  if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[]};
+  if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
+  return denied();
+} }, tools: { execute: async ({name}) => {
+  if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:{status:"idle"}}]});
+  if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
+  return denied();
+}, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
+  globalThis.__radarGithubMock = { calls: 0, throttle: false };
+  globalThis.__radarAdoMock = { calls: 0, throttle: false };
   hooks = registerHooks({
     resolve(specifier, context, next) {
       return specifier === "@microsoft/copilot-sdk/extension"
@@ -408,7 +485,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       })
     ).json()) as unknown,
   );
-  assert.equal(state.groups[0].name, "Synthetic group");
+  assert.equal(state.groups[0]?.name, "Synthetic group");
   const saved = z
     .looseObject({ config: z.unknown() })
     .parse(
@@ -439,7 +516,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     await action.handler({ instanceId: "package-test" }),
   );
   assert.equal(snapshot.config?.title, "Synthetic portfolio");
-  assert.equal(snapshot.groups[0].name, "Synthetic group");
+  assert.equal(snapshot.groups[0]?.name, "Synthetic group");
   assert.deepEqual(await readdir(workspace), ["radar-dashboards"]);
   assert.equal((await fetch(opened.url + "web/index.html")).status, 403);
   assert.equal((await fetch(opened.url + "model.mjs")).status, 403);
@@ -451,6 +528,253 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     ).status,
     404,
   );
+  if (!preview) {
+    const freshPanel = openedSchema.parse(
+      await canvas.open({
+        instanceId: "fresh-test",
+        input: { dashboardId: "fresh" },
+      }),
+    );
+    fresh = freshPanel;
+    const refresh = canvas.actions.find((action) => action.name === "refresh");
+    const configure = canvas.actions.find(
+      (action) => action.name === "configure",
+    );
+    const getSnapshot = canvas.actions.find(
+      (action) => action.name === "get_snapshot",
+    );
+    const dependencyAction = canvas.actions.find(
+      (action) => action.name === "get_dependencies",
+    );
+    assert.ok(dependencyAction);
+    const dependencies = dependenciesSchema.parse(
+      await dependencyAction.handler(),
+    );
+    assert.equal(dependencies.azureDevops.serverName, "azure-devops");
+    assert.ok(dependencies.azureDevops.readTools.includes("repo_pull_request"));
+    assert.equal(dependencies.github.serverName, "github");
+    assert.deepEqual(dependencies.github.readTools, [
+      "get_me",
+      "pull_request_read",
+    ]);
+    assert.ok(refresh);
+    assert.ok(configure);
+    assert.ok(getSnapshot);
+    const initial = providerResultSchema.parse(
+      await refresh.handler({ instanceId: "fresh-test" }),
+    );
+    assert.deepEqual(initial.errors, []);
+    assert.deepEqual(initial.rows, []);
+    assert.equal(initial.groups?.[0]?.chats.length, 2);
+    if (process.argv.includes("--browser")) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(freshPanel.url);
+        await page.getByText("No linked PR data").first().waitFor();
+        assert.equal(await page.locator("#pr-setup").getAttribute("open"), "");
+        assert.match(
+          await page.locator("#pr-setup").innerText(),
+          /Automatic discovery is incomplete/,
+        );
+      } finally {
+        await browser.close();
+      }
+    }
+    await configure.handler({
+      instanceId: "fresh-test",
+      input: {
+        config: {
+          title: "Synthetic",
+          organization: "synthetic",
+          project: "project",
+          repository: "repo",
+          prs: [{ id: 123, sessions: [chat] }],
+          workItemIds: [],
+        },
+      },
+    });
+    const configured = providerResultSchema.parse(
+      await refresh.handler({ instanceId: "fresh-test" }),
+    );
+    assert.deepEqual(configured.errors, []);
+    assert.equal(configured.rows[0]?.title, "Synthetic configured PR");
+    const freshSnapshot = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "fresh-test" }),
+    );
+    type ChatIdentity = { id?: string | null; url?: string | null };
+    type GroupIdentity = { id: string; chats: ChatIdentity[] };
+    type RowIdentity = {
+      url?: string;
+      sessions?: ChatIdentity[];
+    };
+    const model = z
+      .object({
+        groupChatPrs: z.custom<
+          (
+            groups: GroupIdentity[],
+            rows: RowIdentity[],
+          ) => { chat: ChatIdentity; prs: RowIdentity[] }[]
+        >((value) => typeof value === "function"),
+      })
+      .parse(await import("../.github/extensions/radar/model.mjs"));
+    const cards = model.groupChatPrs(freshSnapshot.groups, freshSnapshot.rows);
+    assert.equal(cards.find((card) => card.chat.id === "chat")?.prs.length, 1);
+    assert.equal(cards.find((card) => card.chat.id === "other")?.prs.length, 0);
+    if (process.argv.includes("--browser")) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(freshPanel.url);
+        await page.getByText("Synthetic configured PR").first().waitFor();
+        assert.equal(await page.getByText("No linked PR data").count(), 1);
+      } finally {
+        await browser.close();
+      }
+    }
+    const adoSnapshotPath = join(workspace, "radar-dashboards", "fresh.json");
+    const ageAdoSnapshot = async () => {
+      const current = z
+        .looseObject({ updatedAt: z.string() })
+        .parse(JSON.parse(await readFile(adoSnapshotPath, "utf8")) as unknown);
+      current.updatedAt = new Date(Date.now() - 61000).toISOString();
+      await writeFile(adoSnapshotPath, JSON.stringify(current));
+    };
+    const adoCalls = globalThis.__radarAdoMock.calls;
+    await refresh.handler({ instanceId: "fresh-test" });
+    assert.equal(globalThis.__radarAdoMock.calls, adoCalls);
+    await ageAdoSnapshot();
+    globalThis.__radarAdoMock.throttle = true;
+    await refresh.handler({ instanceId: "fresh-test" });
+    const throttledAdo = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "fresh-test" }),
+    );
+    assert.equal(throttledAdo.rows[0]?.stale, true);
+    assert.equal(throttledAdo.rows[0]?.title, "Synthetic configured PR");
+    assert.match(throttledAdo.errors.join(" "), /429 throttled/);
+    assert.ok(
+      typeof throttledAdo.nextRefreshAt === "number" &&
+        throttledAdo.nextRefreshAt > Date.now(),
+    );
+    const throttledAdoCalls = globalThis.__radarAdoMock.calls;
+    await ageAdoSnapshot();
+    const blockedAdo = providerResultSchema.parse(
+      await refresh.handler({ instanceId: "fresh-test" }),
+    );
+    assert.match(blockedAdo.errors.join(" "), /cooldown/);
+    assert.equal(globalThis.__radarAdoMock.calls, throttledAdoCalls);
+    globalThis.__radarAdoMock.throttle = false;
+    const githubFreshPanel = openedSchema.parse(
+      await canvas.open({
+        instanceId: "github-test",
+        input: { dashboardId: "github-fresh" },
+      }),
+    );
+    githubPanel = githubFreshPanel;
+    await configure.handler({
+      instanceId: "github-test",
+      input: {
+        config: {
+          title: "Synthetic GitHub",
+          provider: "github",
+          account: "selected",
+          organization: "synthetic",
+          repository: "repo",
+          prs: [],
+          workItemIds: [],
+        },
+      },
+    });
+    const githubInitial = providerResultSchema.parse(
+      await refresh.handler({ instanceId: "github-test" }),
+    );
+    assert.deepEqual(githubInitial.errors, []);
+    assert.equal(githubInitial.rows[0]?.title, "Synthetic GitHub PR");
+    assert.equal(globalThis.__radarGithubMock.calls, 1);
+    await refresh.handler({ instanceId: "github-test" });
+    assert.equal(
+      globalThis.__radarGithubMock.calls,
+      1,
+      "Cached refresh avoids another account read",
+    );
+    const githubSnapshotPath = join(
+      workspace,
+      "radar-dashboards",
+      "github-fresh.json",
+    );
+    const ageSnapshot = async () => {
+      const current = z
+        .looseObject({ updatedAt: z.string() })
+        .parse(
+          JSON.parse(await readFile(githubSnapshotPath, "utf8")) as unknown,
+        );
+      current.updatedAt = new Date(Date.now() - 61000).toISOString();
+      await writeFile(githubSnapshotPath, JSON.stringify(current));
+    };
+    if (process.argv.includes("--browser")) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(githubFreshPanel.url);
+        await page.getByText("Synthetic GitHub PR").first().waitFor();
+        assert.equal(await page.getByText("No linked PR data").count(), 1);
+        assert.equal(
+          await page
+            .getByRole("button", { name: /auto-complete for PR #42/ })
+            .count(),
+          0,
+        );
+      } finally {
+        await browser.close();
+      }
+    }
+    await ageSnapshot();
+    globalThis.__radarGithubMock.throttle = true;
+    await refresh.handler({ instanceId: "github-test" });
+    let githubSnapshot = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "github-test" }),
+    );
+    assert.equal(githubSnapshot.rows[0]?.stale, true);
+    assert.match(githubSnapshot.errors.join(" "), /cooldown/);
+    assert.equal(globalThis.__radarGithubMock.calls, 2);
+    await ageSnapshot();
+    await refresh.handler({ instanceId: "github-test" });
+    githubSnapshot = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "github-test" }),
+    );
+    assert.equal(githubSnapshot.rows[0]?.stale, true);
+    assert.equal(
+      globalThis.__radarGithubMock.calls,
+      2,
+      "Manual refresh respects the GitHub cooldown",
+    );
+    await configure.handler({
+      instanceId: "github-test",
+      input: {
+        config: {
+          title: "Another selected account",
+          provider: "github",
+          account: "different",
+          organization: "synthetic",
+          repository: "repo",
+          prs: [],
+          workItemIds: [],
+        },
+      },
+    });
+    globalThis.__radarGithubMock.throttle = false;
+    await refresh.handler({ instanceId: "github-test" });
+    githubSnapshot = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "github-test" }),
+    );
+    assert.equal(githubSnapshot.rows[0]?.title, "Unable to read PR");
+    assert.equal(githubSnapshot.rows[0]?.scope?.account, "different");
+    assert.equal(githubSnapshot.rows[0]?.observedAt, undefined);
+    assert.match(githubSnapshot.errors.join(" "), /different account/);
+  }
   if (process.argv.includes("--browser")) {
     const { chromium } = await import("@playwright/test");
     const assertCount = async (locator: Locator, count: number) => {
@@ -661,9 +985,14 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     });
   }
 } finally {
+  if (githubPanel && canvas)
+    await canvas.onClose({ instanceId: "github-test" });
+  if (fresh && canvas) await canvas.onClose({ instanceId: "fresh-test" });
   if (opened && canvas) await canvas.onClose({ instanceId: "package-test" });
   hooks?.deregister();
   Reflect.deleteProperty(globalThis, "__radarPackageCanvas");
+  Reflect.deleteProperty(globalThis, "__radarGithubMock");
+  Reflect.deleteProperty(globalThis, "__radarAdoMock");
   // Remove only the uniquely-created synthetic package and artifacts.
   assert.ok(basename(temporary).startsWith("radar-package-"));
   await rm(temporary, { recursive: true, force: true });

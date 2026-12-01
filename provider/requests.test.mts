@@ -1,6 +1,26 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { createRequestScheduler } from "./requests.mjs";
+import {
+    createRequestScheduler,
+    prUrl,
+    refreshProjectSelection,
+} from "./requests.mjs";
+
+test("GitHub refresh selection uses GitHub URLs", () => {
+    const project = {
+        provider: "github",
+        organization: "example",
+        project: "repo",
+        repository: "repo",
+        prs: [{ id: 7 }],
+    };
+    const url = "https://github.com/example/repo/pull/7";
+    assert.equal(prUrl(project, 7), url);
+    assert.deepEqual(
+        [...refreshProjectSelection([project], {}, true).urls],
+        [url],
+    );
+});
 
 test("same-organization calls are serialized and spaced across concurrent consumers", async () => {
     let time = 0,
