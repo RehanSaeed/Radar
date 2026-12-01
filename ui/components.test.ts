@@ -25,7 +25,7 @@ import { dashboardGroups, groupChatPrs } from "../provider/model.mjs";
 import { actionsKey, createActions } from "./actions";
 import { hideTooltip, tooltip } from "./tooltip";
 import { calendarTooltip, fixOwner, tint } from "./presentation";
-import { avatarFailures } from "./client";
+import { avatarFailures, retryFailedAvatars } from "./client";
 import { chat, other, row, snapshot } from "./test/fixtures";
 import type { Snapshot } from "./contracts";
 const render = mount;
@@ -115,6 +115,82 @@ it("work-type sections remain collapsed through refreshed records and new types 
       .find((item) => item.get("summary").text().includes("Bug"))?.element.open,
   ).toBe(true);
 });
+it("state chips show scope counts and toggle independently of work-item search", async () => {
+  const inventory = render(WorkInventory, {
+    props: {
+      listId: "filtered-items",
+      items: [
+        { id: 1, title: "First task", type: "Task", state: "Active" },
+        { id: 2, title: "Second task", type: "Task", state: "Active" },
+        { id: 3, title: "New bug", type: "Bug", state: "New" },
+      ],
+      rows: [],
+      query: "",
+    },
+  });
+  const filters = inventory.get('[role="group"]');
+  const buttons = filters.findAll("button");
+  const [all, active, fresh] = buttons;
+  expect(buttons.map((button) => button.text().replace(/\s+/g, " "))).toEqual([
+    "All states 3",
+    "Active 2",
+    "New 1",
+  ]);
+  expect(
+    buttons.every(
+      (button) => button.attributes("aria-controls") === "filtered-items",
+    ),
+  ).toBe(true);
+  expect(all.attributes("aria-pressed")).toBe("true");
+  await active.trigger("click");
+  expect(active.attributes("aria-pressed")).toBe("true");
+  expect(inventory.findAll("article")).toHaveLength(2);
+  await inventory.setProps({ query: "SECOND" });
+  expect(inventory.findAll("article")).toHaveLength(1);
+  expect(inventory.get("article").text()).toContain("Second task");
+  expect(active.get(".work-inventory__note").text()).toBe("2");
+  await fresh.trigger("click");
+  expect(inventory.findAll("article")).toHaveLength(0);
+  await all.trigger("click");
+  expect(all.attributes("aria-pressed")).toBe("true");
+  expect(inventory.get("article").text()).toContain("Second task");
+  await inventory.setProps({ query: "new" });
+  expect(inventory.get("article").text()).toContain("New bug");
+  await fresh.trigger("click");
+  await fresh.trigger("click");
+  expect(fresh.attributes("aria-pressed")).toBe("false");
+  expect(all.attributes("aria-pressed")).toBe("true");
+  await inventory.setProps({ query: "2" });
+  expect(inventory.get("article").text()).toContain("Second task");
+  await inventory.setProps({ query: "task" });
+  expect(inventory.findAll("article")).toHaveLength(2);
+});
+it("state chips retain unknown states without inventing filters for empty records", async () => {
+  const inventory = render(WorkInventory, {
+    props: {
+      items: [
+        { id: 1, title: "Missing state" },
+        { id: 2, title: "Empty state", state: "" },
+        { id: 3, title: "Known state", state: "Awaiting external review" },
+      ],
+      rows: [],
+      query: "",
+    },
+  });
+  const unknown = inventory
+    .findAll("button")
+    .find(
+      (button) => button.text().replace(/\s+/g, " ") === "Unknown status 2",
+    );
+  expect(unknown).toBeDefined();
+  await unknown?.trigger("click");
+  expect(inventory.findAll("article")).toHaveLength(2);
+  expect(inventory.text()).not.toContain("Known state");
+  await inventory.setProps({ items: [] });
+  expect(inventory.find('[role="group"]').exists()).toBe(false);
+  expect(inventory.findAll("button")).toHaveLength(0);
+  expect(inventory.text()).toContain("No work-item records returned.");
+});
 it("working indicators fill two columns of four dots bottom-to-top without inventing a percentage", async () => {
   const indicator = render(ChatActivity, {
     props: { chat: { ...chat, activity: "busy" } },
@@ -133,6 +209,67 @@ it("working indicators fill two columns of four dots bottom-to-top without inven
   expect(indicator.classes()).not.toContain("chat-activity--working");
   await indicator.setProps({ chat: { ...chat, activity: "idle" } });
   expect(indicator.attributes("hidden")).toBeDefined();
+});
+it("review feedback control is contextual and explains unavailable messaging and stale evidence", async () => {
+  const review = row({
+    checks: {
+      ...row().checks,
+      comments: { color: "red", text: "2 active comments" },
+    },
+    evidence: { threads: { active: 1, other: 0 } },
+    commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+  });
+  const data = snapshot({ rows: [review] });
+  const { actions, global } = provided(data);
+  const button = render(FixButton, {
+    props: { row: review, chat, state: data, cardId: "card", kind: "review" },
+    global,
+  });
+  expect(button.get("button").attributes("aria-label")).toBe(
+    "Ask agent to address review feedback for PR #1",
+  );
+  actions.messaging = false;
+  await button.vm.$nextTick();
+  expect(button.get("button").attributes("disabled")).toBeDefined();
+  expect(button.attributes("aria-label")).toContain(
+    "does not expose chat messaging",
+  );
+  actions.messaging = true;
+  await button.setProps({ row: { ...review, stale: true } });
+  expect(button.get("button").attributes("disabled")).toBeDefined();
+  expect(button.attributes("aria-label")).toContain(
+    "update the review feedback",
+  );
+  await button.setProps({
+    row: { ...review, evidence: { threads: { active: 0, other: 0 } } },
+  });
+  expect(button.find("button").exists()).toBe(false);
+});
+it("shows the review action on the comments signal for active ADO threads", () => {
+  const review = row({
+    checks: {
+      ...row().checks,
+      comments: { color: "red", text: "2 active comments" },
+    },
+    evidence: { threads: { active: 1, other: 0 } },
+    commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+  });
+  const data = snapshot({ rows: [review] });
+  const { global } = provided(data);
+  const tile = render(SignalTile, {
+    props: {
+      row: review,
+      signal: "comments",
+      label: "Active comments",
+      chat,
+      state: data,
+      cardId: "card",
+    },
+    global,
+  });
+  expect(tile.get("button").attributes("aria-label")).toBe(
+    "Ask agent to address review feedback for PR #1",
+  );
 });
 it("fix controls target the active PR's direct owner, not another chat on a shared card", async () => {
   const data = snapshot({ rows: [row({ mergeStatus: "conflicts" })] });
@@ -305,16 +442,74 @@ it("avatar warnings clear after failed sources subsequently load", async () => {
   });
   await flushPromises();
   expect(avatarFailures.size).toBe(1);
-  await avatar.setProps({ person: { name: "Synthetic reviewer" } });
-  await avatar.setProps({
-    person: {
-      name: "Synthetic reviewer",
-      avatarUrl: "https://dev.azure.com/example/avatar",
-    },
-  });
+  retryFailedAvatars();
   await flushPromises();
   expect(avatarFailures.size).toBe(0);
   expect(avatar.get("img").attributes("alt")).toBe("");
+});
+it("clears a broken rendered avatar from both caches and recovers on refresh", async () => {
+  const source = "https://dev.azure.com/example/broken-render-avatar";
+  const fetcher = vi.fn((_path: string, options: RequestInit) =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify(
+          options.method === "DELETE"
+            ? { invalidated: true }
+            : { image: "data:image/png;base64,test" },
+        ),
+      ),
+    ),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  Object.defineProperty(HTMLImageElement.prototype, "decode", {
+    configurable: true,
+    value: vi.fn().mockResolvedValue(undefined),
+  });
+  const avatar = render(PersonAvatar, {
+    props: { person: { name: "Synthetic reviewer", avatarUrl: source } },
+  });
+  await flushPromises();
+  await avatar.get("img").trigger("error");
+  await flushPromises();
+  expect(avatar.find("img").exists()).toBe(false);
+  expect(avatarFailures.get(source)).toBe(
+    "Avatar image could not be displayed.",
+  );
+  expect(fetcher.mock.calls.at(-1)?.[1].method).toBe("DELETE");
+  const count = fetcher.mock.calls.length;
+  retryFailedAvatars();
+  await flushPromises();
+  expect(fetcher.mock.calls.length).toBeGreaterThan(count);
+  expect(avatar.find("img").exists()).toBe(true);
+  expect(avatarFailures.has(source)).toBe(false);
+});
+it("keeps successfully loaded portraits when another avatar needs a retry", async () => {
+  const fetcher = vi.fn(() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ image: "data:image/png;base64,test" })),
+    ),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  Object.defineProperty(HTMLImageElement.prototype, "decode", {
+    configurable: true,
+    value: vi.fn().mockResolvedValue(undefined),
+  });
+  const avatar = render(PersonAvatar, {
+    props: {
+      person: {
+        name: "Synthetic reviewer",
+        avatarUrl: "https://dev.azure.com/example/healthy-avatar",
+      },
+    },
+  });
+  await flushPromises();
+  const image = avatar.get("img").element;
+  const count = fetcher.mock.calls.length;
+  avatarFailures.set("https://dev.azure.com/example/other", "Unavailable");
+  retryFailedAvatars();
+  await flushPromises();
+  expect(fetcher.mock.calls).toHaveLength(count);
+  expect(avatar.get("img").element).toBe(image);
 });
 it("keyed cards preserve open evidence, PR selection and focus on incremental refresh", async () => {
   const data = snapshot({
@@ -651,6 +846,7 @@ it("removes the requested overview without hiding discovery gaps or unlinked cha
   expect(app.text()).not.toMatch(/Set up pull requests|Every selected PR/);
   expect(app.get('[role="alert"]').text()).toContain("Discovery gap:");
   expect(app.get("h1").text()).toBe("Radar");
+  expect(app.get("h1").classes()).toContain("u-visually-hidden");
   expect(app.findAll("h1")).toHaveLength(1);
   expect(app.get(".chat-card").text()).toContain("PR checks unavailable.");
   expect(app.findComponent(ReadinessRing).exists()).toBe(false);
@@ -671,7 +867,9 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
   await flushPromises();
   const nav = app.get("nav");
   expect(nav.get('a[href="#overview"] img').attributes("alt")).toBe("");
-  expect(nav.get('a[aria-current="location"]').text()).toBe("Overview");
+  expect(nav.get('a[aria-current="location"]').text()).toBe("Contributions");
+  expect(app.get("#overview").attributes("aria-label")).toBe("Contributions");
+  expect(app.get("#overview h2").text()).toBe("Contributions");
   const projectsLink = nav.get('a[href="#chats"]');
   expect(projectsLink.text()).toBe("Projects & Sessions");
   await projectsLink.trigger("click");
@@ -679,6 +877,7 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
   expect(nav.get('a[href="#work"]').text()).toBe("Work Items");
   expect(app.get("#chats h2").text()).toBe("Projects & Sessions");
   expect(app.get("#chats fieldset").text()).toContain("All groups");
+  expect(app.get("#chats legend").classes()).toContain("u-visually-hidden");
   expect(app.find("#overview fieldset").exists()).toBe(false);
   expect(app.get("#work h2").text()).toBe("Work Items (1)");
   expect(app.text()).not.toMatch(
@@ -844,6 +1043,21 @@ it("group heading counts distinct visible chats rather than PR cards", async () 
   expect(list.find("h3").exists()).toBe(false);
   await list.setProps({ query: "" });
   expect(list.get("h3 small").text()).toBe("(2)");
+  expect(list.find("h3 svg").exists()).toBe(false);
+  const ungrouped = {
+    ...groups[0],
+    id: "ungrouped",
+    name: "Ungrouped chats",
+    url: null,
+  };
+  await list.setProps({
+    groups: [ungrouped],
+    cards: groupChatPrs([ungrouped], data.rows),
+  });
+  expect(list.get("h3").text()).toBe("Ungrouped chats (2)");
+  expect(list.get("h3 svg").attributes("aria-hidden")).toBe("true");
+  expect(list.get("h3 svg").attributes("fill")).toBe("none");
+  expect(list.get("h3 small").attributes("aria-label")).toBe("2 chats");
   const inventory = render(WorkInventory, {
     props: {
       listId: "hierarchy",

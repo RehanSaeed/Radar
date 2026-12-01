@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { fixAvailable } from "../../provider/fixes.mjs";
 import type { Chat, Row, Signal, Snapshot } from "../contracts";
 import { evidenceSource, statusClass } from "../presentation";
 import { signalEvidence } from "../signal-evidence";
@@ -21,6 +22,15 @@ const props = defineProps<{
 const evidence = computed(() =>
   signalEvidence(props.row, props.signal, props.label),
 );
+const reviewActionAvailable = computed(
+  () => props.signal === "comments" && fixAvailable(props.row, "review"),
+);
+const hasControl = computed(
+  () =>
+    props.signal === "build" ||
+    props.signal === "autocomplete" ||
+    reviewActionAvailable.value,
+);
 </script>
 <template>
   <section
@@ -28,8 +38,7 @@ const evidence = computed(() =>
     :class="[
       statusClass(evidence.check.color),
       {
-        'signal-tile--has-control':
-          signal === 'build' || signal === 'autocomplete',
+        'signal-tile--has-control': hasControl,
       },
     ]"
     :data-signal="signal"
@@ -83,6 +92,14 @@ const evidence = computed(() =>
       :state="state"
       :card-id="cardId"
       kind="build"
+    />
+    <FixButton
+      v-if="reviewActionAvailable"
+      :row="row"
+      :chat="chat"
+      :state="state"
+      :card-id="cardId"
+      kind="review"
     />
     <AutocompleteButton
       v-if="signal === 'autocomplete' && row.scope?.provider !== 'github'"

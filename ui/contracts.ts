@@ -44,7 +44,7 @@ export interface Card {
   /** Verified pull requests associated with this workstream. */
   prs: Row[];
 }
-export type FixKind = "build" | "conflicts";
+export type FixKind = "build" | "conflicts" | "review";
 export interface FixInput {
   /** Existing PR problem the agent should investigate. */
   kind: FixKind;

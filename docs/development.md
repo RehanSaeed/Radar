@@ -63,6 +63,11 @@ transferred between users or artifact workspaces.
    Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
 
+After a temporary avatar failure, **Refresh now** retries failed portraits even
+when the PR refresh is in cooldown or automatic refresh is off. Successfully
+loaded portraits are retained. Undisplayable portraits are removed from the
+image caches and their failures stay visible until a later load succeeds.
+
 `default` is only a neutral local dashboard ID, not a project selection.
 Radar discovers each user's own coordination groups through that user's
 Copilot session; no project is preselected or embedded in the installed files.
@@ -251,11 +256,18 @@ provides their common chapter presentation.
 
 The app navigation contains the bundled Radar icon, section links and both
 refresh controls. Group selection lives in Projects & Sessions and still scopes
-Project activity and Work Items. The refresh controls expose rich help on hover
+Contributions and Work Items. The refresh controls expose rich help on hover
 and keyboard focus, including live freshness, cache and cooldown details rather
 than a separate status disclosure. Escape dismisses help; unavailable controls
-remain focusable to explain their state. The page uses a compact Radar heading,
-peer section headings and subordinate group, card and work-status headings.
+remain focusable to explain their state. The navigation retains the Radar brand;
+the page has a visually hidden Radar h1, peer section headings and subordinate
+group, card and work-status headings. The group selector retains its accessible
+legend without a visible subtitle or divider. Ungrouped chats have a decorative
+outlined chat bubble; configured Project icons are not exposed by supported
+metadata and are not inferred.
+Work-item state filters wrap as compact, single-selection toggle buttons with
+neutral count badges and an All states reset. Counts describe the selected scope
+independently of the shared text query; unrecorded states remain Unknown status.
 A fresh Working indicator animates independently of automatic polling,
 including after Refresh now while polling is off; reduced-motion mode keeps its
 dots visible and stationary. Activity still expires through the existing
@@ -270,7 +282,12 @@ and show a compact unavailable-checks message without a nonfunctional setup link
 `SignalTile` owns its evidence disclosure and actions. `signal-evidence.ts`
 constructs status, tooltip and recorded counts; `SignalBreakdown` renders
 reviewer/comment portraits and signal-specific summaries, and `BuildEvidence`
-renders recorded pipeline/source links.
+renders recorded pipeline/source links. The ADO comments signal offers a
+confirmed request to the directly linked agent only when recorded active
+threads contain comments; stale feedback disables it. The provider rechecks
+the recorded association and head before submission, and the agent must
+recheck the live PR. An accepted message does not establish that feedback was
+addressed.
 `PullRequestPanel` renders the selected PR's status, conflict action and signal
 grid without owning its caller's tab selection. Its native root accepts the
 caller's tab-panel attributes, while evidence/action IDs are generated internally.
