@@ -331,9 +331,19 @@ try {
   assert.match(html, /__ESTIMATE_MESSAGING_AVAILABLE__/);
   assert.doesNotMatch(
     html,
-    /<script[^>]+src=|<link[^>]+(?:href=.*\.css|rel="modulepreload")|@microsoft\/copilot-sdk|sourceMappingURL/,
+    /<style\b|<script(?![^>]*\bsrc=)|@microsoft\/copilot-sdk|sourceMappingURL/,
   );
   assert.doesNotMatch(html, /localhost:5173|\/@vite|\/main\.ts/);
+  const assetPaths = [
+    ...html.matchAll(/(?:src|href)="(\/assets\/[A-Za-z0-9_-]+\.(?:js|css))"/g),
+  ].map((match) => match[1]);
+  assert.ok(assetPaths.some((path) => path.endsWith(".js")));
+  assert.ok(assetPaths.some((path) => path.endsWith(".css")));
+  assert.equal(new Set(assetPaths).size, assetPaths.length);
+  assert.deepEqual(
+    (await readdir(join(installed, "web", "assets"))).sort(),
+    assetPaths.map((path) => basename(path)).sort(),
+  );
   await mkdir(join(workspace, "radar-dashboards"), { recursive: true });
   const chat = {
     id: "chat",
@@ -517,10 +527,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   assert.equal(opened.title, "Radar");
   assert.match(opened.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  const openedUrl = opened.url;
   const response = await fetch(opened.url);
   assert.match(
     response.headers.get("content-security-policy") ?? "",
     /connect-src 'self'/,
+  );
+  assert.doesNotMatch(
+    response.headers.get("content-security-policy") ?? "",
+    /unsafe-inline/,
   );
   const served = await response.text();
   assert.doesNotMatch(
@@ -529,6 +544,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   const token = served.match(/name="dashboard-token"\s+content="([^"]+)"/)?.[1];
   assert.ok(token);
+  for (const assetPath of assetPaths) {
+    const asset: Response = await fetch(new URL(assetPath, opened.url));
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get("cache-control"), "no-store");
+    assert.equal(
+      asset.headers.get("content-type"),
+      assetPath.endsWith(".js")
+        ? "text/javascript; charset=utf-8"
+        : "text/css; charset=utf-8",
+    );
+    const bytes = Buffer.from(await asset.arrayBuffer());
+    assert.deepEqual(
+      bytes,
+      await readFile(join(installed, "web", "assets", basename(assetPath))),
+    );
+    assert.equal(bytes.includes(token), false);
+  }
   assert.equal((await fetch(opened.url + "state")).status, 403);
   const state = snapshotSchema.parse(
     (await (
@@ -870,7 +902,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     try {
       const page = await browser.newPage();
       const errors: string[] = [];
+      const browserAssets: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      });
+      page.on("request", (request) => {
+        if (["script", "stylesheet"].includes(request.resourceType()))
+          browserAssets.push(request.url());
+      });
       await page.goto(opened.url);
       assert.equal(await page.title(), "GitHub Copilot Radar");
       await page
@@ -1395,6 +1435,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           path: process.env.RADAR_SCREENSHOT.replace(".png", "-no-pr.png"),
           fullPage: true,
         });
+      assert.deepEqual(
+        [...new Set(browserAssets)].sort(),
+        assetPaths.map((path) => new URL(path, openedUrl).href).sort(),
+        "The compiled page loads its packaged JS and CSS without external assets",
+      );
       assert.deepEqual(errors, []);
       await page.close();
       const avatarPage = await browser.newPage();

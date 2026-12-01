@@ -275,7 +275,25 @@ try {
       try {
         const response = await fetch(opened.url);
         assert.equal(response.status, 200);
-        assert.match(await response.text(), /dashboard-token/);
+        const html = await response.text();
+        assert.match(html, /dashboard-token/);
+        const assets = [
+          ...html.matchAll(
+            /(?:src|href)="(\/assets\/[A-Za-z0-9_-]+\.(?:js|css))"/g,
+          ),
+        ].map((match) => match[1]);
+        assert.ok(assets.some((asset) => asset.endsWith(".js")));
+        assert.ok(assets.some((asset) => asset.endsWith(".css")));
+        for (const asset of assets) {
+          const assetResponse = await fetch(new URL(asset, opened.url));
+          assert.equal(assetResponse.status, 200);
+          assert.equal(
+            assetResponse.headers.get("content-type"),
+            asset.endsWith(".js")
+              ? "text/javascript; charset=utf-8"
+              : "text/css; charset=utf-8",
+          );
+        }
         const snapshot = z
           .object({
             result: z.object({

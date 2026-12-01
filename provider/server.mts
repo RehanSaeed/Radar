@@ -4,7 +4,8 @@ import {
     type ServerResponse,
 } from "node:http";
 import { randomBytes } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import * as z from "zod/mini";
 import { avatarUrl } from "./avatars.mjs";
 import { readJsonBody } from "./http.mjs";
@@ -39,6 +40,7 @@ type AvatarCache = {
 type Dependencies = {
     dashboardId: string;
     html: string;
+    assetsDirectory: string;
     estimateMessagingAvailable: boolean;
     filePath: (id: string) => string;
     directory: () => string;
@@ -59,6 +61,7 @@ const errorMessage = (error: unknown) =>
 export async function startDashboardServer({
     dashboardId,
     html,
+    assetsDirectory,
     estimateMessagingAvailable,
     filePath,
     directory,
@@ -74,6 +77,20 @@ export async function startDashboardServer({
     pending,
 }: Dependencies) {
     const token = randomBytes(24).toString("hex");
+    const assets = new Map<string, { content: Buffer; type: string }>();
+    for (const entry of await readdir(assetsDirectory, {
+        withFileTypes: true,
+    })) {
+        if (!entry.isFile() || !/^[A-Za-z0-9_-]+\.(js|css)$/.test(entry.name))
+            throw new Error(`Unsupported packaged asset: ${entry.name}`);
+        const type = entry.name.endsWith(".js")
+            ? "text/javascript; charset=utf-8"
+            : "text/css; charset=utf-8";
+        assets.set(`/assets/${entry.name}`, {
+            content: await readFile(join(assetsDirectory, entry.name)),
+            type,
+        });
+    }
     const server = createServer((req, res) => {
         void handleRequest(req, res).catch((error: unknown) => {
             if (!res.headersSent)
@@ -87,7 +104,7 @@ export async function startDashboardServer({
         res.setHeader("Referrer-Policy", "no-referrer");
         res.setHeader(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://dev.azure.com https://*.visualstudio.com https://avatars.githubusercontent.com; base-uri 'none'; form-action 'none'",
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https://dev.azure.com https://*.visualstudio.com https://avatars.githubusercontent.com; base-uri 'none'; form-action 'none'",
         );
         const path = req.url?.split("?")[0];
         const address = server.address();
@@ -110,6 +127,12 @@ export async function startDashboardServer({
                         String(estimateMessagingAvailable),
                     ),
             );
+            return;
+        }
+        const asset = path ? assets.get(path) : undefined;
+        if (req.method === "GET" && asset) {
+            res.setHeader("Content-Type", asset.type);
+            res.end(asset.content);
             return;
         }
         if (req.headers["x-dashboard-token"] !== token) {

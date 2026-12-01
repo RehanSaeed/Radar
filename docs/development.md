@@ -22,8 +22,8 @@ Use the repository-folder installer, not the Gist installer.
 Review and approve the app's installation and trust prompts yourself.
 This is an install-by-URL flow, not a verified one-click deep link.
 
-The installed folder includes `web/index.html`, a published production build
-containing Vue, JavaScript and CSS. **End users do not run npm, Vite or a
+The installed folder includes `web/index.html` and the published JavaScript and
+CSS in `web/assets/`. **End users do not run npm, Vite or a
 development server.** Keep the entire extension folder, including `web/`,
 when installing manually. The published extension is not under a `dist/`
 or `build/` ancestor, which extension sharing/install flows can skip.
@@ -211,9 +211,11 @@ npm run test:browser
 
 `npm run build` stages the handwritten manifest and entry points and builds the
 provider and UI under ignored `dist/radar/.github/extensions/radar`. Do not
-commit generated assets. The
-single HTML file stays below the installer's 1 MB per-file limit and needs no
-relative assets, source tree, npm modules or external CDN at runtime.
+commit generated assets. Builds replace obsolete hashed assets and CI verifies
+that source remains unchanged. Every packaged file must stay below the
+installer's 1 MB per-file limit. The compiled UI needs no source tree, npm
+modules or external CDN at runtime. The provider serves only packaged JS/CSS
+assets on loopback; dashboard data requests retain the per-instance token.
 
 Provider modules are bundled together by `scripts/build-provider.ts`, sharing
 dependencies in the generated `chunks/` directory rather than repeating them in
