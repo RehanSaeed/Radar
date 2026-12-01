@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 
 type Session = {
@@ -70,7 +70,11 @@ try {
   const repository = join(temporary, "repository");
   await mkdir(home);
   await cp(
-    new URL("../.github/", import.meta.url),
+    join(
+      process.env.RADAR_PACKAGE_ROOT ??
+        fileURLToPath(new URL("../", import.meta.url)),
+      ".github",
+    ),
     join(repository, ".github"),
     {
       recursive: true,

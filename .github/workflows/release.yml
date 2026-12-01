@@ -1,0 +1,50 @@
+name: Build release assets
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Validate release version
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          echo "value=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/build-distribution.ts "$VERSION"
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+      - name: Archive and extract the release
+        run: |
+          (cd dist/radar && zip -qr "$RUNNER_TEMP/radar.zip" .github)
+          mkdir "$RUNNER_TEMP/radar-extracted"
+          unzip -q "$RUNNER_TEMP/radar.zip" -d "$RUNNER_TEMP/radar-extracted"
+      - run: npm run check:package
+        env:
+          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
+      - name: Upload release package and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          mv "$RUNNER_TEMP/radar.zip" "radar-$VERSION.zip"
+          sha256sum "radar-$VERSION.zip" > "radar-$VERSION.zip.sha256"
+          gh release upload "$TAG" "radar-$VERSION.zip" "radar-$VERSION.zip.sha256"

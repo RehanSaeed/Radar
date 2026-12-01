@@ -7,6 +7,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.provider.json && node scripts/build-provider.ts && vite build",
+    "build:distribution": "npm run build && node scripts/build-distribution.ts",
     "dev": "vite",
     "preview": "node scripts/check-package.ts --preview",
     "test": "vitest run",
