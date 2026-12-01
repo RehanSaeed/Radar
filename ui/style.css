@@ -15,6 +15,7 @@
   --space-6: 2rem;
   --canvas-background: var(--background-color-default, #fff);
   --canvas-text: var(--text-color-default, #1f2328);
+  --refresh-accent: var(--true-color-blue, #0969da);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -23,6 +24,7 @@
     --gray: var(--text-color-muted, #9198a1);
     --line: var(--border-color-default, #3d444d);
     --surface: var(--background-color-muted, #151b23);
+    --refresh-accent: var(--true-color-blue, #58a6ff);
   }
 }
 html {
@@ -59,12 +61,15 @@ h1 {
   letter-spacing: -0.045em;
 }
 h2 {
-  font-size: 1.25rem;
+  font-size: clamp(1.125rem, 2vw, 1.375rem);
   line-height: 1.35;
+  font-weight: 600;
   margin: 0;
 }
 h3 {
-  font-size: 1rem;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  font-weight: 600;
   margin: 0;
 }
 p {

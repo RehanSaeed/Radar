@@ -69,6 +69,8 @@ export interface TooltipEntry {
   person?: Person;
 }
 export interface Tooltip {
+  /** Noninteractive control help uses tooltip semantics; evidence defaults to a dialog. */
+  role?: "tooltip" | "dialog";
   /** Provenance label shown above the title. */
   source: string;
   /** Accessible heading describing the inspected datum. */

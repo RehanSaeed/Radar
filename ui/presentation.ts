@@ -13,6 +13,8 @@ import type {
   Chat,
 } from "./contracts";
 export const colors: Color[] = ["green", "amber", "red", "gray"];
+export const prTabId = (cardId: string, url: string) =>
+  cardId + "-pr-" + encodeURIComponent(url);
 export const formatWork = (value: number) =>
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 export const statusClass = (color?: string) =>

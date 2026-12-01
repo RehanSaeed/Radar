@@ -8,6 +8,7 @@ const accent = computed(() =>
       tooltip.value?.content.fields.find((field) => field[2])?.[2],
   ),
 );
+const role = computed(() => tooltip.value?.content.role || "dialog");
 const escape = (event: KeyboardEvent) => {
   if (event.key !== "Escape" || !tooltip.value) return;
   const anchor = tooltip.value.anchor;
@@ -27,7 +28,7 @@ onUnmounted(() => {
     v-if="tooltip"
     id="workTooltip"
     class="evidence-tooltip"
-    role="dialog"
+    :role="role"
     popover="manual"
     aria-labelledby="tooltipTitle"
   >
@@ -106,6 +107,7 @@ onUnmounted(() => {
   position: fixed;
   z-index: 100;
   inline-size: min(22.5rem, calc(100vw - 1.5rem));
+  max-inline-size: calc(100% - 1.5rem);
   max-block-size: calc(100vh - 1.5rem);
   overflow: auto;
   padding: 1.125rem;

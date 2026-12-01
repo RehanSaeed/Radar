@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, ref, useId } from "vue";
 import { linkedChatWorkItems } from "../../provider/estimates.mjs";
-import { remainingWorkTotal } from "../../.github/extensions/radar/model.mjs";
 import type { Activity, Card, Row, Snapshot } from "../contracts";
-import { distribution, formatWork, statusClass } from "../presentation";
+import { distribution, prTabId } from "../presentation";
 import { hideTooltip } from "../tooltip";
 const props = defineProps<{
   /** Primary workstream identity, related conversations and associated PRs. */
@@ -35,7 +34,6 @@ const bodyId = computed(() => id.value + "-body");
 const items = computed(() =>
   linkedChatWorkItems(props.card.prs, props.state.workItems),
 );
-const total = computed(() => remainingWorkTotal(items.value));
 const counts = computed(() =>
   active.value
     ? distribution(active.value)
@@ -57,10 +55,6 @@ const chat = computed(() => {
     ...entry,
   };
 });
-const summary = computed(
-  () =>
-    `${String(total.value.count)} work items · project work units${total.value.unknown || total.value.originalUnknown ? " · partial estimates" : ""}. ≥ indicates a partial total; ? means no estimate was returned. Missing estimates are never counted as zero.`,
-);
 const collapseLabel = computed(
   () => (props.collapsed ? "Expand " : "Collapse ") + props.card.chat.name,
 );
@@ -74,76 +68,18 @@ const activityLabel = computed(() =>
         ? "Idle"
         : "Activity unavailable",
 );
-const remaining = computed(() =>
-  total.value.estimated
-    ? (total.value.unknown ? "≥ " : "") + formatWork(total.value.value)
-    : "?",
-);
-const original = computed(() =>
-  total.value.originalEstimated
-    ? (total.value.originalUnknown ? "≥ " : "") +
-      formatWork(total.value.originalEstimate)
-    : "?",
-);
-const tabs = computed(() =>
-  props.card.prs.map((row) => {
-    const counts = distribution(row);
-    return {
-      row,
-      tone: counts.red
-        ? "red"
-        : counts.amber
-          ? "amber"
-          : counts.gray
-            ? "gray"
-            : "green",
-      selected: row.url === active.value?.url,
-      tabIndex: row.url === active.value?.url ? 0 : -1,
-    };
-  }),
-);
 const panelAttrs = computed(() =>
   props.card.prs.length > 1 && active.value
     ? {
         role: "tabpanel",
         tabindex: 0,
-        "aria-labelledby": tabId(active.value.url),
+        "aria-labelledby": prTabId(id.value, active.value.url),
       }
     : {},
 );
 const collapse = () => {
   hideTooltip();
   emit("collapse");
-};
-const tabId = (url: string) => {
-  return id.value + "-pr-" + encodeURIComponent(url);
-};
-const selectTab = async (index: number) => {
-  const row = props.card.prs.at(index);
-  if (!row)
-    throw Error("The selected pull-request tab is no longer available.");
-  selected.value = row.url;
-  hideTooltip();
-  await nextTick();
-  document
-    .getElementById(tabId(selected.value))
-    ?.focus({ preventScroll: true });
-};
-const tabKey = (event: KeyboardEvent, index: number) => {
-  const length = props.card.prs.length;
-  const target =
-    event.key === "ArrowRight"
-      ? (index + 1) % length
-      : event.key === "ArrowLeft"
-        ? (index + length - 1) % length
-        : event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? length - 1
-            : null;
-  if (target === null) return;
-  event.preventDefault();
-  void selectTab(target);
 };
 </script>
 <template>
@@ -184,57 +120,20 @@ const tabKey = (event: KeyboardEvent, index: number) => {
           >
         </div>
       </div>
-      <ReadinessRing :counts="counts" />
+      <ReadinessRing v-if="active" :counts="counts" />
     </div>
     <div :id="bodyId" class="chat-card__body" :hidden="collapsed">
       <template v-if="active">
-        <template v-if="items.length">
-          <WorkMosaic :items="items" />
-          <div class="chat-card__work-summary" :title="summary">
-            <span class="chat-card__work-totals"
-              ><strong class="chat-card__value">{{ remaining }}</strong
-              ><span>(remaining)</span><span>/</span
-              ><strong class="chat-card__value">{{ original }}</strong
-              ><span>(total)</span></span
-            >
-            <ProgressMark :items="items" inline /><EstimateButton
-              :chat="card.chat"
-              :items="items"
-              :card-id="id"
-            />
-          </div>
-        </template>
-        <div v-else class="chat-card__work-links">
-          <small>No directly linked work items</small>
-        </div>
+        <LinkedWorkSummary :items="items" :chat="card.chat" :card-id="id" />
         <hr class="chat-card__pr-divider" />
-        <div
+        <PullRequestTabs
           v-if="card.prs.length > 1"
-          class="chat-card__pr-tabs"
-          role="tablist"
-          :aria-label="'Pull requests for ' + card.chat.name"
-        >
-          <button
-            v-for="(tab, index) in tabs"
-            :id="tabId(tab.row.url)"
-            :key="tab.row.url"
-            class="chat-card__pr-tab"
-            :class="statusClass(tab.tone)"
-            type="button"
-            role="tab"
-            :aria-selected="tab.selected"
-            :aria-controls="id + '-pr-panel'"
-            :tabindex="tab.tabIndex"
-            :aria-label="'#' + tab.row.id + ' · ' + tab.row.title"
-            @click="selectTab(index)"
-            @keydown="tabKey($event, index)"
-          >
-            <i class="radar-status__dot" aria-hidden="true"></i
-            ><span class="chat-card__pr-tab-label"
-              >#{{ tab.row.id }} · {{ tab.row.title }}</span
-            >
-          </button>
-        </div>
+          :rows="card.prs"
+          :selected="active.url"
+          :card-id="id"
+          :chat-name="card.chat.name"
+          @select="selected = $event"
+        />
         <PullRequestPanel
           :id="id + '-pr-panel'"
           v-bind="panelAttrs"
@@ -243,15 +142,9 @@ const tabKey = (event: KeyboardEvent, index: number) => {
           :state="state"
         />
       </template>
-      <div v-else class="chat-card__pr">
-        <p class="u-muted">No linked PR data</p>
-        <p class="u-muted">
-          This conversation is visible in Copilot, but no verified PR
-          association is exposed or configured. Its checks are unknown, not
-          passing.
-        </p>
-        <p><a href="#pr-setup">Set up PR associations</a></p>
-      </div>
+      <p v-else class="chat-card__empty u-muted">
+        No linked pull request. PR checks unavailable.
+      </p>
     </div>
   </article>
 </template>
@@ -304,77 +197,15 @@ const tabKey = (event: KeyboardEvent, index: number) => {
 .chat-card__pr {
   padding: 0 1.375rem;
 }
-.chat-card__pr-tabs {
-  display: flex;
-  gap: var(--space-1);
-  overflow-x: auto;
-  margin: 0 1.375rem 0.875rem;
-  border-block-end: 1px solid var(--line);
-  padding-block-end: 1px;
-}
-.chat-card__pr-tab {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  flex: none;
-  border: 0;
-  border-block-end: 2px solid transparent;
-  border-radius: 0.25rem 0.25rem 0 0;
-  padding: var(--space-2) 0.625rem;
-  background: transparent;
-  color: var(--gray);
-  font-size: 0.75rem;
-}
-.chat-card__pr-tab:hover {
-  background: var(--surface);
-}
-.chat-card__pr-tab[aria-selected="true"] {
-  border-block-end-color: var(--true-color-blue, #0969da);
-  color: var(--canvas-text);
-  font-weight: 600;
-}
-.chat-card__pr-tab .radar-status__dot {
-  inline-size: 0.4375rem;
-  block-size: 0.4375rem;
-  flex-basis: 0.4375rem;
+.chat-card__empty {
   margin: 0;
-}
-.chat-card__pr-tab-label {
-  max-inline-size: 13.75rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chat-card__work-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  padding: 0 1.375rem 1.125rem;
-}
-.chat-card__work-summary {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 0.375rem;
-  margin: 0 var(--space-5) 1.125rem;
-  font-size: 0.6875rem;
-  color: var(--gray);
+  padding: 0 1.375rem var(--space-4);
+  font-size: 0.8125rem;
 }
 .chat-card__pr-divider {
   border: 0;
   border-block-start: 1px solid var(--line);
   margin: 0 1.375rem 0.875rem;
-}
-.chat-card__work-totals {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  white-space: nowrap;
-  flex: none;
-}
-.chat-card__work-summary .chat-card__value {
-  font: 600 0.875rem var(--font-sans, system-ui);
-  color: var(--canvas-text);
 }
 .chat-card__related-chats {
   display: flex;
@@ -400,14 +231,14 @@ const tabKey = (event: KeyboardEvent, index: number) => {
   .chat-card__pr {
     padding: 0 1.125rem;
   }
-  .chat-card__work-links {
-    padding: 0 1.125rem var(--space-4);
+  .chat-card__empty {
+    padding-inline: 1.125rem;
   }
 }
 .chat-card .chat-card__heading {
   margin: 0;
-  font-size: 1.25rem;
-  line-height: 1.35;
+  font-size: 1rem;
+  line-height: 1.4;
 }
 .chat-card .chat-card__heading .chat-card__link {
   color: var(--true-color-blue, #0969da);

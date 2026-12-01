@@ -210,21 +210,35 @@ are not included in Vitest coverage. No coverage percentage gate is claimed.
 ## Component boundaries
 
 `App.vue` owns polling, selected coordination scope and the shared mutation
-provider. `GroupSelector` exposes an immutable selection model, `ProjectActivity`
+provider. `RadarNavigation` owns section-link presentation and delegates polling
+controls and live help to `RefreshControls`; the app retains the intersection
+observer and polling actions. `GroupSelector` exposes an immutable selection model, `ProjectActivity`
 owns calendar selection, and `ConversationList` owns readiness filtering and
 collapse state while emitting the shared inventory query. `SectionHeading`
 provides their common chapter presentation.
 
 The app navigation contains the bundled Radar icon, section links and both
 refresh controls. Group selection lives in Projects & Sessions and still scopes
-the overview and Work Items. Refresh status expands to show freshness and cache
-details. A fresh Working indicator animates independently of automatic polling,
+Project activity and Work Items. The refresh controls expose rich help on hover
+and keyboard focus, including live freshness, cache and cooldown details rather
+than a separate status disclosure. Escape dismisses help; unavailable controls
+remain focusable to explain their state. The page uses a compact Radar heading,
+peer section headings and subordinate group, card and work-status headings.
+A fresh Working indicator animates independently of automatic polling,
 including after Refresh now while polling is off; reduced-motion mode keeps its
 dots visible and stationary. Activity still expires through the existing
 freshness checks.
 
-`ChatCard` owns conversation presentation and selected-PR navigation, emitting
-collapse requests to `ConversationList`.
+`ChatCard` owns conversation presentation, selected-PR identity and collapse
+requests to `ConversationList`. `PullRequestTabs` owns roving focus and keyboard
+navigation while emitting selection changes; stable tab IDs still identify the
+card-owned PR panel. `LinkedWorkSummary` owns the linked-work mosaic, partial
+estimate totals and existing estimate action. No-PR cards omit readiness rings
+and show a compact unavailable-checks message without a nonfunctional setup link.
+`SignalTile` owns its evidence disclosure and actions. `signal-evidence.ts`
+constructs status, tooltip and recorded counts; `SignalBreakdown` renders
+reviewer/comment portraits and signal-specific summaries, and `BuildEvidence`
+renders recorded pipeline/source links.
 `PullRequestPanel` renders the selected PR's status, conflict action and signal
 grid without owning its caller's tab selection. Its native root accepts the
 caller's tab-panel attributes, while evidence/action IDs are generated internally.

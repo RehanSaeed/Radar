@@ -106,8 +106,10 @@ const toggleState = (label: string) => {
       @toggle="toggle(group.type, $event)"
     >
       <summary class="work-inventory__work-type-heading">
-        {{ group.type }}
-        <small class="work-inventory__note">{{ group.count }}</small>
+        <h3 class="work-inventory__work-type-title">
+          {{ group.type }}
+          <small class="work-inventory__note">{{ group.count }}</small>
+        </h3>
       </summary>
       <section v-for="status in group.states" :key="status.state">
         <h4 class="work-inventory__work-status-heading">
@@ -157,9 +159,15 @@ const toggleState = (label: string) => {
   gap: var(--space-2);
   padding-block-end: var(--space-3);
   border-block-end: 1px solid var(--line);
-  font-size: 1.1875rem;
   cursor: pointer;
   list-style: none;
+}
+.work-inventory__work-type-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 1.125rem;
+  line-height: 1.4;
 }
 .work-inventory__work-type-heading::-webkit-details-marker {
   display: none;

@@ -19,7 +19,11 @@ export const delayHideTooltip = () => {
   clearTimeout(timer);
   timer = setTimeout(() => {
     const panel = document.getElementById("workTooltip");
-    if (panel?.matches(":hover") || panel?.contains(document.activeElement)) {
+    if (
+      panel?.matches(":hover") ||
+      panel?.contains(document.activeElement) ||
+      tooltip.value?.anchor === document.activeElement
+    ) {
       delayHideTooltip();
       return;
     }
@@ -67,6 +71,10 @@ export const vTooltip: Directive<Element, Tooltip | undefined> = {
   },
   updated(el, binding) {
     contents.set(el, binding.value);
+    if (tooltip.value?.anchor === el) {
+      if (binding.value) tooltip.value = { anchor: el, content: binding.value };
+      else hideTooltip();
+    }
   },
   unmounted(el) {
     cleanups.get(el)?.();
