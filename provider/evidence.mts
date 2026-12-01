@@ -13,6 +13,11 @@ const identitySchema = z.looseObject({
     uniqueName: text,
     displayName: text,
     imageUrl: text,
+    _links: z.nullish(
+        z.looseObject({
+            avatar: z.nullish(z.looseObject({ href: text })),
+        }),
+    ),
     isContainer: flag,
     isRequired: flag,
     vote: z.nullish(z.number()),
@@ -42,6 +47,19 @@ const threadSchema = z.looseObject({
     status: text,
     comments: z.nullish(z.array(commentSchema)),
 });
+const avatarThreadsSchema = z.array(
+    z.object({
+        id: identifier,
+        comments: z.nullish(
+            z.array(
+                z.object({
+                    id: identifier,
+                    author: z.nullish(identitySchema),
+                }),
+            ),
+        ),
+    }),
+);
 const buildSchema = z.looseObject({
     id: identifier,
     definitionId: identifier,
@@ -64,6 +82,9 @@ const scopeSchema = z.looseObject({
 });
 const optionsSchema = z.looseObject({ ui: z.optional(z.boolean()) });
 type Build = z.infer<typeof buildSchema>;
+const identityAvatar = (
+    identity: z.infer<typeof identitySchema> | null | undefined,
+) => identity?.imageUrl || identity?._links?.avatar?.href || null;
 type Color = "gray" | "green" | "amber" | "red";
 type Check = {
     color: Color;
@@ -86,10 +107,22 @@ export function light(
     return { color, text, detail, ...(url ? { url } : {}) };
 }
 
-export function commentAuthors(prInput: unknown, threadInput: unknown) {
+export function commentAuthors(
+    prInput: unknown,
+    threadInput: unknown,
+    avatarInput: unknown = [],
+) {
     if (!threadInput) return null;
     const pr = z.parse(prSchema, prInput);
     const threads = z.parse(z.array(threadSchema), threadInput);
+    const avatars = new Map<string, z.infer<typeof identitySchema>>();
+    for (const thread of z.parse(avatarThreadsSchema, avatarInput))
+        for (const comment of thread.comments || [])
+            if (thread.id != null && comment.id != null && comment.author)
+                avatars.set(
+                    JSON.stringify([String(thread.id), String(comment.id)]),
+                    comment.author,
+                );
     const identities = [...(pr.reviewers || []), pr.createdBy].filter(
         (identity) => identity != null,
     );
@@ -109,23 +142,32 @@ export function commentAuthors(prInput: unknown, threadInput: unknown) {
             const author = comment.author || {};
             const name = author.displayName || "Unknown author";
             const key = author.id || author.uniqueName?.toLowerCase() || name;
-            if (!authors.has(key)) {
-                const identity = identities.find(
-                    (item) =>
-                        (author.id && item.id === author.id) ||
-                        (author.uniqueName &&
-                            item.uniqueName?.toLowerCase() ===
-                                author.uniqueName.toLowerCase()) ||
-                        item.displayName === name,
+            const identity = identities.find(
+                (item) =>
+                    (author.id && item.id === author.id) ||
+                    (author.uniqueName &&
+                        item.uniqueName?.toLowerCase() ===
+                            author.uniqueName.toLowerCase()) ||
+                    item.displayName === name,
+            );
+            const avatar =
+                identityAvatar(author) ||
+                identityAvatar(identity) ||
+                identityAvatar(
+                    avatars.get(
+                        JSON.stringify([String(thread.id), String(comment.id)]),
+                    ),
                 );
+            if (!authors.has(key)) {
                 authors.set(key, {
                     name,
                     count: 0,
-                    avatarUrl: author.imageUrl || identity?.imageUrl || null,
+                    avatarUrl: avatar,
                 });
             }
             const entry = authors.get(key);
             if (!entry) throw new Error("Unable to record comment author.");
+            entry.avatarUrl ||= avatar;
             entry.count++;
         }
     }
@@ -146,7 +188,7 @@ export function reviewParticipants(prInput: unknown) {
         )
         .map((item) => ({
             name: item.displayName || "Unnamed reviewer",
-            avatarUrl: item.imageUrl || null,
+            avatarUrl: identityAvatar(item),
             isGroup: !!item.isContainer,
             color:
                 (item.vote ?? 0) >= 5
@@ -433,7 +475,7 @@ export function evidenceDetails(
             .filter((item) => item.id !== pr.createdBy?.id)
             .map((item) => ({
                 name: item.displayName || "Unnamed reviewer",
-                avatarUrl: item.imageUrl || null,
+                avatarUrl: identityAvatar(item),
                 isGroup: !!item.isContainer,
                 required: !!item.isRequired,
                 vote:

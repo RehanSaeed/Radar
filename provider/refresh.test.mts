@@ -114,6 +114,112 @@ test("an unconfigured dashboard performs no connector reads", async () => {
     );
 });
 
+test.each(["missing", "present", "failed"])(
+    "comment photo metadata lookup handles %s portraits without changing connector evidence",
+    async (state) => {
+        const config = {
+            organization: "example",
+            project: "project",
+            repository: "repo",
+            prs: [{ id: 1 }],
+            workItemIds: [],
+        };
+        const avatar = "https://dev.azure.com/example/avatar";
+        let metadataReads = 0;
+        const fetchProject = createProjectFetcher(
+            (name) => {
+                if (name === "repo_repository")
+                    return Promise.resolve(repository);
+                if (name === "repo_pull_request")
+                    return Promise.resolve({
+                        pullRequestId: 1,
+                        title: "Synthetic PR",
+                        status: "Active",
+                    });
+                if (name === "pipelines_build")
+                    return Promise.resolve({ items: [] });
+                return Promise.resolve([
+                    {
+                        id: 7,
+                        status: "Active",
+                        comments: [
+                            {
+                                id: 9,
+                                content: "Synthetic comment",
+                                author: {
+                                    displayName: "Synthetic author",
+                                    uniqueName: "synthetic-author",
+                                    ...(state === "present"
+                                        ? { imageUrl: avatar }
+                                        : {}),
+                                },
+                            },
+                        ],
+                    },
+                ]);
+            },
+            () => Promise.resolve([]),
+            (source) => {
+                metadataReads++;
+                assert.equal(
+                    source,
+                    `https://dev.azure.com/example/${repository.projectReference.id}/_apis/git/repositories/${repository.id}/pullRequests/1/threads?api-version=7.1`,
+                );
+                if (state === "failed")
+                    return Promise.reject(
+                        new Error("Synthetic sign-in required"),
+                    );
+                return Promise.resolve([
+                    {
+                        id: 7,
+                        comments: [{ id: 9, author: { imageUrl: avatar } }],
+                    },
+                ]);
+            },
+        );
+        const result = z
+            .object({
+                rows: z.array(
+                    z.object({
+                        title: z.string(),
+                        commentAuthors: z.array(
+                            z.object({
+                                name: z.string(),
+                                count: z.number(),
+                                avatarUrl: z.string().nullable(),
+                            }),
+                        ),
+                    }),
+                ),
+                errors: z.array(z.string()),
+            })
+            .parse(
+                await fetchProject(
+                    config,
+                    { rows: [], workItems: [] },
+                    {
+                        refreshWorkItems: false,
+                        urls: new Set([prUrl(config, 1)]),
+                    },
+                ),
+            );
+        assert.equal(metadataReads, state === "present" ? 0 : 1);
+        assert.equal(result.rows[0].title, "Synthetic PR");
+        assert.deepEqual(result.rows[0].commentAuthors, [
+            {
+                name: "Synthetic author",
+                count: 1,
+                avatarUrl: state === "failed" ? null : avatar,
+            },
+        ]);
+        if (state === "failed")
+            expect(result.errors).toEqual([
+                "PR #1 avatar metadata: Synthetic sign-in required",
+            ]);
+        else assert.deepEqual(result.errors, []);
+    },
+);
+
 test("failed secondary reads retain prior evidence and mark it stale", async () => {
     const config = {
         organization: "example",

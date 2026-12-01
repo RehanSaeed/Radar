@@ -4,7 +4,11 @@ import { mkdtemp, rm, readdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
+import {
+    createAvatarCache,
+    createAzureAvatarFetch,
+    readAvatarThreads,
+} from "./avatars.mjs";
 
 const azureCommand = vi.hoisted(() =>
     vi.fn<(...args: unknown[]) => Promise<{ stdout: string }>>(),
@@ -112,6 +116,57 @@ const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP9sAAAAASUVORK5CYII=",
     "base64",
 );
+
+test("authenticated comment photo metadata rejects sign-in pages, invalid JSON shapes and oversized responses", async () => {
+    const metadataSource =
+        "https://dev.azure.com/example/project/_apis/git/repositories/repo/pullRequests/1/threads?api-version=7.1";
+    const metadata = [{ id: 1, comments: [{ id: 2, author: {} }] }];
+    const fetchMetadata = vi.fn((_source: string, options?: RequestInit) => {
+        assert.equal(
+            new Headers(options?.headers).get("Accept"),
+            "application/json",
+        );
+        assert.equal(options?.redirect, "manual");
+        return Promise.resolve(Response.json({ value: metadata }));
+    });
+    assert.deepEqual(
+        await readAvatarThreads(metadataSource, fetchMetadata),
+        metadata,
+    );
+    for (const response of [
+        new Response(null, { status: 401 }),
+        new Response("<html>Sign in</html>", {
+            headers: { "content-type": "text/html" },
+        }),
+    ])
+        await assert.rejects(
+            readAvatarThreads(metadataSource, () => Promise.resolve(response)),
+            /authenticated Azure DevOps connection/,
+        );
+    await assert.rejects(
+        readAvatarThreads(metadataSource, () =>
+            Promise.resolve(Response.json({ value: "invalid" })),
+        ),
+    );
+    const cancel = vi.fn();
+    await assert.rejects(
+        readAvatarThreads(metadataSource, () =>
+            Promise.resolve(
+                new Response(
+                    new ReadableStream<Uint8Array>({
+                        start(controller) {
+                            controller.enqueue(new Uint8Array(2097153));
+                        },
+                        cancel,
+                    }),
+                    { headers: { "content-type": "application/json" } },
+                ),
+            ),
+        ),
+        /exceeds 2 MiB/,
+    );
+    assert.equal(cancel.mock.calls.length, 1);
+});
 
 test("photo download timeouts start after request pacing and token acquisition", async () => {
     const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
@@ -270,8 +325,14 @@ test("Azure DevOps SVG avatars are cached across restarts without accepting HTML
         '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="16" fill="#287d36"/></svg>';
     let calls = 0,
         content = svg;
-    const fetchImage = () => {
+    const fetchImage = (_source: string, options?: RequestInit) => {
         calls++;
+        if (
+            !new Headers(options?.headers)
+                .get("Accept")
+                ?.includes("image/svg+xml")
+        )
+            return Promise.resolve(new Response(null, { status: 406 }));
         return Promise.resolve(
             new Response(content, {
                 headers: { "content-type": "image/svg+xml" },
