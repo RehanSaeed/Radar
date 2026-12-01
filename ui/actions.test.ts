@@ -149,8 +149,19 @@ it("requires confirmation and discloses notification and revision risks before m
     .mockResolvedValueOnce(new Response(JSON.stringify(snapshot())));
   vi.stubGlobal("fetch", fetcher);
   const { actions, button } = setup();
-  actions.ready(row({ status: "Draft" }), button);
-  expect(actions.dialog?.description).toContain("notify reviewers");
+  actions.ready(
+    row({
+      status: "Draft",
+      scope: {
+        organization: "synthetic",
+        project: "project",
+        repository: "repo",
+      },
+    }),
+    button,
+  );
+  expect(actions.dialog?.confirmLabel).toBe("Publish");
+  expect(actions.dialog?.description).toContain("Reviewers may be notified");
   expect(actions.dialog?.description).toContain(
     "between the check and the write",
   );
@@ -159,5 +170,26 @@ it("requires confirmation and discloses notification and revision risks before m
   await actions.confirm();
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(fetcher.mock.calls[0][0]).toBe("/ready");
-  expect(actions.dialog?.result).toContain("confirmed");
+  expect(actions.dialog?.result).toContain(
+    "Azure DevOps confirmed the PR is published",
+  );
+});
+it("uses GitHub's ready-for-review terminology and discloses code-owner requests", () => {
+  const { actions, button } = setup();
+  actions.ready(
+    row({
+      status: "Draft",
+      scope: {
+        provider: "github",
+        organization: "synthetic",
+        project: "repo",
+        repository: "repo",
+      },
+    }),
+    button,
+  );
+  expect(actions.dialog?.confirmLabel).toBe("Ready for review");
+  expect(actions.dialog?.description).toContain(
+    "request reviews from code owners",
+  );
 });
