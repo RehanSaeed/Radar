@@ -102,6 +102,13 @@ jobs:
       - run: npm run test:browser
         env:
           RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
+          RADAR_MOTION_FRAMES: ${{ runner.temp }}/radar-motion
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: working-motion-frames
+          path: ${{ runner.temp }}/radar-motion/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: tested-radar-distribution
