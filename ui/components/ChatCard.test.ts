@@ -1,0 +1,190 @@
+import { expect, it } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
+import { row, snapshot, chat } from "../test/fixtures";
+import ReadinessRing from "./ReadinessRing.vue";
+import ChatCard from "./ChatCard.vue";
+import { provided } from "../test/component-test-setup";
+
+it("GitHub cards explain unavailable issue links without claiming no links", () => {
+  const github = row({
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+    workItemIds: [],
+  });
+  const state = snapshot({ rows: [github], workItems: [] });
+  const card = mount(ChatCard, {
+    props: {
+      card: { groupId: "project", chat, chats: [chat], prs: [github] },
+      state,
+      now: Date.now(),
+      collapsed: false,
+    },
+    ...provided(state),
+  });
+  expect(card.text()).toContain(
+    "Linked GitHub issues are not exposed by this connector",
+  );
+  expect(card.text()).not.toContain("No directly linked work items");
+});
+
+it("distinguishes scoped omissions, unknown host activity and expired observations", async () => {
+  const data = snapshot();
+  const now = Date.now();
+  const observedAt = new Date(now).toISOString();
+  const card = mount(ChatCard, {
+    ...provided(data),
+    props: {
+      card: { chat, chats: [chat], prs: [], groupId: "group" },
+      state: data,
+      now,
+      collapsed: false,
+      activity: {
+        observedAt,
+        scope: "coordinated_sessions",
+        sessions: [],
+      },
+    },
+  });
+  const subtitle = () => card.get(".chat-card__subtitle");
+  expect(subtitle().text()).toBe("Not in live status");
+  expect(subtitle().attributes("title")).toContain(
+    "only this project's coordinated sessions",
+  );
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
+  await card.setProps({ activity: { observedAt, sessions: [] } });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not include this chat");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "unknown" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not report whether");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "busy" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Working");
+  await card.setProps({ now: now + 10000 });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("stale");
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
+});
+
+it("no-PR cards stay compact and honest while linked PR failures retain evidence", async () => {
+  const data = snapshot();
+  const card = mount(ChatCard, {
+    ...provided(data),
+    props: {
+      card: { chat, chats: [chat], prs: [], groupId: "group" },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+  });
+  expect(card.findComponent(ReadinessRing).exists()).toBe(false);
+  expect(card.get(".chat-card__empty").text()).toBe(
+    "No linked pull request. PR checks unavailable.",
+  );
+  expect(card.get(".chat-card__title a").attributes("href")).toBe(chat.url);
+  expect(card.get(".chat-card__subtitle").text()).toBe("Activity unavailable");
+  expect(card.find('a[href="#pr-setup"]').exists()).toBe(false);
+  await card.setProps({
+    card: {
+      chat,
+      chats: [chat],
+      prs: [
+        row({
+          stale: true,
+          checks: {
+            ...row().checks,
+            build: {
+              color: "gray",
+              text: "Unavailable",
+              detail: "PR fetch failed",
+            },
+          },
+        }),
+      ],
+      groupId: "group",
+    },
+  });
+  expect(card.find(".chat-card__empty").exists()).toBe(false);
+  expect(card.findComponent(ReadinessRing).exists()).toBe(true);
+  expect(card.text()).toContain("PR fetch failed");
+});
+
+it("keyed cards preserve open evidence, PR selection and focus on incremental refresh", async () => {
+  const data = snapshot({
+    rows: [
+      row(),
+      row({ id: 2, url: "https://example.test/pr/2", title: "Second PR" }),
+    ],
+  });
+  const { global } = provided(data);
+  const card = { chat, chats: [chat], groupId: "project", prs: data.rows };
+  const wrapper = mount(ChatCard, {
+    props: { card, state: data, now: Date.now(), collapsed: false },
+    global,
+    attachTo: document.body,
+  });
+  await wrapper.findAll('[role="tab"]')[0].trigger("keydown", { key: "End" });
+  expect(wrapper.findAll('[role="tab"]')[1].attributes("aria-selected")).toBe(
+    "true",
+  );
+  const selectedTab = wrapper.findAll('[role="tab"]')[1];
+  for (const [key, index] of [
+    ["ArrowLeft", 0],
+    ["ArrowLeft", 1],
+    ["Home", 0],
+    ["ArrowRight", 1],
+    ["ArrowRight", 0],
+    ["End", 1],
+  ] as const) {
+    const current = wrapper.get('[role="tab"][aria-selected="true"]');
+    await current.trigger("keydown", { key });
+    await flushPromises();
+    const target = wrapper.findAll('[role="tab"]')[index];
+    expect(target.attributes("aria-selected")).toBe("true");
+    expect(target.attributes("tabindex")).toBe("0");
+    expect(document.activeElement).toBe(target.element);
+    expect(wrapper.findAll('[role="tab"][tabindex="0"]')).toHaveLength(1);
+  }
+  const panel = wrapper.get('[role="tabpanel"]');
+  expect(panel.attributes("id")).toBe(selectedTab.attributes("aria-controls"));
+  expect(panel.attributes("aria-labelledby")).toBe(
+    selectedTab.attributes("id"),
+  );
+  const evidence = wrapper.get<HTMLDetailsElement>(
+    '[data-signal="build"] details',
+  );
+  evidence.element.open = true;
+  const focused = wrapper.get('[data-signal="build"] summary');
+  (focused.element as HTMLElement).focus();
+  await wrapper.setProps({
+    state: { ...data, updatedAt: new Date().toISOString() },
+    card: {
+      ...card,
+      prs: data.rows.map((value) => ({
+        ...value,
+        title: value.title + " refreshed",
+      })),
+    },
+  });
+  expect(wrapper.findAll('[role="tab"]')[1].attributes("aria-selected")).toBe(
+    "true",
+  );
+  expect(wrapper.get('[data-signal="build"] details').element).toBe(
+    evidence.element,
+  );
+  expect(evidence.element.open).toBe(true);
+  expect(document.activeElement).toBe(focused.element);
+});

@@ -125,7 +125,7 @@ jobs:
           test "$status" -eq 2
           release_id="$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$TAG\" and (.assets | length == 0)) | .id")"
           test -n "$release_id"
-          gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -f "target_commitish=$SOURCE_SHA" >/dev/null
+          gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -f "tag_name=$TAG" -f "target_commitish=$SOURCE_SHA" >/dev/null
           gh release view "$TAG" --repo "$GH_REPO" --json isDraft,targetCommitish,assets \
             --jq ".isDraft and .targetCommitish == \"$SOURCE_SHA\" and (.assets | length == 0)" | grep -qx true
           mv "$RUNNER_TEMP/radar.zip" "radar-$VERSION.zip"
