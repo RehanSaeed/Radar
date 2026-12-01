@@ -134,6 +134,7 @@ let canvas: z.infer<typeof canvasSchema> | undefined;
 let opened: z.infer<typeof openedSchema> | undefined;
 let fresh: z.infer<typeof openedSchema> | undefined;
 let githubPanel: z.infer<typeof openedSchema> | undefined;
+let avatarPanel: z.infer<typeof openedSchema> | undefined;
 let hooks: ReturnType<typeof registerHooks> | undefined;
 try {
   const version = z.string().regex(/^\d+\.\d+\.\d+$/);
@@ -1226,8 +1227,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           ],
         })),
       };
-      await avatarPage.route("**/state", (route) =>
-        route.fulfill({ json: portraitSnapshot }),
+      await writeFile(
+        join(workspace, "radar-dashboards", "synthetic-avatar.json"),
+        JSON.stringify(portraitSnapshot),
+      );
+      avatarPanel = openedSchema.parse(
+        await canvas.open({
+          instanceId: "avatar-test",
+          input: { dashboardId: "synthetic-avatar" },
+        }),
       );
       await avatarPage.route("**/refresh?manual=true", (route) =>
         route.fulfill({ json: portraitSnapshot }),
@@ -1241,7 +1249,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           });
         else await route.continue();
       });
-      await avatarPage.goto(opened.url);
+      await avatarPage.goto(avatarPanel.url);
       await avatarPage
         .getByText(/Synthetic temporary avatar failure/)
         .waitFor();
@@ -1287,6 +1295,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
 } finally {
   if (githubPanel && canvas)
     await canvas.onClose({ instanceId: "github-test" });
+  if (avatarPanel && canvas)
+    await canvas.onClose({ instanceId: "avatar-test" });
   if (fresh && canvas) await canvas.onClose({ instanceId: "fresh-test" });
   if (opened && canvas) await canvas.onClose({ instanceId: "package-test" });
   hooks?.deregister();
