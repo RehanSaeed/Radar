@@ -4,6 +4,24 @@ import WorkMosaic from "./WorkMosaic.vue";
 import { snapshot } from "../test/fixtures";
 import "../test/component-test-setup";
 
+it("bug mosaic labels retain their type icon and red treatment alongside estimates", () => {
+  const mosaic = mount(WorkMosaic, {
+    props: {
+      items: [
+        { id: 12345678, type: "Bug", originalEstimate: 8, remainingWork: 2 },
+      ],
+    },
+  });
+  const label = mosaic.get(".work-link--mosaic");
+  expect(label.classes()).toContain("work-link--bug");
+  expect(label.get(".work-link__work-icon").attributes("viewBox")).toBe(
+    "0 0 24 24",
+  );
+  expect(label.get(".work-link__identity").text()).toBe("#12345678");
+  expect(label.get("strong").text()).toBe("2 / 8");
+  expect(label.find(".progress-mark").exists()).toBe(false);
+});
+
 it("renders estimated work while leaving unknown estimates explicit", () => {
   const item = snapshot().workItems[0];
   const unknown = {

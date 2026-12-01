@@ -4,6 +4,72 @@ import { tooltip } from "../tooltip";
 import { row, snapshot, chat } from "../test/fixtures";
 import SignalTile from "./SignalTile.vue";
 import { provided } from "../test/component-test-setup";
+import { signalEvidence } from "../signal-evidence";
+
+it("comment portraits stay in their signal rather than creating gaps in every tile", () => {
+  const record = row({
+    commentAuthors: [{ name: "Synthetic commenter", count: 2 }],
+  });
+  const state = snapshot({ rows: [record] });
+  const props = {
+    row: record,
+    chat,
+    state,
+    cardId: "portrait-scope",
+    label: "Build status",
+  };
+  const build = mount(SignalTile, {
+    props: { ...props, signal: "build" },
+    ...provided(state),
+  });
+  expect(build.find(".signal-breakdown__comment-face").exists()).toBe(false);
+  const comments = mount(SignalTile, {
+    props: { ...props, signal: "comments", label: "Active comments" },
+    ...provided(state),
+  });
+  expect(comments.find(".signal-breakdown__comment-face").exists()).toBe(true);
+});
+
+it("GitHub submitted verdicts stay separate from outstanding review requests", () => {
+  const github = row({
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+    reviewers: [
+      { name: "approved-reviewer", color: "green", verdict: "APPROVED" },
+    ],
+    evidence: {
+      reviewers: [
+        {
+          name: "requested-reviewer",
+          color: "amber",
+          verdict: "Review requested",
+        },
+      ],
+    },
+    checks: {
+      ...row().checks,
+      reviewers: { color: "red", text: "1 approved · 1 changes requested" },
+    },
+  });
+  const submitted = signalEvidence(github, "reviewers", "PR reviewers");
+  expect(submitted.status).toBe("1 approved · 1 changes requested");
+  expect(submitted.people.map((person) => person.name)).toEqual([
+    "approved-reviewer",
+  ]);
+  expect(submitted.tip.entries?.[0]?.detail).toBe("APPROVED");
+  expect(submitted.tip.fields.some(([label]) => label === "Required")).toBe(
+    false,
+  );
+  expect(
+    signalEvidence(github, "requested", "Review requested").people.map(
+      (person) => person.name,
+    ),
+  ).toEqual(["requested-reviewer"]);
+});
 
 it("shows the review action on the comments signal for active ADO threads", () => {
   const review = row({

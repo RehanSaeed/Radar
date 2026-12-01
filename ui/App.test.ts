@@ -127,8 +127,11 @@ it("project coordinators remain headings while project-owned PRs scope work item
   expect(
     app
       .findAll("h3")
-      .filter((heading) => heading.text().startsWith(project.name + " ↗")),
+      .filter((heading) => heading.text() === project.name + " (1)"),
   ).toHaveLength(1);
+  const projectLink = app.get("h3 .conversation-list__group-link");
+  expect(projectLink.text()).toBe(project.name);
+  expect(projectLink.attributes("href")).toBe(project.url);
   expect(app.findAll(".chat-card__title")).toHaveLength(1);
   expect(app.get(".chat-card__title").text()).toContain(chat.name);
   expect(app.get(".chat-card__title").text()).not.toContain(project.name);

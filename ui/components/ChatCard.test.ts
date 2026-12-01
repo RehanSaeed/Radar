@@ -5,6 +5,32 @@ import ReadinessRing from "./ReadinessRing.vue";
 import ChatCard from "./ChatCard.vue";
 import { provided } from "../test/component-test-setup";
 
+it("GitHub cards explain unavailable issue links without claiming no links", () => {
+  const github = row({
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+    workItemIds: [],
+  });
+  const state = snapshot({ rows: [github], workItems: [] });
+  const card = mount(ChatCard, {
+    props: {
+      card: { groupId: "project", chat, chats: [chat], prs: [github] },
+      state,
+      now: Date.now(),
+      collapsed: false,
+    },
+    ...provided(state),
+  });
+  expect(card.text()).toContain(
+    "Linked GitHub issues are not exposed by this connector",
+  );
+  expect(card.text()).not.toContain("No directly linked work items");
+});
+
 it("distinguishes scoped omissions, unknown host activity and expired observations", async () => {
   const data = snapshot();
   const now = Date.now();
