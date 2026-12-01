@@ -472,7 +472,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
   if (args.project !== "22222222-2222-4222-8222-222222222222") throw new Error("Synthetic PR reads require a resolved project ID.");
   if (toolName !== "pipelines_build" && args.repositoryId !== "11111111-1111-4111-8111-111111111111") throw new Error("Synthetic PR reads require a resolved repository ID.");
-  if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[{...${JSON.stringify(syntheticAuthor)},vote:10}],workItemRefs:[]}};
+  if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[{...${JSON.stringify(syntheticAuthor)},vote:10,isRequired:true}],workItemRefs:[]}};
   if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[{status:"Active",comments:[{author:${JSON.stringify(syntheticAuthor)},content:"Synthetic linked-avatar finding"}]}]};
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
   return denied();
