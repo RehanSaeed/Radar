@@ -238,6 +238,91 @@ test("reviewer portraits only represent recorded non-owner votes", () => {
     assert.equal(participants[1].isGroup, true);
 });
 
+test("comment and reviewer portraits retain linked Azure DevOps avatar metadata", () => {
+    const avatar =
+        "https://dev.azure.com/example/_apis/GraphProfile/MemberAvatars/synthetic";
+    const reviewer = {
+        id: "reviewer",
+        displayName: "Synthetic reviewer",
+        vote: 10,
+        _links: { avatar: { href: avatar } },
+    };
+    const metadata = { reviewers: [reviewer] };
+    const comments = [
+        {
+            author: { id: "reviewer", displayName: reviewer.displayName },
+            content: "One",
+        },
+        {
+            author: {
+                id: "other",
+                displayName: "Synthetic author",
+                _links: reviewer._links,
+            },
+            content: "Two",
+        },
+    ];
+    assert.deepEqual(
+        commentAuthors(metadata, [{ status: "Active", comments }])?.map(
+            (author) => author.avatarUrl,
+        ),
+        [avatar, avatar],
+    );
+    assert.equal(reviewParticipants(metadata)[0].avatarUrl, avatar);
+    assert.equal(
+        evidenceDetails(
+            metadata,
+            [],
+            null,
+            { organization: "o", project: "p", repository: "r" },
+            url,
+        ).reviewers[0].avatarUrl,
+        avatar,
+    );
+    assert.equal(
+        reviewParticipants({
+            reviewers: [{ ...reviewer, imageUrl: avatar + "?direct" }],
+        })[0].avatarUrl,
+        avatar + "?direct",
+    );
+    expect(() =>
+        commentAuthors({}, [
+            {
+                status: "Active",
+                comments: [
+                    {
+                        content: "One",
+                        author: { _links: { avatar: { href: 42 } } },
+                    },
+                ],
+            },
+        ]),
+    ).toThrow();
+});
+
+test("later comment metadata fills a missing author portrait without losing counts", () => {
+    const author = { id: "reviewer", displayName: "Synthetic reviewer" };
+    const avatar = "https://dev.azure.com/example/avatar";
+    assert.deepEqual(
+        commentAuthors({}, [
+            {
+                status: "Active",
+                comments: [
+                    { author, content: "One" },
+                    {
+                        author: {
+                            ...author,
+                            _links: { avatar: { href: avatar } },
+                        },
+                        content: "Two",
+                    },
+                ],
+            },
+        ]),
+        [{ name: author.displayName, count: 2, avatarUrl: avatar }],
+    );
+});
+
 test("reviewer details are summarized without raw votes or long group names", () => {
     const checks = classify(
         {
