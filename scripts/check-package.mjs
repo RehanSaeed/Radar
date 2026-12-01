@@ -306,6 +306,81 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         1,
         "Merged PR activity sits directly below the title header",
       );
+      const picker = page.getByRole("dialog", {
+        name: "Choose repository",
+        exact: true,
+      });
+      const pickerTrigger = page.getByRole("button", {
+        name: /^(Repository: |Choose repository$)/,
+      });
+      const openPicker = async () => {
+        if (!(await picker.isVisible())) await pickerTrigger.click();
+        await picker.waitFor();
+      };
+      const assertPickerFits = async (width, height, context) => {
+        await openPicker();
+        const bounds = await picker.boundingBox();
+        assert.ok(
+          bounds &&
+            bounds.x >= 0 &&
+            bounds.y >= 0 &&
+            bounds.x + bounds.width <= width &&
+            bounds.y + bounds.height <= height,
+          `Repository popover fits the ${width}x${height} viewport ${context}: ${JSON.stringify(bounds)}`,
+        );
+        await page.keyboard.press("Escape");
+        await picker.waitFor({ state: "hidden" });
+      };
+      const chooseRepository = async (name) => {
+        await openPicker();
+        await picker.getByRole("radio", { name, exact: true }).focus();
+        await page.keyboard.press("Space");
+        await picker.waitFor({ state: "hidden" });
+        await page
+          .getByRole("button", { name: "Repository: " + name, exact: true })
+          .waitFor();
+        assert.equal(
+          await pickerTrigger.evaluate(
+            (element) => element === document.activeElement,
+          ),
+          true,
+          "Repository selection restores trigger focus",
+        );
+      };
+      assert.equal(
+        await picker.isVisible(),
+        false,
+        "Repository options are hidden until requested",
+      );
+      const toolbar = await page
+        .locator(".merged-activity__toolbar")
+        .boundingBox();
+      assert.ok(
+        toolbar && toolbar.height <= 34,
+        "Desktop filters fit in a compact, single-row toolbar",
+      );
+      await openPicker();
+      assert.equal(
+        await page
+          .getByRole("searchbox", { name: "Find a repository", exact: true })
+          .evaluate((element) => element === document.activeElement),
+        true,
+      );
+      await page.keyboard.press("Escape");
+      await picker.waitFor({ state: "hidden" });
+      assert.equal(
+        await pickerTrigger.evaluate(
+          (element) => element === document.activeElement,
+        ),
+        true,
+        "Escape restores focus to the repository trigger",
+      );
+      await openPicker();
+      await page
+        .getByRole("heading", { name: "Merged pull requests", exact: true })
+        .click();
+      await picker.waitFor({ state: "hidden" });
+      await openPicker();
       await page
         .getByRole("button", {
           name: "Search available repositories",
@@ -328,20 +403,23 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
           exact: true,
         })
         .click();
-      await page
-        .getByText("Azure DevOps search complete.", { exact: true })
-        .waitFor();
+      await picker
+        .getByRole("button", {
+          name: "Load more Azure DevOps repositories",
+          exact: true,
+        })
+        .waitFor({ state: "hidden" });
       await page
         .getByRole("searchbox", { name: "Find a repository", exact: true })
         .fill("repo-two");
       await page
+        .getByRole("searchbox", { name: "Find a repository", exact: true })
+        .press("Enter");
+      await picker
         .getByRole("button", {
           name: "Search available repositories",
           exact: true,
         })
-        .click();
-      await page
-        .getByText("GitHub search complete.", { exact: true })
         .waitFor();
       await page
         .getByRole("radio", {
@@ -359,24 +437,26 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
           exact: true,
         })
         .click();
-      await page
-        .getByRole("radio", { name: "GitHub synthetic/radar", exact: true })
-        .focus();
-      await page.keyboard.press("Space");
-      await page
-        .getByRole("button", { name: "Load activity", exact: true })
-        .click();
-      await page.getByText("1 merged PRs", { exact: false }).waitFor();
-      await page
-        .getByRole("radio", {
-          name: "Azure DevOps synthetic/synthetic/repo",
+      await picker
+        .getByRole("button", {
+          name: "Search available repositories",
           exact: true,
         })
-        .check();
+        .waitFor();
+      if (process.env.RADAR_PICKER_SCREENSHOT)
+        await picker.screenshot({ path: process.env.RADAR_PICKER_SCREENSHOT });
+      await chooseRepository("GitHub synthetic/radar");
+      // Selecting the current option must also dismiss the popover.
+      await chooseRepository("GitHub synthetic/radar");
       await page
         .getByRole("button", { name: "Load activity", exact: true })
         .click();
-      await page.getByText("1 merged PRs", { exact: false }).waitFor();
+      await page.getByText("1 merged PR", { exact: true }).waitFor();
+      await chooseRepository("Azure DevOps synthetic/synthetic/repo");
+      await page
+        .getByRole("button", { name: "Load activity", exact: true })
+        .click();
+      await page.getByText("1 merged PR", { exact: true }).waitFor();
       await page.getByLabel("Whose PRs").selectOption("all");
       await page.getByLabel("Time interval").selectOption("12");
       assert.equal(
@@ -397,34 +477,18 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         .getByRole("button", { name: "Show latest merged", exact: true })
         .click();
       if (process.env.RADAR_ACTIVITY_SCREENSHOT) {
-        await page
-          .getByRole("button", {
-            name: "Search available repositories",
-            exact: true,
-          })
-          .waitFor();
         await page.setViewportSize({ width: 1280, height: 1200 });
         await page
           .getByRole("region", { name: "Merged pull requests", exact: true })
           .screenshot({ path: process.env.RADAR_ACTIVITY_SCREENSHOT });
         await page.setViewportSize({ width: 1280, height: 720 });
       }
-      await page
-        .getByRole("radio", {
-          name: "Azure DevOps synthetic/synthetic/repo-two",
-          exact: true,
-        })
-        .check();
+      await chooseRepository("Azure DevOps synthetic/synthetic/repo-two");
       await page
         .getByRole("button", { name: "Load activity", exact: true })
         .click();
-      await page.getByText("1 merged PRs", { exact: false }).waitFor();
-      await page
-        .getByRole("radio", {
-          name: "Azure DevOps synthetic/synthetic/repo",
-          exact: true,
-        })
-        .check();
+      await page.getByText("1 merged PR", { exact: true }).waitFor();
+      await chooseRepository("Azure DevOps synthetic/synthetic/repo");
       await page
         .getByRole("button", { name: "Load activity", exact: true })
         .click();
@@ -475,6 +539,22 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
           colorScheme === "dark" ? "rgb(13, 17, 23)" : "rgb(255, 255, 255)",
         );
         assert.notEqual(colors.color, colors.background);
+        await openPicker();
+        assert.equal(
+          await picker.evaluate(
+            (element) => getComputedStyle(element).backgroundColor,
+          ),
+          colors.background,
+        );
+        if (colorScheme === "dark" && process.env.RADAR_PICKER_SCREENSHOT)
+          await picker.screenshot({
+            path: process.env.RADAR_PICKER_SCREENSHOT.replace(
+              ".png",
+              "-dark.png",
+            ),
+          });
+        await page.keyboard.press("Escape");
+        await picker.waitFor({ state: "hidden" });
       }
       await page.emulateMedia({
         colorScheme: "light",
@@ -482,6 +562,7 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         reducedMotion: "reduce",
       });
       assert.equal(await work.isVisible(), true);
+      await assertPickerFits(1280, 720, "in forced colors with reduced motion");
       await page.emulateMedia({
         forcedColors: "none",
         reducedMotion: "no-preference",
@@ -547,6 +628,7 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         true,
         "The mobile page must not overflow horizontally; calendars scroll inside their frames",
       );
+      await assertPickerFits(390, 844, "on mobile");
       await page.setViewportSize({ width: 640, height: 450 });
       await page.evaluate(() => {
         document.documentElement.style.zoom = "200%";
@@ -590,6 +672,88 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         true,
         "200% zoom must reflow without horizontal page overflow",
       );
+      await assertPickerFits(640, 450, "at 200% zoom on a small viewport");
+      // Exercise the reported partial-month boundary regardless of today's date.
+      await page.route("**/pr-activity", async (route) => {
+        const response = await route.fetch();
+        const data = await response.json();
+        const starts = { 3: "2026-08-30", 6: "2026-05-30", 12: "2025-11-30" };
+        const input = route.request().postDataJSON();
+        const end = "2026-11-30";
+        const shift = Date.parse(end) - Date.parse(data.end);
+        await route.fulfill({
+          response,
+          json: {
+            ...data,
+            start: starts[input.months],
+            end,
+            prs: data.prs.map((pr) => ({
+              ...pr,
+              mergedAt: new Date(Date.parse(pr.mergedAt) + shift).toISOString(),
+            })),
+          },
+        });
+      });
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      await page.getByLabel("Whose PRs", { exact: true }).selectOption("mine");
+      for (const interval of ["3", "6", "12"]) {
+        await page.evaluate(() => {
+          document.documentElement.style.zoom = "100%";
+        });
+        await page
+          .getByLabel("Time interval", { exact: true })
+          .selectOption(interval);
+        await page
+          .getByRole("button", { name: "Load activity", exact: true })
+          .click();
+        await page.locator(".merged-activity .activity-calendar").waitFor();
+        for (const zoom of ["100%", "200%"]) {
+          await page.evaluate((value) => {
+            document.documentElement.style.zoom = value;
+          }, zoom);
+          const labels = await page
+            .locator(".activity-calendar__calendar-months span")
+            .evaluateAll((nodes) =>
+              nodes
+                .filter((node) => node.textContent)
+                .map((node) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(node);
+                  const bounds = range.getBoundingClientRect();
+                  return {
+                    month: node.textContent,
+                    left: bounds.left,
+                    right: bounds.right,
+                  };
+                }),
+            );
+          for (let index = 1; index < labels.length; index++)
+            assert.ok(
+              labels[index].left >= labels[index - 1].right + 4,
+              `${interval} months at ${zoom}: ${labels[index - 1].month} and ${labels[index].month} must not overlap`,
+            );
+          await assertPickerFits(1280, 1000, `at ${zoom}`);
+          if (
+            interval === "3" &&
+            zoom === "100%" &&
+            process.env.RADAR_CALENDAR_SCREENSHOT
+          ) {
+            await page
+              .getByRole("heading", {
+                name: "Merged pull requests",
+                exact: true,
+              })
+              .click();
+            await page
+              .getByRole("region", {
+                name: "Merged pull requests",
+                exact: true,
+              })
+              .screenshot({ path: process.env.RADAR_CALENDAR_SCREENSHOT });
+          }
+        }
+      }
+      await page.unroute("**/pr-activity");
       assert.deepEqual(errors, []);
       await page.close();
     } finally {

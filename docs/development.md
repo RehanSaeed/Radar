@@ -36,14 +36,17 @@ Do not make the repository public to work around an account-access policy.
    to `scheduling`, discover your coordination groups, and configure the
    project and PRs you want to monitor.
 3. Merged-PR history uses your signed-in GitHub CLI account or Azure DevOps
-   MCP connection. Select a repository from the list. Each entry has a GitHub
+   MCP connection. Open the repository dropdown to select a repository. Each entry has a GitHub
    or Azure DevOps icon and its qualified repository name. Configured row
    repositories are available without an account search. Mine is the default; All includes
-   other authors. Choose the last 3, 6 or 12 calendar months, then Load activity.
+   other authors. Choose the last 3, 6 or 12 calendar months, then use the
+   refresh icon to load activity.
    The interval includes today and clamps month-end dates, using UTC throughout.
    ADO history uses completed PRs and their completion dates, not creation dates.
-   The panel sits directly below the title. Search available repositories to
-   query both providers, or leave the name empty to browse them. GitHub lists
+   The panel sits directly below the title. Type a name in the dropdown and
+   press Enter or use the enter-arrow icon to search both providers. Leave the
+   name empty to browse them. Escape or a click outside closes the dropdown;
+   selecting a repository closes it and returns focus to the trigger. GitHub lists
    repositories available to the signed-in CLI account, including organization
    and collaborator repositories, rather than global public search results.
    ADO searches repository names across accessible projects in the connector's

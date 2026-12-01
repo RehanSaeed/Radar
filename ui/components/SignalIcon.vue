@@ -47,6 +47,8 @@ const paths: Record<string, string[]> = {
     "M6.1 7a7 7 0 0 1 11.6-2L20 8M4 16l2.3 3A7 7 0 0 0 17.9 17",
   ],
   pause: ["M8 4v16M16 4v16"],
+  enter: ["M20 4v9a3 3 0 0 1-3 3H4", "M9 11l-5 5 5 5"],
+  chevron: ["M6 9l6 6 6-6"],
 };
 </script>
 <template>

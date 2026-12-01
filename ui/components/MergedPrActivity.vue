@@ -7,6 +7,7 @@ import { prActivitySchema } from "../schemas";
 import ActivityCalendar from "./ActivityCalendar.vue";
 import SafeLink from "./SafeLink.vue";
 import RepositoryPicker from "./RepositoryPicker.vue";
+import SignalIcon from "./SignalIcon.vue";
 
 const props = defineProps<{
   /** Repository URLs from configured project rows, offered before account discovery. */
@@ -65,8 +66,13 @@ const visiblePrs = computed(() => {
 const summary = computed(() => {
   if (!current.value) return "";
   const prefix = current.value.partial ? "At least " : "";
-  return `${prefix}${String(current.value.prs.length)} merged PRs · ${current.value.start} to ${current.value.end} (UTC)`;
+  const count = current.value.prs.length;
+  const unit = count === 1 ? "PR" : "PRs";
+  return `${prefix}${String(count)} merged ${unit}`;
 });
+const observedLabel = computed(() =>
+  current.value ? "Observed " + current.value.observedAt + ". UTC dates." : "",
+);
 const listTitle = computed(() =>
   selected.value ? "Merged on " + selected.value + " (UTC)" : "Latest merged",
 );
@@ -105,37 +111,51 @@ const buttonLabel = computed(() =>
 <template>
   <section class="merged-activity" aria-labelledby="mergedTitle">
     <h2 id="mergedTitle" class="radar__heading">Merged pull requests</h2>
-    <RepositoryPicker v-model="repository" :repositories="props.repositories" />
-    <form class="merged-activity__filters" @submit.prevent="load">
-      <label class="merged-activity__field" for="mergedAudience"
-        >Whose PRs
-        <select id="mergedAudience" v-model="audience" class="radar__input">
+    <div class="merged-activity__toolbar">
+      <RepositoryPicker
+        v-model="repository"
+        :repositories="props.repositories"
+      />
+      <form class="merged-activity__filters" @submit.prevent="load">
+        <select
+          id="mergedAudience"
+          v-model="audience"
+          class="merged-activity__control"
+          aria-label="Whose PRs"
+          title="PR authors"
+        >
           <option value="mine">Mine</option>
           <option value="all">All</option>
         </select>
-      </label>
-      <label class="merged-activity__field" for="mergedInterval"
-        >Time interval
-        <select id="mergedInterval" v-model="months" class="radar__input">
-          <option :value="3">Last 3 months</option>
-          <option :value="6">Last 6 months</option>
-          <option :value="12">Last 12 months</option>
+        <select
+          id="mergedInterval"
+          v-model="months"
+          class="merged-activity__control"
+          aria-label="Time interval"
+          title="Time interval"
+        >
+          <option :value="3">3 months</option>
+          <option :value="6">6 months</option>
+          <option :value="12">12 months</option>
         </select>
-      </label>
-      <button class="radar__button" type="submit" :disabled="loading">
-        {{ buttonLabel }}
-      </button>
-    </form>
-    <p class="radar__muted radar__description">
-      Mine uses the selected provider's signed-in account. Change filters, then
-      load activity. Results are cached for up to 5 minutes.
-    </p>
+        <button
+          class="merged-activity__control merged-activity__load"
+          type="submit"
+          :disabled="loading"
+          :aria-label="buttonLabel"
+          :title="buttonLabel"
+        >
+          <SignalIcon kind="refresh" />
+        </button>
+      </form>
+    </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="current" aria-live="polite">
-      <p class="radar__description">{{ summary }}</p>
+      <p class="merged-activity__summary" :title="observedLabel">
+        {{ summary }}
+      </p>
       <p v-if="current.partial" role="status">
-        Partial history: the 2,000-PR read limit was reached. Counts are lower
-        bounds, not complete totals.
+        Partial history: 2,000-PR limit reached. Counts are minimums.
       </p>
       <div class="radar__heatmap" aria-label="Merged pull request calendar">
         <ActivityCalendar
@@ -167,27 +187,37 @@ const buttonLabel = computed(() =>
       <p v-if="!visiblePrs.length" class="radar__description">
         No merged PRs returned for this selection.
       </p>
-      <p class="radar__muted radar__description">
-        Observed {{ current.observedAt }}. UTC dates, not local dates.
-      </p>
     </div>
     <p v-else-if="!loading && !error" class="radar__muted radar__description">
-      Load a repository to see merged PR history.
+      Select a repository and load activity.
     </p>
     <p v-if="loading" role="status">Loading merged PR history...</p>
   </section>
 </template>
 <style>
+.merged-activity__toolbar,
 .merged-activity__filters {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: end;
-}
-.merged-activity__field {
-  display: grid;
   gap: var(--space-2);
-  min-inline-size: 0;
+  align-items: center;
+}
+.merged-activity__toolbar {
+  margin-block: var(--space-2);
+}
+.merged-activity__control {
+  min-block-size: 2rem;
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.8125rem;
+}
+.merged-activity__load {
+  display: grid;
+  place-items: center;
+  min-inline-size: 2rem;
+  --signal-icon-size: 1rem;
+}
+.merged-activity__summary {
+  font-size: 0.8125rem;
 }
 .merged-activity {
   min-inline-size: 0;
