@@ -39,6 +39,7 @@ declare module 'vue' {
     SignalTile: typeof import('./components/SignalTile.vue')['default']
     TooltipPanel: typeof import('./components/TooltipPanel.vue')['default']
     ValueBar: typeof import('./components/ValueBar.vue')['default']
+    WorkingIndicator: typeof import('./components/WorkingIndicator.vue')['default']
     WorkInventory: typeof import('./components/WorkInventory.vue')['default']
     WorkLink: typeof import('./components/WorkLink.vue')['default']
     WorkMosaic: typeof import('./components/WorkMosaic.vue')['default']

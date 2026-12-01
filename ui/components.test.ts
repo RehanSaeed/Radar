@@ -8,6 +8,7 @@ import RefreshControls from "./components/RefreshControls.vue";
 import LinkedWorkSummary from "./components/LinkedWorkSummary.vue";
 import WorkInventory from "./components/WorkInventory.vue";
 import ChatActivity from "./components/ChatActivity.vue";
+import WorkingIndicator from "./components/WorkingIndicator.vue";
 import ChatCard from "./components/ChatCard.vue";
 import FixButton from "./components/FixButton.vue";
 import EstimateButton from "./components/EstimateButton.vue";
@@ -191,11 +192,20 @@ it("state chips retain unknown states without inventing filters for empty record
   expect(inventory.findAll("button")).toHaveLength(0);
   expect(inventory.text()).toContain("No work-item records returned.");
 });
-it("working indicators fill two columns of four dots bottom-to-top without inventing a percentage", async () => {
+it("reusable working indicators expose indeterminate activity without requiring a chat", async () => {
+  const indicator = render(WorkingIndicator);
+  expect(indicator.attributes("role")).toBe("progressbar");
+  expect(indicator.attributes("aria-label")).toBe("Working");
+  expect(indicator.attributes("aria-valuenow")).toBeUndefined();
+  await indicator.setProps({ label: "Synchronizing changes" });
+  expect(indicator.attributes("aria-label")).toBe("Synchronizing changes");
+});
+it("chat activity delegates working motion and switches to waiting or hidden states", async () => {
   const indicator = render(ChatActivity, {
     props: { chat: { ...chat, activity: "busy" } },
   });
   const dots = indicator.findAll("span span");
+  expect(indicator.findComponent(WorkingIndicator).exists()).toBe(true);
   expect(dots).toHaveLength(8);
   expect(dots.map((dot) => Number(dot.attributes("data-order")))).toEqual([
     6, 7, 4, 5, 2, 3, 0, 1,
@@ -206,7 +216,7 @@ it("working indicators fill two columns of four dots bottom-to-top without inven
     chat: { ...chat, activity: "busy", needsInput: true },
   });
   expect(indicator.classes()).toContain("chat-activity--waiting");
-  expect(indicator.classes()).not.toContain("chat-activity--working");
+  expect(indicator.findComponent(WorkingIndicator).exists()).toBe(false);
   await indicator.setProps({ chat: { ...chat, activity: "idle" } });
   expect(indicator.attributes("hidden")).toBeDefined();
 });

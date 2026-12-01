@@ -1178,6 +1178,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       const sampleMotion = async (preference: "normal" | "reduced") => {
         const samples = new Set<string>();
+        if (process.env.RADAR_MOTION_FRAMES) {
+          await mkdir(process.env.RADAR_MOTION_FRAMES, { recursive: true });
+          await motionPage.screenshot({
+            path: join(
+              process.env.RADAR_MOTION_FRAMES,
+              `${preference}-context.png`,
+            ),
+            fullPage: true,
+          });
+        }
         for (
           let index = 0;
           index < (preference === "normal" ? 24 : 4);
@@ -1190,7 +1200,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           });
           samples.add(image.toString("base64"));
           if (process.env.RADAR_MOTION_FRAMES) {
-            await mkdir(process.env.RADAR_MOTION_FRAMES, { recursive: true });
             await writeFile(
               join(
                 process.env.RADAR_MOTION_FRAMES,

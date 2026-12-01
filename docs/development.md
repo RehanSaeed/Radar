@@ -272,6 +272,10 @@ A fresh Working indicator animates independently of automatic polling,
 including after Refresh now while polling is off; reduced-motion mode keeps its
 dots visible and stationary. Activity still expires through the existing
 freshness checks.
+`WorkingIndicator` is reusable independently of chat data: its optional `label`
+prop names the ongoing activity (default: "Working"), with indeterminate
+progressbar semantics and no claimed percentage. `ChatActivity` delegates to it
+only while busy and still owns chat-specific waiting and hidden states.
 The eight dots fall into two columns bottom-first, hold as a complete grid,
 then fall out in the same order. The 2.4-second CSS cycle follows the supplied
 reference's staggered refill and emptying rather than rotating a spinner; no

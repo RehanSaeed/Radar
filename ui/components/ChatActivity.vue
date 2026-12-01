@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Chat } from "../contracts";
+import WorkingIndicator from "./WorkingIndicator.vue";
 const props = defineProps<{
   /** Discovered conversation associated with this work. */
   chat: Chat;
@@ -21,66 +22,30 @@ const label = computed(() =>
         ? "Chat is idle"
         : "Live chat activity is unavailable",
 );
-const dots = Array.from({ length: 8 }, (_, index) => ({
-  i: (3 - Math.floor(index / 2)) * 2 + (index % 2),
-}));
-const role = computed(() => (working.value ? "progressbar" : "img"));
-const valueText = computed(() =>
-  working.value ? "Working; completion percentage unavailable" : undefined,
-);
 </script>
 <template>
+  <WorkingIndicator v-if="working" :label="label" />
   <span
+    v-else
     class="chat-activity"
-    :class="{
-      'chat-activity--working': working,
-      'chat-activity--waiting': chat.needsInput,
-    }"
-    :hidden="!working && !chat.needsInput"
-    :role="role"
+    :class="{ 'chat-activity--waiting': chat.needsInput }"
+    :hidden="!chat.needsInput"
+    role="img"
     :aria-label="label"
-    :aria-valuetext="valueText"
     :title="label"
-  >
-    <span
-      v-for="dot in dots"
-      :key="dot.i"
-      class="chat-activity__dot"
-      :class="'chat-activity__dot--' + dot.i"
-      :data-order="dot.i"
-    ></span>
-  </span>
+  ></span>
 </template>
 <style scoped>
 .chat-activity {
   inline-size: 1rem;
   block-size: 1rem;
-  display: inline-grid;
-  grid-template-columns: repeat(2, 2px);
-  grid-template-rows: repeat(4, 2px);
-  gap: 2px;
-  align-content: center;
-  justify-content: center;
+  display: inline-block;
   position: relative;
   overflow: hidden;
   color: var(--text-color-muted, #656d76);
   flex: none;
 }
 .chat-activity[hidden] {
-  display: none;
-}
-.chat-activity__dot {
-  display: block;
-  inline-size: 2px;
-  block-size: 2px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.chat-activity--working .chat-activity__dot {
-  animation: chat-working 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite both;
-  animation-delay: calc(var(--i) * 80ms);
-}
-.chat-activity:not(.chat-activity--working) .chat-activity__dot {
   display: none;
 }
 .chat-activity.chat-activity--waiting {
@@ -94,52 +59,5 @@ const valueText = computed(() =>
   inset: 0;
   text-align: center;
   font: 600 0.6875rem/0.875rem var(--font-sans, system-ui);
-}
-@keyframes chat-working {
-  0% {
-    opacity: 0;
-    transform: translateY(-1rem);
-  }
-  6%,
-  62% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  68%,
-  100% {
-    opacity: 0;
-    transform: translateY(1rem);
-  }
-}
-.chat-activity__dot--0 {
-  --i: 0;
-}
-.chat-activity__dot--1 {
-  --i: 1;
-}
-.chat-activity__dot--2 {
-  --i: 2;
-}
-.chat-activity__dot--3 {
-  --i: 3;
-}
-.chat-activity__dot--4 {
-  --i: 4;
-}
-.chat-activity__dot--5 {
-  --i: 5;
-}
-.chat-activity__dot--6 {
-  --i: 6;
-}
-.chat-activity__dot--7 {
-  --i: 7;
-}
-@media (prefers-reduced-motion: reduce) {
-  .chat-activity--working .chat-activity__dot {
-    animation: none;
-    opacity: 1;
-    transform: none;
-  }
 }
 </style>
