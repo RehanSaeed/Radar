@@ -129,8 +129,8 @@ watch([selectedGroups, query], hideTooltip);
       @refresh="refreshNow"
     />
     <main id="content" tabindex="-1">
-      <section id="overview" aria-labelledby="title">
-        <h1 id="title" class="radar__page-title">Radar</h1>
+      <section id="overview" aria-label="Contributions">
+        <h1 class="u-visually-hidden">Radar</h1>
         <ProjectActivity
           :days="calendar.days"
           :github-activity="state?.githubActivity"
@@ -181,11 +181,6 @@ watch([selectedGroups, query], hideTooltip);
   </div>
 </template>
 <style scoped>
-.radar__page-title {
-  font: 600 clamp(1.5rem, 2.5vw, 1.875rem)/1.25 var(--font-sans, system-ui);
-  letter-spacing: -0.025em;
-  margin: 0 0 var(--space-5);
-}
 .radar__section-title {
   margin: var(--space-6) 0 var(--space-4);
 }

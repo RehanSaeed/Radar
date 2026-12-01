@@ -25,9 +25,6 @@ const counts = computed(() => {
     );
   return [...values].sort((a, b) => b[1] - a[1]);
 });
-const max = computed(() =>
-  Math.max(1, ...counts.value.map(([, count]) => count)),
-);
 const groups = computed(() =>
   groupWorkItems(
     props.items.filter(
@@ -61,39 +58,38 @@ const toggleState = (label: string) => {
 };
 </script>
 <template>
-  <figure class="work-inventory__work-viz" aria-label="Work by recorded state">
+  <div
+    v-if="items.length"
+    class="work-inventory__state-filters"
+    role="group"
+    aria-label="Filter work items by recorded state"
+  >
     <button
-      v-if="workState"
-      class="work-inventory__button"
+      class="work-inventory__state-filter"
       type="button"
+      :aria-pressed="workState === null"
+      :aria-controls="itemsId"
       @click="workState = null"
     >
-      Clear state filter
+      All states
+      <span class="work-inventory__note">{{ items.length }}</span>
     </button>
-    <div
+    <button
       v-for="[label, count] in counts"
       :key="label"
-      class="work-inventory__work-state"
+      class="work-inventory__state-filter"
+      type="button"
+      :aria-pressed="workState === label"
+      :aria-controls="itemsId"
+      @click="toggleState(label)"
     >
-      <button
-        class="work-inventory__button"
-        type="button"
-        :aria-pressed="workState === label"
-        @click="toggleState(label)"
-      >
-        {{ label }}
-      </button>
-      <ValueBar
-        class="mini-track"
-        :parts="[{ color: 'green', count }]"
-        :maximum="max"
-      />
-      <strong>{{ count }}</strong>
-    </div>
-    <p v-if="!items.length" class="u-muted work-inventory__description">
-      No work-item records returned.
-    </p>
-  </figure>
+      <span class="work-inventory__state-label">{{ label }}</span>{{ " " }}
+      <span class="work-inventory__note">{{ count }}</span>
+    </button>
+  </div>
+  <p v-else class="u-muted work-inventory__description">
+    No work-item records returned.
+  </p>
   <section
     :id="itemsId"
     aria-label="Linked work items grouped by type and status"
@@ -185,7 +181,8 @@ const toggleState = (label: string) => {
   block-size: 1.25rem;
 }
 .work-inventory__work-type-heading .work-inventory__note,
-.work-inventory__work-status-heading .work-inventory__note {
+.work-inventory__work-status-heading .work-inventory__note,
+.work-inventory__state-filter .work-inventory__note {
   border-radius: 0.75rem;
   padding: 2px var(--space-2);
   background: var(--surface);
@@ -199,20 +196,45 @@ const toggleState = (label: string) => {
   margin: 1.25rem 0 var(--space-3);
   font-size: 0.8125rem;
 }
-.work-inventory__work-viz {
+.work-inventory__state-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: 1.25rem 0;
 }
-.work-inventory__work-state {
-  display: grid;
-  grid-template-columns: minmax(5.9375rem, 9.375rem) 1fr 1.875rem;
-  gap: var(--space-3);
+.work-inventory__state-filter {
+  display: inline-flex;
   align-items: center;
-  margin: var(--space-3) 0;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 1.5rem;
   font-size: 0.75rem;
-}
-.work-inventory__work-state .work-inventory__button {
   text-align: start;
-  padding: var(--space-1) var(--space-2);
+}
+.work-inventory__state-filter:hover {
+  background: var(--surface);
+}
+.work-inventory__state-filter[aria-pressed="true"] {
+  border-color: currentColor;
+  background: var(--surface);
+  font-weight: 600;
+}
+.work-inventory__state-label {
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+.work-inventory__state-filter .work-inventory__note {
+  flex-shrink: 0;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+@media (forced-colors: active) {
+  .work-inventory__state-filter[aria-pressed="true"]:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+    outline-offset: -0.25rem;
+  }
 }
 .work-inventory__inventory {
   display: grid;
