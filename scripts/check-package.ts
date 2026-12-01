@@ -745,6 +745,10 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
             .count(),
           1,
         );
+        await page
+          .locator(".merged-activity__summary, .merged-activity [role='alert']")
+          .first()
+          .waitFor();
       } finally {
         await browser.close();
       }
@@ -1110,18 +1114,25 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         .waitFor();
       await chooseRepository("GitHub synthetic/radar");
       await chooseRepository("GitHub synthetic/radar");
-      await page.getByRole("button", { name: "Load activity" }).click();
       await page.getByText("1 merged PR", { exact: true }).waitFor();
+      const reload = page.getByRole("button", { name: "Reload activity" });
+      const reloadBox = await reload.boundingBox();
+      const iconBox = await reload.locator("svg").boundingBox();
+      assert.ok(
+        reloadBox &&
+          iconBox &&
+          iconBox.x >= reloadBox.x &&
+          iconBox.y >= reloadBox.y &&
+          iconBox.x + iconBox.width <= reloadBox.x + reloadBox.width &&
+          iconBox.y + iconBox.height <= reloadBox.y + reloadBox.height,
+        "Reload icon fits inside its button",
+      );
       await page.getByLabel("Whose PRs").selectOption("all");
       await page.getByLabel("Time interval").selectOption("12");
-      assert.equal(
-        await page.locator(".merged-activity .activity-calendar").count(),
-        0,
-      );
-      await page.getByRole("button", { name: "Load activity" }).click();
       await page.getByText("4 merged PRs", { exact: false }).waitFor();
       await chooseRepository("Azure DevOps activity/project/repo");
-      await page.getByRole("button", { name: "Load activity" }).click();
+      await page.getByText("4 merged PRs", { exact: false }).waitFor();
+      await reload.click();
       await page.getByText("4 merged PRs", { exact: false }).waitFor();
       await page
         .locator(".merged-activity .activity-calendar__day")
@@ -1496,7 +1507,7 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
           document.documentElement.style.zoom = "100%";
         });
         await page.getByLabel("Time interval").selectOption(interval);
-        await page.getByRole("button", { name: "Load activity" }).click();
+        await page.getByRole("button", { name: "Reload activity" }).click();
         await page.locator(".merged-activity .activity-calendar").waitFor();
         for (const zoom of ["100%", "200%"]) {
           await page.evaluate((value) => {

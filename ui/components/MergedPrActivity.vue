@@ -78,13 +78,11 @@ const observedLabel = computed(() =>
 const listTitle = computed(() =>
   selected.value ? "Merged on " + selected.value + " (UTC)" : "Latest merged",
 );
+let latestRequest = 0;
 const load = async () => {
-  if (loading.value) return;
   const key = selectionKey.value;
-  if (!repository.value) {
-    error.value = "Select a repository before loading activity.";
-    return;
-  }
+  if (!repository.value.trim()) return;
+  const requestId = ++latestRequest;
   loading.value = true;
   error.value = "";
   result.value = undefined;
@@ -103,11 +101,12 @@ const load = async () => {
     if (key === selectionKey.value)
       error.value = "Merged PR activity unavailable: " + errorMessage(failure);
   } finally {
-    loading.value = false;
+    if (requestId === latestRequest) loading.value = false;
   }
 };
+watch(selectionKey, () => void load());
 const buttonLabel = computed(() =>
-  loading.value ? "Loading..." : "Load activity",
+  loading.value ? "Loading..." : "Reload activity",
 );
 </script>
 <template>
@@ -145,7 +144,10 @@ const buttonLabel = computed(() =>
           :aria-label="buttonLabel"
           :title="buttonLabel"
         >
-          <SignalIcon kind="refresh" />
+          <SignalIcon
+            kind="refresh"
+            :class="{ 'merged-activity__spin': loading }"
+          />
         </button>
       </form>
     </div>
@@ -184,10 +186,9 @@ const buttonLabel = computed(() =>
         No merged PRs returned for this selection.
       </p>
     </div>
-    <p v-else-if="!loading && !error" class="u-muted">
-      Select a repository and load activity.
+    <p v-if="loading" class="u-visually-hidden" role="status">
+      Loading merged PR history...
     </p>
-    <p v-if="loading" role="status">Loading merged PR history...</p>
   </section>
 </template>
 <style scoped>
@@ -211,6 +212,19 @@ const buttonLabel = computed(() =>
   place-items: center;
   min-inline-size: 2rem;
   --signal-icon-size: 1rem;
+}
+.merged-activity__spin {
+  animation: merged-activity-spin 1.2s linear infinite;
+}
+@keyframes merged-activity-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .merged-activity__spin {
+    animation: none;
+  }
 }
 .merged-activity__summary {
   font-size: 0.8125rem;

@@ -23,72 +23,83 @@ const response = () => ({
   ],
 });
 
-it("defaults to Mine and three months, loads only on submit, and hides results when filters change", async () => {
-  const fetcher = vi
+const respond = () =>
+  vi
     .fn<typeof fetch>()
-    .mockResolvedValue(Response.json(response()));
+    .mockImplementation(() => Promise.resolve(Response.json(response())));
+const body = (repository: string, audience: string, months: number): unknown =>
+  expect.objectContaining({
+    body: JSON.stringify({ repository, audience, months }),
+  });
+
+it("defaults to Mine and three months, loads on every selection change, and reloads on demand", async () => {
+  const fetcher = respond();
   vi.stubGlobal("fetch", fetcher);
+  const repository = "https://github.com/example/repo";
   const panel = mount(MergedPrActivity, {
-    props: { repositories: ["https://github.com/example/repo"] },
+    props: { repositories: [repository] },
   });
   expect(panel.findAll("select")[0].element).toHaveProperty("value", "mine");
   expect(panel.findAll("select")[1].element).toHaveProperty("value", "3");
-  expect(fetcher).not.toHaveBeenCalled();
-  await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
   expect(fetcher).toHaveBeenNthCalledWith(
     1,
     "/pr-activity",
-    expect.objectContaining({
-      body: JSON.stringify({
-        repository: "https://github.com/example/repo",
-        audience: "mine",
-        months: 3,
-      }),
-    }),
+    body(repository, "mine", 3),
   );
   expect(panel.get(".merged-activity__summary").text()).toBe("1 merged PR");
+  expect(panel.text()).not.toContain("Select a repository");
   const day = panel.get('button[aria-label="2026-11-29: 1 merged PRs (UTC)"]');
   await day.trigger("click");
   expect(panel.text()).toContain("Merged on 2026-11-29");
   await panel.findAll("select")[0].setValue("all");
   expect(panel.find(".merged-activity__summary").exists()).toBe(false);
-  await panel.findAll("select")[1].setValue("12");
-  await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
   expect(fetcher).toHaveBeenNthCalledWith(
     2,
     "/pr-activity",
-    expect.objectContaining({
-      body: JSON.stringify({
-        repository: "https://github.com/example/repo",
-        audience: "all",
-        months: 12,
-      }),
-    }),
+    body(repository, "all", 3),
   );
+  await panel.findAll("select")[1].setValue("12");
+  await flushPromises();
+  expect(fetcher).toHaveBeenNthCalledWith(
+    3,
+    "/pr-activity",
+    body(repository, "all", 12),
+  );
+  await panel.get(".merged-activity__filters").trigger("submit");
+  await flushPromises();
+  expect(fetcher).toHaveBeenNthCalledWith(
+    4,
+    "/pr-activity",
+    body(repository, "all", 12),
+  );
+  expect(panel.get(".merged-activity__summary").text()).toBe("1 merged PR");
 });
 
 it("does not display stale in-flight results under a different repository", async () => {
-  let finish: ((response: Response) => void) | undefined;
+  const pending: ((response: Response) => void)[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(
       () =>
         new Promise<Response>((resolve) => {
-          finish = resolve;
+          pending.push(resolve);
         }),
     ),
   );
   const panel = mount(MergedPrActivity, {
     props: { repositories: ["example/repo", "example/other"] },
   });
-  await panel.get(".merged-activity__filters").trigger("submit");
+  await flushPromises();
   await panel.get('input[value="https://github.com/example/other"]').setValue();
-  finish?.(Response.json(response()));
+  await flushPromises();
+  expect(pending).toHaveLength(2);
+  pending[0](Response.json(response()));
   await flushPromises();
   expect(panel.find(".merged-activity__summary").exists()).toBe(false);
   expect(panel.findComponent(ActivityCalendar).exists()).toBe(false);
+  expect(panel.get(".merged-activity__load").attributes("disabled")).toBe("");
 });
 
 it("surfaces authentication and invalid response failures without zero-count success", async () => {
@@ -102,7 +113,6 @@ it("surfaces authentication and invalid response failures without zero-count suc
   const panel = mount(MergedPrActivity, {
     props: { repositories: ["example/repo"] },
   });
-  await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
   expect(panel.get('[role="alert"]').text()).toContain("Sign in required");
   await panel.get(".merged-activity__filters").trigger("submit");
@@ -112,28 +122,25 @@ it("surfaces authentication and invalid response failures without zero-count suc
 });
 
 it("loads only the repository selected from the mixed-provider list", async () => {
-  const fetcher = vi
-    .fn<typeof fetch>()
-    .mockResolvedValue(Response.json(response()));
+  const fetcher = respond();
   vi.stubGlobal("fetch", fetcher);
   const ado = "https://dev.azure.com/org/project/_git/repo";
+  const github = "https://github.com/example/repo";
   const panel = mount(MergedPrActivity, {
-    props: { repositories: [ado, "https://github.com/example/repo"] },
+    props: { repositories: [ado, github] },
   });
-  expect(fetcher).not.toHaveBeenCalled();
-  await panel.get('input[value="https://github.com/example/repo"]').setValue();
-  await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
-  expect(fetcher).toHaveBeenCalledWith(
+  expect(fetcher).toHaveBeenLastCalledWith(
     "/pr-activity",
-    expect.objectContaining({
-      body: JSON.stringify({
-        repository: "https://github.com/example/repo",
-        audience: "mine",
-        months: 3,
-      }),
-    }),
+    body(ado, "mine", 3),
   );
+  await panel.get(`input[value="${github}"]`).setValue();
+  await flushPromises();
+  expect(fetcher).toHaveBeenLastCalledWith(
+    "/pr-activity",
+    body(github, "mine", 3),
+  );
+  expect(fetcher).toHaveBeenCalledTimes(2);
   await panel.get(`input[value="${ado}"]`).setValue();
   expect(panel.findComponent(ActivityCalendar).exists()).toBe(false);
 });
