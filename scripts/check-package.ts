@@ -351,15 +351,6 @@ try {
         mergeStatus: "conflicts",
         head: "synthetic-revision",
         sessions: [chat],
-        reviewers: [
-          {
-            name: "Synthetic reviewer",
-            avatarUrl: "https://avatars.githubusercontent.com/u/123",
-            color: "green",
-            required: true,
-            verdict: "Approved",
-          },
-        ],
         workItemIds: [1],
         checks: Object.fromEntries(
           columns.map(([key]) => [
@@ -852,18 +843,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const page = await browser.newPage();
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
-      let avatarUnavailable = true;
-      await page.route("**/avatar?**", async (route) => {
-        if (avatarUnavailable)
-          await route.fulfill({
-            status: 503,
-            json: { error: "Synthetic temporary avatar failure" },
-          });
-        else await route.continue();
-      });
-      await page.route("**/refresh?manual=true", (route) =>
-        route.fulfill({ json: syntheticSnapshot }),
-      );
       await page.goto(opened.url);
       assert.equal(await page.title(), "GitHub Copilot Radar");
       await page
@@ -874,26 +853,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await nav
         .getByRole("button", { name: "Refresh now", exact: true })
         .waitFor();
-      await page.getByText(/Synthetic temporary avatar failure/).waitFor();
-      avatarUnavailable = false;
-      await nav
-        .getByRole("button", { name: "Refresh now", exact: true })
-        .click();
-      const avatar = page.locator(".person-avatar__image").first();
-      await avatar.waitFor();
-      await avatar.evaluate(async (element) => {
-        if (!(element instanceof HTMLImageElement))
-          throw new Error("The portrait must be an image.");
-        await element.decode();
-        if (element.naturalWidth !== 1 || element.naturalHeight !== 1)
-          throw new Error("The recovered synthetic avatar did not decode.");
-      });
-      assert.equal(
-        await page.getByText(/Synthetic temporary avatar failure/).count(),
-        0,
-      );
-      await page.unroute("**/avatar?**");
-      await page.unroute("**/refresh?manual=true");
       await nav.getByRole("switch").waitFor();
       const autoRefresh = nav.getByRole("switch", {
         name: "Automatic refresh",
@@ -1249,6 +1208,64 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         });
       assert.deepEqual(errors, []);
       await page.close();
+      const avatarPage = await browser.newPage();
+      const avatarErrors: string[] = [];
+      avatarPage.on("pageerror", (error) => avatarErrors.push(error.message));
+      const portraitSnapshot = {
+        ...syntheticSnapshot,
+        rows: syntheticSnapshot.rows.map((row) => ({
+          ...row,
+          reviewers: [
+            {
+              name: "Synthetic reviewer",
+              avatarUrl: "https://avatars.githubusercontent.com/u/123",
+              color: "green",
+              required: true,
+              verdict: "Approved",
+            },
+          ],
+        })),
+      };
+      await avatarPage.route("**/state", (route) =>
+        route.fulfill({ json: portraitSnapshot }),
+      );
+      await avatarPage.route("**/refresh?manual=true", (route) =>
+        route.fulfill({ json: portraitSnapshot }),
+      );
+      let avatarUnavailable = true;
+      await avatarPage.route("**/avatar?**", async (route) => {
+        if (avatarUnavailable)
+          await route.fulfill({
+            status: 503,
+            json: { error: "Synthetic temporary avatar failure" },
+          });
+        else await route.continue();
+      });
+      await avatarPage.goto(opened.url);
+      await avatarPage
+        .getByText(/Synthetic temporary avatar failure/)
+        .waitFor();
+      avatarUnavailable = false;
+      await avatarPage
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .click();
+      const avatar = avatarPage.locator(".person-avatar__image").first();
+      await avatar.waitFor();
+      await avatar.evaluate(async (element) => {
+        if (!(element instanceof HTMLImageElement))
+          throw new Error("The portrait must be an image.");
+        await element.decode();
+        if (element.naturalWidth !== 1 || element.naturalHeight !== 1)
+          throw new Error("The recovered synthetic avatar did not decode.");
+      });
+      assert.equal(
+        await avatarPage
+          .getByText(/Synthetic temporary avatar failure/)
+          .count(),
+        0,
+      );
+      assert.deepEqual(avatarErrors, []);
+      await avatarPage.close();
     } finally {
       await browser.close();
     }
