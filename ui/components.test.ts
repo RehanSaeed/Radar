@@ -19,10 +19,7 @@ import PullRequestPanel from "./components/PullRequestPanel.vue";
 import AutocompleteButton from "./components/AutocompleteButton.vue";
 import SignalTile from "./components/SignalTile.vue";
 import ConfirmationDialog from "./components/ConfirmationDialog.vue";
-import {
-  dashboardGroups,
-  groupChatPrs,
-} from "../.github/extensions/radar/model.mjs";
+import { dashboardGroups, groupChatPrs } from "../provider/model.mjs";
 import { actionsKey, createActions } from "./actions";
 import { hideTooltip, tooltip } from "./tooltip";
 import { calendarTooltip, fixOwner, tint } from "./presentation";

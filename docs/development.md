@@ -173,6 +173,29 @@ rejects drift. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
 
+Provider modules are bundled together by `scripts/build-provider.ts`, sharing
+dependencies in the generated `chunks/` directory rather than repeating them in
+each entry point. Commit that directory alongside the generated MJS files; it
+must remain inside every installation copy. Successful builds replace obsolete
+chunks without deleting the handwritten entry point, manifest, icon or UI assets.
+Provider entry points are discovered from non-test `provider/*.mts` files.
+The browser imports the authored provider model, letting Vite deduplicate and
+tree-shake shared schemas instead of rebundling already compiled dependencies.
+
+Type checks keep separate incremental caches for the full Vue/TypeScript project
+and provider build under ignored `node_modules/.cache/typescript/`. Both commands
+still check changed dependencies and report errors; removing that directory forces
+a cold check.
+
+GitHub Actions runs quality checks and unit coverage independently of the build,
+package, real-runtime and browser checks. The final `test` check requires both
+jobs to succeed, including on failure or cancellation. Superseded runs on the same
+branch/PR are canceled. CI caches dependency downloads and TypeScript build
+information, not compiled extension assets, and rebuilds before checking tracked
+and newly generated files for drift. Browser checks install only Chromium's
+headless shell; the normal interactive development instructions above still
+install the full browser.
+
 Vue components in `ui/components/` are auto-imported in templates by
 `unplugin-vue-components`, shared by Vite and Vitest. The production build
 regenerates `ui/components.d.ts`; commit it so type checking works before a
