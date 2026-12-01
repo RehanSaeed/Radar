@@ -1,0 +1,63 @@
+name: Publish distribution
+
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: radar-distribution
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:distribution
+      - run: npm run check:package
+        env:
+          RADAR_PACKAGE_ROOT: ${{ github.workspace }}/dist/radar
+      - name: Publish latest tested main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          latest="$(gh api "repos/$GH_REPO/commits/main" --jq .sha)"
+          if [ "$latest" != "$SOURCE_SHA" ]; then
+            echo "A newer main revision exists; leaving its workflow to publish."
+            exit 0
+          fi
+          gh auth setup-git
+          target="$RUNNER_TEMP/radar-distribution"
+          git init -q --initial-branch=radar-distribution "$target"
+          git -C "$target" remote add origin "https://github.com/$GH_REPO.git"
+          if git -C "$target" ls-remote --exit-code --heads origin radar-distribution >/dev/null; then
+            git -C "$target" fetch -q origin radar-distribution
+            git -C "$target" switch -q -C radar-distribution FETCH_HEAD
+            git -C "$target" rm -qr --ignore-unmatch .github source-revision.txt
+          fi
+          cp -a dist/radar/. "$target/"
+          printf '%s\n' "$SOURCE_SHA" > "$target/source-revision.txt"
+          git -C "$target" add .github source-revision.txt
+          git -C "$target" -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "Build Radar distribution from $SOURCE_SHA"
+          latest="$(gh api "repos/$GH_REPO/commits/main" --jq .sha)"
+          test "$latest" = "$SOURCE_SHA"
+          git -C "$target" push origin HEAD:refs/heads/radar-distribution
