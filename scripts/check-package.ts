@@ -1145,9 +1145,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const motionNav = motionPage.getByRole("navigation", {
         name: "Page navigation",
       });
+      const refreshed = motionPage.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/refresh",
+      );
       await motionNav
         .getByRole("button", { name: "Refresh now", exact: true })
         .click();
+      await refreshed;
+      await motionNav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .waitFor();
       const working = motionPage.getByRole("progressbar", {
         name: /Chat is working/,
       });
@@ -1157,15 +1164,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       });
       // Use a fresh page without the tooltip test's virtual clock.
       await motionPage.emulateMedia({ reducedMotion: "no-preference" });
-      const motionBounds = await working.evaluate((element) => {
-        const bounds = element.getBoundingClientRect();
-        return {
-          x: bounds.x + window.scrollX,
-          y: bounds.y + window.scrollY,
-          width: bounds.width,
-          height: bounds.height,
-        };
-      });
+      const motionBounds = await working.boundingBox();
+      assert.ok(motionBounds, "Working must have a rendered indicator");
       assert.equal(
         motionBounds.width,
         16,
@@ -1193,11 +1193,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           index < (preference === "normal" ? 24 : 4);
           index++
         ) {
-          const image = await motionPage.screenshot({
-            clip: motionBounds,
-            fullPage: true,
-            animations: "allow",
-          });
+          const image = await working.screenshot({ animations: "allow" });
           samples.add(image.toString("base64"));
           if (process.env.RADAR_MOTION_FRAMES) {
             await writeFile(
