@@ -194,7 +194,7 @@ export async function readGithubEvidence(
                       : !known
                         ? "Unknown"
                         : count
-                          ? `${String(count)} checks passed`
+                          ? `${String(count)} check${count === 1 ? "" : "s"} passed`
                           : "No checks",
             [
                 ...status.statuses.map(

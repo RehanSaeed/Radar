@@ -41,6 +41,10 @@ const faces = computed(() => {
         : person.verdict || "Review state unavailable"),
   }));
 });
+const showFaces = computed(
+  () =>
+    ["reviewers", "comments"].includes(props.signal) && faces.value.length > 0,
+);
 const visibleParts = computed(() => props.parts.filter((part) => part.count));
 const total = computed(() =>
   props.parts.reduce((sum, part) => sum + part.count, 0),
@@ -67,7 +71,7 @@ const threadsLabel = computed(() =>
 );
 </script>
 <template>
-  <span v-if="faces.length" :class="facesClass">
+  <span v-if="showFaces" :class="facesClass">
     <span
       v-for="(face, index) in faces"
       :key="index"

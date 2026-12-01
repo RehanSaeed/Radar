@@ -831,11 +831,24 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(githubFreshPanel.url);
         await page.getByText("Synthetic GitHub PR").first().waitFor();
-        await page.getByText("1 checks passed", { exact: true }).waitFor();
-        await page
-          .getByText("1 approved · 0 changes requested", { exact: true })
-          .waitFor();
-        await page.getByText("2 active comments", { exact: true }).waitFor();
+        assert.match(
+          await page
+            .locator('[data-signal="build"] .signal-tile__status')
+            .innerText(),
+          /1 check passed/,
+        );
+        assert.match(
+          await page
+            .locator('[data-signal="reviewers"] .signal-tile__status')
+            .innerText(),
+          /1 approved · 0 changes requested/,
+        );
+        assert.match(
+          await page
+            .locator('[data-signal="comments"] .signal-tile__status')
+            .innerText(),
+          /2 active comments/,
+        );
         await page
           .getByText("Linked GitHub issues are not exposed by this connector", {
             exact: true,
@@ -850,6 +863,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             path: process.env.RADAR_SCREENSHOT.replace(".png", "-github.png"),
             fullPage: true,
           });
+        if (process.env.RADAR_SCREENSHOT)
+          await page
+            .locator(".chat-card")
+            .first()
+            .screenshot({
+              path: process.env.RADAR_SCREENSHOT.replace(
+                ".png",
+                "-github-card.png",
+              ),
+            });
         assert.equal(
           await page
             .getByText("No linked pull request. PR checks unavailable.")
@@ -1054,6 +1077,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           cardTypography.statusLeading >= 1.45,
       );
       assert.ok(cardTypography.gap >= 8 && cardTypography.padding >= 16);
+      assert.equal(
+        await page.locator('[data-signal="build"] .person-avatar').count(),
+        0,
+        "Comment portraits must not create phantom rows in other signals",
+      );
       const mosaicBug = page.locator(".work-link--mosaic.work-link--bug");
       await mosaicBug.waitFor();
       assert.equal(
@@ -1169,6 +1197,27 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           path: process.env.RADAR_SCREENSHOT,
           fullPage: true,
         });
+      if (process.env.RADAR_SCREENSHOT) {
+        await page.setViewportSize({ width: 600, height: 1000 });
+        await page
+          .locator(".chat-card")
+          .first()
+          .screenshot({
+            path: process.env.RADAR_SCREENSHOT.replace(".png", "-card.png"),
+          });
+        await page.emulateMedia({ colorScheme: "dark" });
+        await page
+          .locator(".chat-card")
+          .first()
+          .screenshot({
+            path: process.env.RADAR_SCREENSHOT.replace(
+              ".png",
+              "-card-dark.png",
+            ),
+          });
+        await page.emulateMedia({ colorScheme: "light" });
+        await page.setViewportSize({ width: 1280, height: 900 });
+      }
       await page
         .getByRole("button", { name: "Collapse all", exact: true })
         .click();

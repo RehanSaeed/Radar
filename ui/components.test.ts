@@ -33,6 +33,29 @@ import { signalEvidence } from "./signal-evidence";
 import { chat, other, row, snapshot } from "./test/fixtures";
 import type { Snapshot } from "./contracts";
 const render = mount;
+it("comment portraits stay in their signal rather than creating gaps in every tile", () => {
+  const record = row({
+    commentAuthors: [{ name: "Synthetic commenter", count: 2 }],
+  });
+  const state = snapshot({ rows: [record] });
+  const props = {
+    row: record,
+    chat,
+    state,
+    cardId: "portrait-scope",
+    label: "Build status",
+  };
+  const build = render(SignalTile, {
+    props: { ...props, signal: "build" },
+    ...provided(state),
+  });
+  expect(build.find(".signal-breakdown__comment-face").exists()).toBe(false);
+  const comments = render(SignalTile, {
+    props: { ...props, signal: "comments", label: "Active comments" },
+    ...provided(state),
+  });
+  expect(comments.find(".signal-breakdown__comment-face").exists()).toBe(true);
+});
 it("GitHub submitted verdicts stay separate from outstanding review requests", () => {
   const github = row({
     scope: {

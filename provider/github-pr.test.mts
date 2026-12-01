@@ -164,7 +164,7 @@ test("the selected MCP account is verified and PR metadata is validated", async 
     const row = githubPrRow(source, { id: 12, sessions: [] }, output);
     assert.equal(row.url, pr.html_url);
     assert.equal(row.checks.build.color, "green");
-    assert.equal(row.checks.build.text, "1 checks passed");
+    assert.equal(row.checks.build.text, "1 check passed");
     assert.equal(row.checks.reviewers.text, "1 approved · 0 changes requested");
     assert.equal(row.checks.comments.text, "2 active comments");
     assert.equal(row.reviewers?.[0]?.name, "reviewer");
