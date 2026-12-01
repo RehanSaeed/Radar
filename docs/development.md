@@ -63,6 +63,14 @@ transferred between users or artifact workspaces.
    Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
 
+Azure DevOps MCP access and avatar authentication are separate connections.
+The image proxy uses the isolated `radar-dashboards/azure-auth` Azure CLI
+profile in the current artifact workspace, not the default CLI profile.
+If that profile is not signed in, Radar tries the browser's existing image
+authentication after the dashboard authorizes the source. Neither connection
+creates a sign-in automatically; a sign-in redirect or unavailable browser
+session is not an image decoding failure.
+
 After a temporary avatar failure, **Refresh now** retries failed portraits even
 when the PR refresh is in cooldown or automatic refresh is off. Successfully
 loaded portraits are retained. Undisplayable portraits are removed from the
@@ -282,7 +290,12 @@ and show a compact unavailable-checks message without a nonfunctional setup link
 `SignalTile` owns its evidence disclosure and actions. `signal-evidence.ts`
 constructs status, tooltip and recorded counts; `SignalBreakdown` renders
 reviewer/comment portraits and signal-specific summaries, and `BuildEvidence`
-renders recorded pipeline/source links.
+renders recorded pipeline/source links. The ADO comments signal offers a
+confirmed request to the directly linked agent only when recorded active
+threads contain comments; stale feedback disables it. The provider rechecks
+the recorded association and head before submission, and the agent must
+recheck the live PR. An accepted message does not establish that feedback was
+addressed.
 `PullRequestPanel` renders the selected PR's status, conflict action and signal
 grid without owning its caller's tab selection. Its native root accepts the
 caller's tab-panel attributes, while evidence/action IDs are generated internally.

@@ -19,8 +19,13 @@ const props = defineProps<{
 const actions = useActions();
 const owner = computed(() => fixOwner(props.state, props.row, props.chat));
 const issue = computed(() =>
-  props.kind === "build" ? "broken builds" : "merge conflicts",
+  props.kind === "build"
+    ? "broken builds"
+    : props.kind === "conflicts"
+      ? "merge conflicts"
+      : "review feedback",
 );
+const verb = computed(() => (props.kind === "review" ? "address" : "fix"));
 const reason = computed(() =>
   !actions.messaging
     ? "This Copilot host does not expose chat messaging."
@@ -28,17 +33,24 @@ const reason = computed(() =>
       ? "No verified owning chat is available."
       : !props.row.head
         ? "Refresh the dashboard to identify the PR revision."
-        : actions.busy
-          ? "A request is being submitted."
-          : "",
+        : props.kind === "review" &&
+            (props.row.stale || props.row.checks.comments.stale)
+          ? "Refresh the dashboard to update the review feedback."
+          : actions.busy
+            ? "A request is being submitted."
+            : "",
 );
 const tip = computed<Tooltip>(() => ({
   source: "Agent action",
-  title: "Ask agent to fix " + issue.value,
+  title: "Ask agent to " + verb.value + " " + issue.value,
   fields: [
     [
       "Issue",
-      props.kind === "build" ? props.row.checks.build.text : "Merge conflicts",
+      props.kind === "build"
+        ? props.row.checks.build.text
+        : props.kind === "conflicts"
+          ? "Merge conflicts"
+          : props.row.checks.comments.text,
       "red",
     ],
     ["PR", "#" + String(props.row.id)],
@@ -64,7 +76,7 @@ const activate = (button: HTMLButtonElement) => {
     v-if="fixAvailable(row, kind)"
     :id="cardId + '-fix-' + kind"
     class="fix-button"
-    :label="'Ask agent to fix ' + issue + ' for PR #' + row.id"
+    :label="'Ask agent to ' + verb + ' ' + issue + ' for PR #' + row.id"
     kind="fix"
     :inline="kind === 'conflicts'"
     :reason="reason"
