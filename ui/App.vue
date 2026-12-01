@@ -13,6 +13,7 @@ import { avatarFailures } from "./client";
 import { evidenceSource } from "./presentation";
 import { hideTooltip } from "./tooltip";
 import type { Day, ReadinessFilter } from "./contracts";
+import radarIcon from "../.github/extensions/radar/radar.png?inline";
 const {
   state,
   activity,
@@ -94,8 +95,8 @@ const peak = computed<Day | undefined>(
 const navigation = computed(() =>
   [
     ["overview", "Overview"],
-    ["chats", "Chats"],
-    ["work", "Work items"],
+    ["chats", "Projects & Sessions"],
+    ["work", "Work Items"],
   ].map(([id, label]) => ({
     id,
     label,
@@ -160,10 +161,7 @@ onUnmounted(() => {
 watch([state, selectedGroups, query, metricFilter], hideTooltip);
 </script>
 <template>
-  <div
-    class="radar"
-    :class="{ 'radar--auto-refresh-paused': !autoRefreshEnabled }"
-  >
+  <div class="radar">
     <a class="radar__skip radar__link" href="#content">Skip to content</a>
     <progress
       class="radar__scroll-track"
@@ -174,79 +172,57 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
       {{ scrollPercent }}%
     </progress>
     <nav id="top" class="radar__nav" aria-label="Page navigation">
-      <a class="radar__link" href="#overview">Radar</a
-      ><a
-        v-for="link in navigation"
-        :key="link.id"
-        class="radar__link"
-        :href="'#' + link.id"
-        :aria-current="link.current"
-        >{{ link.label }}</a
-      >
+      <a class="radar__brand radar__nav-link" href="#overview">
+        <img :src="radarIcon" width="32" height="32" alt="" />
+        Radar
+      </a>
+      <ul class="radar__nav-links">
+        <li v-for="link in navigation" :key="link.id">
+          <a
+            class="radar__nav-link"
+            :href="'#' + link.id"
+            :aria-current="link.current"
+            @click="currentSection = link.id"
+            >{{ link.label }}</a
+          >
+        </li>
+      </ul>
+      <div class="radar__refresh-controls">
+        <button
+          class="radar__button"
+          type="button"
+          role="switch"
+          :aria-checked="autoRefreshEnabled"
+          aria-label="Automatic refresh (one PR each minute)"
+          :disabled="!state || savingPreference"
+          title="One PR each minute with up to 5s jitter; work items every 10 minutes, live chat activity every 2s and GitHub contributions cached for 1 hour. Cooldowns and error backoff can extend these intervals. An in-flight request may finish after switching off."
+          @click="toggleRefresh"
+        >
+          <SignalIcon :kind="refreshIcon" />Auto-refresh {{ refreshLabel }} (1
+          PR/min)</button
+        ><button
+          class="radar__button"
+          type="button"
+          :disabled="refreshing"
+          title="Refresh all PRs, work items and live chat activity. Azure DevOps cooldowns are always respected; repeated requests within one minute reuse the saved snapshot."
+          @click="refreshNow"
+        >
+          <SignalIcon kind="refresh" />{{ refreshNowLabel }}
+        </button>
+      </div>
     </nav>
     <main id="content" tabindex="-1">
       <section id="overview" aria-labelledby="title">
-        <header class="radar__header">
-          <div>
-            <div class="u-eyebrow">A field guide to work in flight</div>
-            <h1 id="title">Work, in perspective.</h1>
-            <p class="radar__deck radar__description">
-              Follow the conversation.<br />See what stands between the work and
-              the merge.
-            </p>
-            <p class="u-muted radar__description">
-              All your exposed Copilot chat groups. Select one, several, or all.
-            </p>
-            <div id="projectLink">
-              <template v-for="group in chosen" :key="group.id"
-                ><SafeLink
-                  v-if="group.url"
-                  class="radar__link"
-                  :href="group.url"
-                  >Open {{ group.name }} ↗
-                </SafeLink></template
-              >
-            </div>
-          </div>
-          <div class="radar__refresh-controls">
-            <button
-              class="radar__button"
-              type="button"
-              role="switch"
-              :aria-checked="autoRefreshEnabled"
-              aria-label="Automatic refresh (one PR each minute)"
-              :disabled="!state || savingPreference"
-              title="One PR each minute with up to 5s jitter; work items every 10 minutes, live chat activity every 2s and GitHub contributions cached for 1 hour. Cooldowns and error backoff can extend these intervals. Off also pauses working-dot motion; an in-flight request may finish."
-              @click="toggleRefresh"
-            >
-              <SignalIcon :kind="refreshIcon" />Auto-refresh
-              {{ refreshLabel }} (1 PR/min)</button
-            ><button
-              class="radar__button"
-              type="button"
-              :disabled="refreshing"
-              title="Refresh all PRs, work items and live chat activity. Azure DevOps cooldowns are always respected; repeated requests within one minute reuse the saved snapshot."
-              @click="refreshNow"
-            >
-              <SignalIcon kind="refresh" />{{ refreshNowLabel }}
-            </button>
-          </div>
-        </header>
-        <p class="u-muted radar__description" aria-live="polite">
-          {{ timestamp }}
-        </p>
-        <p class="u-muted radar__description">
-          <small>{{ activityFreshness }}</small>
-        </p>
-        <GroupSelector v-model="selectedGroups" :groups="groups" />
-        <p class="u-muted radar__description">
-          <small
-            >Copilot currently exposes coordinator relationships, not a complete
-            persistent-Project catalog. Groups below follow those relationships;
-            unassociated chats remain separate. Select the Azure DevOps and
-            GitHub sources you want to monitor.</small
-          >
-        </p>
+        <h1 id="title" class="radar__sr-only">Radar overview</h1>
+        <details class="radar__refresh-status">
+          <summary>Refresh status</summary>
+          <p class="u-muted radar__description" aria-live="polite">
+            {{ timestamp }}
+          </p>
+          <p class="u-muted radar__description">
+            <small>{{ activityFreshness }}</small>
+          </p>
+        </details>
         <details id="pr-setup" :open="rows.length === 0 && !!state">
           <summary>Set up pull requests</summary>
           <p>
@@ -321,19 +297,13 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
         :metric-filter="metricFilter"
         :errors="displayedErrors"
         @clear-filter="metricFilter = null"
-      />
+      >
+        <GroupSelector v-model="selectedGroups" :groups="groups" />
+      </ConversationList>
       <section id="work" aria-labelledby="workTitle">
-        <SectionHeading
-          heading-id="workTitle"
-          eyebrow="02 / The commitments"
-          title="Behind every change, a work item."
-          ><template #suffix
-            ><small>({{ chosenItems.length }})</small></template
-          ></SectionHeading
-        >
-        <p class="u-muted radar__description">
-          Follow-up tasks remain visible even without a directly linked PR.
-        </p>
+        <h2 id="workTitle" class="radar__section-title">
+          Work Items <small>({{ chosenItems.length }})</small>
+        </h2>
         <WorkInventory
           list-id="items"
           :items="chosenItems"
@@ -349,15 +319,6 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
         {{ avatarFailures.size }} {{ avatarLabel }} unavailable.
         {{ avatarFailures.values().next().value }}
       </p>
-      <footer>
-        No synthetic scores or implied approval. Only confirmed auto-complete
-        actions can change PR settings. Confirmed estimate and fix requests ask
-        the associated chat to review its work; submission does not mean
-        estimates have been updated or an issue is fixed. Successfully loaded
-        avatar photos are cached locally for 24 hours; sign-in failures and
-        undecodable images are not retained. Hover or focus a portrait for its
-        name and recorded review or comment count.
-      </footer>
     </main>
     <a
       href="#top"
@@ -370,17 +331,9 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
   </div>
 </template>
 <style scoped>
-.radar__header {
-  flex-wrap: wrap;
-}
-.radar__header > * {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-.radar__project-link {
-  display: inline-block;
-  margin: var(--space-1) 0;
-  font-weight: 600;
+.radar__refresh-status {
+  font-size: 0.75rem;
+  margin-block-end: var(--space-3);
 }
 .radar__overview {
   display: grid;
@@ -414,9 +367,6 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
   gap: 0.375rem;
   align-items: center;
   justify-content: center;
-}
-.radar--auto-refresh-paused {
-  --working-animation-state: paused;
 }
 .radar__sr-only {
   position: absolute;
@@ -471,31 +421,50 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
   z-index: 10;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.875rem;
+  gap: var(--space-3);
   align-items: center;
-  padding: 0.9375rem var(--space-5);
+  padding: var(--space-2) var(--space-5);
   border-block-end: 1px solid var(--line);
   background: var(--canvas-background);
   font-size: 0.75rem;
 }
-.radar__nav > .radar__link:first-child {
+.radar__brand {
   font-weight: 600;
   color: inherit;
   margin-inline-end: auto;
+  gap: var(--space-2);
+  font-size: 1rem;
 }
-.radar__nav .radar__link {
+.radar__nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.radar__nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding: var(--space-2);
+  border-radius: 0.4375rem;
   text-decoration: none;
+  color: inherit;
 }
-.radar__nav .radar__link[aria-current] {
+.radar__nav-link:hover,
+.radar__nav-link[aria-current] {
+  background: var(--surface);
+}
+.radar__nav-link[aria-current] {
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 0.3125rem;
 }
-.radar__deck {
-  font-size: 1.125rem;
-  line-height: 1.65;
-  max-inline-size: 45.625rem;
-  color: var(--gray);
-  margin-block-end: var(--space-4);
+@media (max-width: 64rem) {
+  .radar__nav {
+    position: static;
+  }
 }
 .radar__back-top {
   position: fixed;

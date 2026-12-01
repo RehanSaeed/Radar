@@ -518,6 +518,52 @@ it("offers actionable setup for discovered chats without PR associations", async
   );
   app.unmount();
 });
+it("keeps refresh controls in navigation and group scope with Projects & Sessions", async () => {
+  const data = snapshot();
+  const fetcher = vi.fn((path: string) => {
+    const response =
+      path === "/activity"
+        ? { observedAt: new Date().toISOString(), sessions: [] }
+        : data;
+    return Promise.resolve(new Response(JSON.stringify(response)));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const app = render(App);
+  await flushPromises();
+  const nav = app.get("nav");
+  expect(nav.get('a[href="#overview"] img').attributes("alt")).toBe("");
+  expect(nav.get('a[aria-current="location"]').text()).toBe("Overview");
+  const projectsLink = nav.get('a[href="#chats"]');
+  expect(projectsLink.text()).toBe("Projects & Sessions");
+  await projectsLink.trigger("click");
+  expect(projectsLink.attributes("aria-current")).toBe("location");
+  expect(nav.get('a[href="#work"]').text()).toBe("Work Items");
+  expect(app.get("#chats h2").text()).toBe("Projects & Sessions");
+  expect(app.get("#chats fieldset").text()).toContain("All groups");
+  expect(app.find("#overview fieldset").exists()).toBe(false);
+  expect(app.get("#work h2").text()).toBe("Work Items (1)");
+  expect(app.text()).not.toMatch(
+    /Work, in perspective|field guide|One workstream|The conversations|The commitments|Behind every change|Follow-up tasks remain|No synthetic scores/,
+  );
+  const toggle = nav.get('[role="switch"]');
+  expect(toggle.attributes("aria-checked")).toBe("false");
+  await toggle.trigger("click");
+  await flushPromises();
+  expect(toggle.attributes("aria-checked")).toBe("true");
+  expect(fetcher).toHaveBeenCalledWith(
+    "/preferences",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ autoRefreshEnabled: true }),
+    }),
+  );
+  await nav.get('button:not([role="switch"])').trigger("click");
+  await flushPromises();
+  expect(fetcher).toHaveBeenCalledWith(
+    "/refresh?manual=true",
+    expect.objectContaining({ method: "POST" }),
+  );
+});
 it("project coordinators remain headings while project-owned PRs count in overview and work items", async () => {
   const project = {
     id: "project",

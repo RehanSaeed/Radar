@@ -104,6 +104,18 @@ branch name or chat title alone does not establish a PR association. PRs
 without an associated selected chat or group will not appear in that scope.
 Connector permission and sign-in failures remain visible on refresh.
 
+Refresh now checks the selected providers' live MCP tool lists (both providers
+on an unconfigured dashboard), and `get_dependencies` includes those diagnostics.
+An available tool is not proof of authentication or repository access. Failures
+retain the server name and native error; use that server's sign-in action in
+Copilot when requested, not another account or a credential workaround.
+Chats without a resolved PR association produce a persisted discovery-gap
+message even when no data source has been configured. Missing associations
+are unknown, not confirmation that the chat has no PRs. Radar does not reconstruct
+them from transcripts or dashboard exports. The host must expose forge-aware
+session-to-PR identities for complete automatic discovery; neither a successful
+connector tool-list request nor a green build establishes that capability.
+
 For GitHub.com, explicitly select the connected GitHub MCP account and a repository by
 adding a source such as `{ "title": "Example", "provider": "github",
 "account": "example-user", "organization": "example-org", "repository":
@@ -225,6 +237,14 @@ provider. `GroupSelector` exposes an immutable selection model, `ProjectActivity
 owns calendar selection, and `ConversationList` owns readiness filtering and
 collapse state while emitting the shared inventory query. `SectionHeading`
 provides their common chapter presentation.
+
+The app navigation contains the bundled Radar icon, section links and both
+refresh controls. Group selection lives in Projects & Sessions and still scopes
+the overview and Work Items. Refresh status expands to show freshness and cache
+details. A fresh Working indicator animates independently of automatic polling,
+including after Refresh now while polling is off; reduced-motion mode keeps its
+dots visible and stationary. Activity still expires through the existing
+freshness checks.
 
 `ChatCard` owns conversation presentation and selected-PR navigation, emitting
 collapse requests to `ConversationList`.

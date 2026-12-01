@@ -7,6 +7,61 @@ import { createRefreshController } from "./refresh-controller.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 
+test("persists discovery gaps on the empty default dashboard instead of returning an error-free empty result", async () => {
+    let current: unknown = {
+        config: { title: "Radar", prs: [], workItemIds: [] },
+        rows: [],
+        errors: [],
+    };
+    const checked: string[][] = [];
+    const refresh = createRefreshController(
+        () => Promise.resolve(current),
+        (_id, data) => {
+            current = data;
+            return Promise.resolve();
+        },
+        createProjectFetcher(
+            () => Promise.reject(new Error("No guessed PR reads allowed")),
+            () =>
+                Promise.reject(new Error("No guessed work item reads allowed")),
+        ),
+        () =>
+            Promise.resolve([
+                {
+                    id: "group",
+                    name: "Synthetic group",
+                    kind: "Coordinator",
+                    chats: [
+                        {
+                            id: "unresolved",
+                            url: "ghapp://sessions/unresolved",
+                        },
+                    ],
+                },
+            ]),
+        new Map(),
+        new Set(),
+        new Map(),
+        undefined,
+        undefined,
+        (providers) => {
+            checked.push(providers);
+            return Promise.resolve(["synthetic MCP tool discovery failed"]);
+        },
+    );
+    expect(await refresh("default", true)).toMatchObject({
+        rows: [],
+        errors: [
+            "synthetic MCP tool discovery failed",
+            expect.stringContaining('"Synthetic group": 1 chat(s)'),
+        ],
+    });
+    expect(current).toMatchObject({
+        errors: [expect.any(String), expect.any(String)],
+    });
+    expect(checked).toEqual([["azureDevops", "github"]]);
+});
+
 test("coalesces concurrent refreshes and retains discovery errors", async () => {
     let release: () => void = () => {
         throw new Error("Missing test release.");
