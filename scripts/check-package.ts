@@ -983,17 +983,101 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         .getByRole("heading", { name: "Synthetic group", exact: false })
         .waitFor();
       assert.equal(await page.locator(".chat-card__title").count(), 1);
+      const picker = page.getByRole("dialog", {
+        name: "Choose repository",
+        exact: true,
+      });
+      const pickerTrigger = page.getByRole("button", {
+        name: /^(Repository: |Choose repository$)/,
+      });
+      const openPicker = async () => {
+        if (!(await picker.isVisible())) await pickerTrigger.click();
+        await picker.waitFor();
+      };
+      const assertPickerFits = async (width: number, height: number) => {
+        await openPicker();
+        const bounds = await picker.boundingBox();
+        assert.ok(
+          bounds &&
+            bounds.x >= 0 &&
+            bounds.y >= 0 &&
+            bounds.x + bounds.width <= width &&
+            bounds.y + bounds.height <= height,
+          "Repository picker must fit the viewport",
+        );
+        await page.keyboard.press("Escape");
+        await picker.waitFor({ state: "hidden" });
+      };
+      const chooseRepository = async (name: string) => {
+        await openPicker();
+        await picker.getByRole("radio", { name, exact: true }).focus();
+        await page.keyboard.press("Space");
+        await picker.waitFor({ state: "hidden" });
+        assert.equal(
+          await pickerTrigger.evaluate(
+            (element) => element === document.activeElement,
+          ),
+          true,
+        );
+      };
+      assert.equal(await picker.isVisible(), false);
+      const toolbar = await page
+        .locator(".merged-activity__toolbar")
+        .boundingBox();
+      assert.ok(
+        toolbar && toolbar.height <= 34,
+        "Desktop filters fit in one compact row",
+      );
+      await openPicker();
+      assert.equal(
+        await page
+          .getByRole("searchbox", { name: "Find a repository" })
+          .evaluate((element) => element === document.activeElement),
+        true,
+      );
+      await page.keyboard.press("Escape");
+      await picker.waitFor({ state: "hidden" });
+      await openPicker();
+      await page
+        .getByRole("heading", { name: "Merged pull requests", exact: true })
+        .click();
+      await picker.waitFor({ state: "hidden" });
+      await openPicker();
       await page
         .getByRole("button", { name: "Search available repositories" })
         .click();
-      const githubRepository = page.getByRole("radio", {
-        name: "GitHub synthetic/radar",
+      await picker
+        .getByRole("radio", { name: "GitHub synthetic/radar" })
+        .waitFor();
+      await picker
+        .getByRole("radio", { name: "Azure DevOps activity/project/repo-two" })
+        .waitFor();
+      await picker
+        .getByRole("button", { name: "Load more Azure DevOps repositories" })
+        .click();
+      await picker
+        .getByRole("button", { name: "Load more Azure DevOps repositories" })
+        .waitFor({ state: "hidden" });
+      const repositorySearch = page.getByRole("searchbox", {
+        name: "Find a repository",
       });
-      await githubRepository.waitFor();
-      await githubRepository.focus();
-      await page.keyboard.press("Space");
+      await repositorySearch.fill("repo-two");
+      await repositorySearch.press("Enter");
+      await picker
+        .getByRole("radio", { name: "Azure DevOps activity/project/repo-two" })
+        .waitFor();
+      assert.equal(await picker.getByRole("radio").count(), 1);
+      await repositorySearch.fill("");
+      await picker
+        .getByRole("button", { name: "Search available repositories" })
+        .click();
+      await picker
+        .getByRole("radio", { name: "GitHub synthetic/radar" })
+        .waitFor();
+      await chooseRepository("GitHub synthetic/radar");
+      await chooseRepository("GitHub synthetic/radar");
       await page.getByRole("button", { name: "Load activity" }).click();
-      await page.getByText("1 merged PRs", { exact: false }).waitFor();
+      await page.getByText("1 merged PR", { exact: true }).waitFor();
       await page.getByLabel("Whose PRs").selectOption("all");
       await page.getByLabel("Time interval").selectOption("12");
       assert.equal(
@@ -1002,9 +1086,7 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
       );
       await page.getByRole("button", { name: "Load activity" }).click();
       await page.getByText("4 merged PRs", { exact: false }).waitFor();
-      await page
-        .getByRole("radio", { name: "Azure DevOps activity/project/repo" })
-        .check();
+      await chooseRepository("Azure DevOps activity/project/repo");
       await page.getByRole("button", { name: "Load activity" }).click();
       await page.getByText("4 merged PRs", { exact: false }).waitFor();
       await page
@@ -1153,6 +1235,7 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         true,
         "The mobile page must not overflow horizontally; calendars scroll inside their frames",
       );
+      await assertPickerFits(390, 844);
       await page.setViewportSize({ width: 640, height: 450 });
       await page.evaluate(() => {
         document.documentElement.style.zoom = "200%";
@@ -1196,6 +1279,7 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         true,
         "200% zoom must reflow without horizontal page overflow",
       );
+      await assertPickerFits(640, 450);
       await autoRefresh.focus();
       await refreshHelp.waitFor();
       const zoomHelpBounds = await refreshHelp.boundingBox();
@@ -1259,6 +1343,62 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         "1",
         "Reduced motion retains a visible working indicator",
       );
+      await page.route("**/pr-activity", (route) => {
+        const input = z
+          .object({
+            repository: z.string(),
+            audience: z.enum(["mine", "all"]),
+            months: z.union([z.literal(3), z.literal(6), z.literal(12)]),
+          })
+          .parse(route.request().postDataJSON() as unknown);
+        const starts = { 3: "2026-08-30", 6: "2026-05-30", 12: "2025-11-30" };
+        return route.fulfill({
+          json: {
+            ...input,
+            start: starts[input.months],
+            end: "2026-11-30",
+            prs: [],
+            partial: false,
+            observedAt: "2026-11-30T12:00:00Z",
+          },
+        });
+      });
+      await page.getByLabel("Whose PRs").selectOption("mine");
+      for (const interval of ["3", "6", "12"]) {
+        await page.evaluate(() => {
+          document.documentElement.style.zoom = "100%";
+        });
+        await page.getByLabel("Time interval").selectOption(interval);
+        await page.getByRole("button", { name: "Load activity" }).click();
+        await page.locator(".merged-activity .activity-calendar").waitFor();
+        for (const zoom of ["100%", "200%"]) {
+          await page.evaluate((value) => {
+            document.documentElement.style.zoom = value;
+          }, zoom);
+          const labels = await page
+            .locator(".activity-calendar__calendar-months span")
+            .evaluateAll((nodes) =>
+              nodes
+                .filter((node) => node.textContent)
+                .map((node) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(node);
+                  const bounds = range.getBoundingClientRect();
+                  return { left: bounds.left, right: bounds.right };
+                }),
+            );
+          for (let index = 1; index < labels.length; index++)
+            assert.ok(
+              labels[index].left >= labels[index - 1].right + 4,
+              `${interval} months at ${zoom}: month labels must not overlap`,
+            );
+          await assertPickerFits(1280, 900);
+        }
+      }
+      await page.unroute("**/pr-activity");
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = "100%";
+      });
       await page.route("**/state", (route) =>
         route.fulfill({
           json: { ...syntheticSnapshot, rows: [], workItems: [] },

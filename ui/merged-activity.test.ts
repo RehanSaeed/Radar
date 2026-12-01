@@ -47,12 +47,12 @@ it("defaults to Mine and three months, loads only on submit, and hides results w
       }),
     }),
   );
-  expect(panel.text()).toContain("1 merged PRs");
+  expect(panel.get(".merged-activity__summary").text()).toBe("1 merged PR");
   const day = panel.get('button[aria-label="2026-11-29: 1 merged PRs (UTC)"]');
   await day.trigger("click");
   expect(panel.text()).toContain("Merged on 2026-11-29");
   await panel.findAll("select")[0].setValue("all");
-  expect(panel.text()).not.toContain("1 merged PRs");
+  expect(panel.find(".merged-activity__summary").exists()).toBe(false);
   await panel.findAll("select")[1].setValue("12");
   await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
@@ -87,7 +87,7 @@ it("does not display stale in-flight results under a different repository", asyn
   await panel.get('input[value="https://github.com/example/other"]').setValue();
   finish?.(Response.json(response()));
   await flushPromises();
-  expect(panel.text()).not.toContain("1 merged PRs");
+  expect(panel.find(".merged-activity__summary").exists()).toBe(false);
   expect(panel.findComponent(ActivityCalendar).exists()).toBe(false);
 });
 
@@ -152,3 +152,29 @@ it("aligns a midweek start to its real UTC weekday and labels the first calendar
   );
   expect(calendar.findAll(".activity-calendar__grid button")).toHaveLength(1);
 });
+
+it.each([
+  { start: "2026-08-30", next: "2026-09-01" },
+  { start: "2025-11-30", next: "2025-12-01" },
+])(
+  "leaves room for the next month when a calendar starts on $start",
+  ({ start, next }) => {
+    const days = Array.from({ length: 60 }, (_, index) => {
+      const date = new Date(start + "T00:00:00Z");
+      date.setUTCDate(date.getUTCDate() + index);
+      return { date: date.toISOString().slice(0, 10), count: 0 };
+    });
+    const calendar = mount(ActivityCalendar, {
+      props: { days, prefix: "spacing", unit: "merged PRs" },
+    });
+    const labels = calendar
+      .findAll(".activity-calendar__calendar-months span")
+      .map((label) => label.text())
+      .filter(Boolean);
+    const first = new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(next + "T00:00:00Z"));
+    expect(labels[0]).toBe(first);
+  },
+);

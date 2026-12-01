@@ -73,7 +73,7 @@ it("searches both providers, appends continuation results and emits the chosen U
   );
   await panel.get('input[value="https://github.com/example/app"]').setValue();
   expect(panel.emitted("update:modelValue")?.at(-1)).toEqual([github.url]);
-  await panel.get("button[type=button]").trigger("click");
+  await panel.get(".repository-picker__more").trigger("click");
   await flushPromises();
   expect(fetcher).toHaveBeenNthCalledWith(
     3,

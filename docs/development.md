@@ -60,8 +60,11 @@ transferred between users or artifact workspaces.
    to `default`, discover your coordination groups, and configure the
    sources you want to monitor.
 3. Merged PR history uses the signed-in GitHub CLI account or connected Azure
-   DevOps MCP account. Choose a configured repository or search available
-   repositories, then select Mine or All and a 3, 6 or 12 month interval.
+   DevOps MCP account. Open the repository dropdown to select a configured
+   repository or search available repositories. Press Enter or use the search
+   icon to search; Escape or an outside click closes the dropdown, and selection
+   returns focus to the trigger. Select Mine or All and a 3, 6 or 12 month
+   interval, then use the refresh icon to load activity.
    Search and activity errors are shown separately for each provider. Searches
    can be continued with Load more; they scan at most five pages per request.
    Activity uses UTC merge or completion dates, caches selections for five

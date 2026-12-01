@@ -5,6 +5,7 @@ import { errorMessage, request } from "../client";
 import { repositoryOptionSchema, repositorySearchSchema } from "../schemas";
 import { repositoryDetails } from "../repositories";
 import ProviderIcon from "./ProviderIcon.vue";
+import SignalIcon from "./SignalIcon.vue";
 
 const props = defineProps<{
   /** Currently selected canonical repository URL. */
@@ -12,15 +13,20 @@ const props = defineProps<{
   /** Configured repository URLs available before an account search. */
   repositories: string[];
 }>();
+const id = useId();
+const popoverId = id + "-popover";
+const searchId = id + "-search";
 const emit = defineEmits<{
   /** Select the repository whose merged PR history will be loaded. */
   "update:modelValue": [value: string];
 }>();
-const id = useId();
-const searchId = id + "-search";
 type Repository = z.infer<typeof repositoryOptionSchema>;
 type Cursor = z.infer<typeof repositorySearchSchema>["cursor"];
 const query = ref("");
+const panel = ref<HTMLElement>();
+const trigger = ref<HTMLButtonElement>();
+const searchInput = ref<HTMLInputElement>();
+const open = ref(false);
 const providers = ["github", "ado"] as const;
 const labels = { github: "GitHub", ado: "Azure DevOps" };
 const state = reactive({
@@ -29,14 +35,12 @@ const state = reactive({
     cursor: null as Cursor,
     loading: false,
     error: "",
-    searched: false,
   },
   ado: {
     repositories: [] as Repository[],
     cursor: null as Cursor,
     loading: false,
     error: "",
-    searched: false,
   },
 });
 const configured = computed(() =>
@@ -54,6 +58,25 @@ watch(
   { immediate: true },
 );
 const chosen = computed(() => repositoryDetails(props.modelValue));
+const triggerText = computed(() => chosen.value?.name || "Repository");
+const triggerLabel = computed(() =>
+  chosen.value
+    ? "Repository: " + labels[chosen.value.provider] + " " + chosen.value.name
+    : "Choose repository",
+);
+const onToggle = (event: Event) => {
+  if (!("newState" in event)) return;
+  open.value = event.newState === "open";
+  if (open.value) searchInput.value?.focus();
+};
+const close = () => {
+  if (typeof panel.value?.hidePopover === "function") panel.value.hidePopover();
+  trigger.value?.focus({ preventScroll: true });
+};
+const choose = (url: string) => {
+  emit("update:modelValue", url);
+  close();
+};
 const options = computed(() => {
   const repositories = [
     ...configured.value,
@@ -82,7 +105,6 @@ watch(query, () => {
       cursor: null,
       loading: false,
       error: "",
-      searched: false,
     });
   }
 });
@@ -113,7 +135,6 @@ const searchProvider = async (
       ? [...current.repositories, ...result.repositories]
       : result.repositories;
     current.cursor = result.cursor;
-    current.searched = true;
   } catch (failure) {
     if (snapshot === revision)
       current.error =
@@ -132,7 +153,6 @@ const search = async () => {
       cursor: null,
       loading: false,
       error: "",
-      searched: false,
     });
   }
   await Promise.all(providers.map((provider) => searchProvider(provider)));
@@ -140,104 +160,186 @@ const search = async () => {
 const statuses = computed(() =>
   providers.map((provider) => ({
     provider,
-    label: labels[provider],
+    moreLabel: "Load more " + labels[provider] + " repositories",
     ...state[provider],
   })),
 );
 </script>
 <template>
   <div class="repository-picker">
-    <form class="repository-picker__search" @submit.prevent="search">
-      <label class="repository-picker__query" :for="searchId">
-        Find a repository
-        <input
-          :id="searchId"
-          v-model="query"
-          class="repository-picker__input"
-          type="search"
-          maxlength="200"
-          placeholder="Search repository names"
-        />
-      </label>
-      <button type="submit" :disabled="busy">{{ searchLabel }}</button>
-    </form>
-    <p class="u-muted">
-      Configured repositories are available without an account search. Search
-      your GitHub account and the connected Azure DevOps organization. Leave the
-      search empty to list available repositories.
-    </p>
-    <fieldset class="repository-picker__choices">
-      <legend>Repository</legend>
-      <ul class="repository-picker__list">
-        <li v-for="repo in options" :key="repo.url">
-          <label
-            class="repository-picker__option"
-            :for="id + '-repository-' + encodeURIComponent(repo.url)"
-          >
-            <input
-              :id="id + '-repository-' + encodeURIComponent(repo.url)"
-              type="radio"
-              class="repository-picker__radio"
-              :name="id + '-repository'"
-              :value="repo.url"
-              :checked="modelValue === repo.url"
-              @change="emit('update:modelValue', repo.url)"
-            />
-            <ProviderIcon :provider="repo.provider" />
-            <span class="repository-picker__name">{{ repo.name }}</span>
-          </label>
-        </li>
-      </ul>
-      <p v-if="!options.length">
-        No matching repositories in the loaded list. Search your accounts or
-        load more results.
+    <button
+      ref="trigger"
+      type="button"
+      class="repository-picker__trigger"
+      :popovertarget="popoverId"
+      aria-haspopup="dialog"
+      :aria-expanded="open"
+      :aria-label="triggerLabel"
+      :title="triggerText"
+    >
+      <ProviderIcon v-if="chosen" :provider="chosen.provider" />
+      <span class="repository-picker__trigger-name">{{ triggerText }}</span>
+      <SignalIcon kind="chevron" />
+    </button>
+    <div
+      :id="popoverId"
+      ref="panel"
+      class="repository-picker__popover"
+      popover="auto"
+      role="dialog"
+      aria-label="Choose repository"
+      @toggle="onToggle"
+    >
+      <form class="repository-picker__search" @submit.prevent="search">
+        <label class="repository-picker__search-field" :for="searchId">
+          <span class="u-visually-hidden">Find a repository</span>
+          <input
+            :id="searchId"
+            ref="searchInput"
+            v-model="query"
+            class="repository-picker__input"
+            type="search"
+            maxlength="200"
+            placeholder="Search repositories"
+          />
+        </label>
+        <button
+          type="submit"
+          class="repository-picker__submit"
+          :disabled="busy"
+          :aria-label="searchLabel"
+          :title="searchLabel"
+        >
+          <SignalIcon kind="enter" />
+        </button>
+      </form>
+      <p v-if="busy" class="repository-picker__notice" role="status">
+        Searching...
       </p>
-    </fieldset>
-    <p v-if="chosen" class="repository-picker__selected">
-      Selected: <ProviderIcon :provider="chosen.provider" />
-      <strong>{{ chosen.name }}</strong>
-    </p>
-    <div v-for="status in statuses" :key="status.provider">
-      <p v-if="status.error" role="alert">{{ status.error }}</p>
-      <p v-if="status.loading" role="status">
-        Searching {{ status.label }} repositories...
-      </p>
-      <p v-else-if="status.searched && !status.cursor" role="status">
-        {{ status.label }} search complete.
-      </p>
-      <button
-        v-if="status.cursor"
-        type="button"
-        :disabled="status.loading"
-        @click="searchProvider(status.provider, true)"
-      >
-        Load more {{ status.label }} repositories
-      </button>
+      <fieldset class="repository-picker__choices">
+        <legend class="u-visually-hidden">Repositories</legend>
+        <ul class="repository-picker__list">
+          <li v-for="repo in options" :key="repo.url">
+            <label
+              class="repository-picker__option"
+              :for="id + '-repository-' + encodeURIComponent(repo.url)"
+            >
+              <input
+                :id="id + '-repository-' + encodeURIComponent(repo.url)"
+                type="radio"
+                class="repository-picker__radio"
+                :name="id + '-repository'"
+                :value="repo.url"
+                :checked="modelValue === repo.url"
+                @change="emit('update:modelValue', repo.url)"
+                @click="close"
+                @keydown.enter.prevent="choose(repo.url)"
+                @keydown.space.prevent="choose(repo.url)"
+              />
+              <ProviderIcon :provider="repo.provider" />
+              <span class="repository-picker__name">{{ repo.name }}</span>
+            </label>
+          </li>
+        </ul>
+        <p v-if="!options.length && !busy" class="repository-picker__notice">
+          No matches. Press Enter to search.
+        </p>
+      </fieldset>
+      <div v-for="status in statuses" :key="status.provider">
+        <p v-if="status.error" class="repository-picker__notice" role="alert">
+          {{ status.error }}
+        </p>
+        <button
+          v-if="status.cursor"
+          class="repository-picker__more"
+          type="button"
+          :disabled="status.loading"
+          :aria-label="status.moreLabel"
+          :title="status.moreLabel"
+          @click="searchProvider(status.provider, true)"
+        >
+          <ProviderIcon :provider="status.provider" /> More
+        </button>
+      </div>
     </div>
   </div>
 </template>
 <style scoped>
+.repository-picker {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  --signal-icon-size: 1rem;
+}
+.repository-picker__trigger,
+.repository-picker__submit,
+.repository-picker__more,
+.repository-picker__input {
+  min-block-size: 2rem;
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.8125rem;
+}
+.repository-picker__trigger,
+.repository-picker__more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.repository-picker__trigger {
+  max-inline-size: min(22rem, 100%);
+}
+.repository-picker__trigger-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repository-picker__popover {
+  position: fixed;
+  inset: auto;
+  inset-block-start: 5rem;
+  inset-inline-start: var(--space-4);
+  margin: 0;
+  inline-size: min(24rem, calc(100% - var(--space-6)));
+  max-block-size: calc(100% - var(--space-6));
+  overflow: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 0.4375rem;
+  background: var(--canvas-background);
+  color: var(--canvas-text);
+  box-shadow: 0 0.625rem 2.1875rem #0003;
+  font-size: 0.8125rem;
+}
+@supports (position-area: bottom) {
+  .repository-picker__popover {
+    inset: auto;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block, flip-inline;
+    margin-block-start: var(--space-1);
+  }
+}
 .repository-picker__search {
   display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-3);
-}
-.repository-picker__query {
-  display: grid;
-  gap: var(--space-2);
-  flex: 1 1 20rem;
-  min-inline-size: 0;
+  gap: var(--space-1);
 }
 .repository-picker__input {
   min-inline-size: 0;
   inline-size: 100%;
 }
+.repository-picker__search-field {
+  flex: 1;
+  min-inline-size: 0;
+}
+.repository-picker__submit {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: 2rem;
+}
 .repository-picker__choices {
   min-inline-size: 0;
-  border: 1px solid var(--line);
-  border-radius: 0.4375rem;
-  margin: var(--space-3) 0;
+  border: 0;
+  padding: 0;
+  margin: var(--space-2) 0 0;
 }
 .repository-picker__list {
   list-style: none;
@@ -264,11 +366,7 @@ const statuses = computed(() =>
 .repository-picker__name {
   overflow-wrap: anywhere;
 }
-.repository-picker__selected {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  overflow-wrap: anywhere;
+.repository-picker__notice {
+  margin: var(--space-2);
 }
 </style>
