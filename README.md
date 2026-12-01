@@ -1,6 +1,4 @@
-<img src=".github/extensions/radar/radar.png" alt="" width="64" height="64">
-
-# Radar
+# <img src=".github/extensions/radar/radar.png" alt="" width="48" height="48"> Radar
 
 [![GitHub Copilot app](https://img.shields.io/badge/GitHub-Copilot-181717?logo=github)](https://github.com/features/copilot)
 [![Canvas extension](https://img.shields.io/badge/Extension-Canvas-0969da)](https://docs.github.com/en/copilot/how-tos/github-copilot-app/working-with-canvas-extensions)
