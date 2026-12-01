@@ -398,7 +398,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
   return denied();
 } }, tools: { execute: async ({name}) => {
-  if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:{status:"idle"}}]});
+  if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:{status:"busy"}}]});
   if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
   return denied();
 }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
@@ -795,6 +795,38 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })
         .waitFor();
+      const nav = page.getByRole("navigation", { name: "Page navigation" });
+      await nav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .waitFor();
+      await nav.getByRole("switch").waitFor();
+      await nav.locator("img").evaluate(async (image) => {
+        if (!(image instanceof HTMLImageElement))
+          throw new Error("The Radar navigation icon must be an image.");
+        await image.decode();
+        if (!image.complete || image.naturalWidth !== 64)
+          throw new Error("The bundled Radar navigation icon did not decode.");
+      });
+      const projectsLink = nav.getByRole("link", {
+        name: "Projects & Sessions",
+        exact: true,
+      });
+      await projectsLink.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await projectsLink.getAttribute("aria-current"), "location");
+      await page
+        .locator("#chats")
+        .getByRole("group", {
+          name: "Projects / coordination groups",
+        })
+        .waitFor();
+      await nav.getByRole("link", { name: "Work Items", exact: true }).click();
+      assert.equal(
+        await nav
+          .getByRole("link", { name: "Work Items", exact: true })
+          .getAttribute("aria-current"),
+        "location",
+      );
       assert.deepEqual(
         await page.evaluate(
           async (source) => {
@@ -890,6 +922,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await assertCount(page.locator("dialog"), 0);
+      await page.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      });
       if (process.env.RADAR_SCREENSHOT)
         await page.screenshot({
           path: process.env.RADAR_SCREENSHOT,
@@ -963,6 +998,55 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         ),
         true,
         "200% zoom must reflow without horizontal page overflow",
+      );
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = "100%";
+      });
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await nav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .click();
+      const working = page.getByRole("progressbar", {
+        name: /Chat is working/,
+      });
+      await working.waitFor();
+      await working.scrollIntoViewIfNeeded();
+      const sampleMotion = () =>
+        working.evaluate(async (element) => {
+          const samples: string[] = [];
+          for (let index = 0; index < 24; index++) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            samples.push(
+              [...element.children]
+                .map((dot) => {
+                  const style = getComputedStyle(dot);
+                  return style.opacity + ":" + style.transform;
+                })
+                .join(","),
+            );
+          }
+          return new Set(samples).size;
+        });
+      assert.equal(
+        await nav.getByRole("switch").getAttribute("aria-checked"),
+        "false",
+      );
+      assert.ok(
+        (await sampleMotion()) > 1,
+        "Fresh Working dots must visibly move even when automatic refresh is off",
+      );
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await sampleMotion(), 1, "Reduced motion keeps dots still");
+      assert.equal(
+        await working
+          .locator("span")
+          .first()
+          .evaluate((element) => {
+            const style = getComputedStyle(element);
+            return style.opacity;
+          }),
+        "1",
+        "Reduced motion retains a visible working indicator",
       );
       assert.deepEqual(errors, []);
       await page.close();

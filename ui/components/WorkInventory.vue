@@ -13,7 +13,6 @@ const props = defineProps<{
   listId?: string;
 }>();
 const id = useId();
-const titleId = id + "-title";
 const itemsId = computed(() => props.listId || id + "-items");
 const collapsedTypes = reactive(new Set<string>());
 const workState = ref<string | null>(null);
@@ -62,8 +61,7 @@ const toggleState = (label: string) => {
 };
 </script>
 <template>
-  <figure class="work-inventory__work-viz" :aria-labelledby="titleId">
-    <h3 :id="titleId">Work by recorded state</h3>
+  <figure class="work-inventory__work-viz" aria-label="Work by recorded state">
     <button
       v-if="workState"
       class="work-inventory__button"
@@ -95,11 +93,6 @@ const toggleState = (label: string) => {
     <p v-if="!items.length" class="u-muted work-inventory__description">
       No work-item records returned.
     </p>
-    <figcaption>
-      Bar lengths count selected work items in each state. Select a state to
-      filter the linked cards below; state labels come directly from Azure
-      DevOps.
-    </figcaption>
   </figure>
   <section
     :id="itemsId"

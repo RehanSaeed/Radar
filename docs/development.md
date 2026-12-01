@@ -203,6 +203,14 @@ owns calendar selection, and `ConversationList` owns readiness filtering and
 collapse state while emitting the shared inventory query. `SectionHeading`
 provides their common chapter presentation.
 
+The app navigation contains the bundled Radar icon, section links and both
+refresh controls. Group selection lives in Projects & Sessions and still scopes
+the overview and Work Items. Refresh status expands to show freshness and cache
+details. A fresh Working indicator animates independently of automatic polling,
+including after Refresh now while polling is off; reduced-motion mode keeps its
+dots visible and stationary. Activity still expires through the existing
+freshness checks.
+
 `ChatCard` owns conversation presentation and selected-PR navigation, emitting
 collapse requests to `ConversationList`.
 `PullRequestPanel` renders the selected PR's status, conflict action and signal
