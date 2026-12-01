@@ -48,36 +48,39 @@ test("distinguishes missing MCP tools from server failures and preserves the exa
     expect(result[1].authentication).toBe("unverified");
 });
 
-test("retries interrupted reads and preserves parsed connector results", async () => {
-    let attempts = 0;
-    const messages: string[] = [];
-    const pauses: number[] = [];
-    const scheduler = createRequestScheduler(new Map(), { spacing: 0 });
-    const call = createConnectorCall(
-        () => {
-            attempts++;
-            return attempts === 1
-                ? Promise.reject(new Error("Connection closed"))
-                : Promise.resolve({ structuredContent: { id: 1 } });
-        },
-        scheduler,
-        (message) => {
-            messages.push(message);
-        },
-        (milliseconds) => {
-            pauses.push(milliseconds);
-            return Promise.resolve();
-        },
-    );
-    expect(await call("repo_pull_request", { action: "get" })).toEqual({
-        id: 1,
-    });
-    expect(attempts).toBe(2);
-    expect(messages).toEqual([
-        "Retrying interrupted Azure DevOps read repo_pull_request: Connection closed",
-    ]);
-    expect(pauses).toEqual([1000]);
-});
+test.each(["repo_pull_request", "repo_repository"])(
+    "retries interrupted %s reads and preserves parsed connector results",
+    async (tool) => {
+        let attempts = 0;
+        const messages: string[] = [];
+        const pauses: number[] = [];
+        const scheduler = createRequestScheduler(new Map(), { spacing: 0 });
+        const call = createConnectorCall(
+            () => {
+                attempts++;
+                return attempts === 1
+                    ? Promise.reject(new Error("Connection closed"))
+                    : Promise.resolve({ structuredContent: { id: 1 } });
+            },
+            scheduler,
+            (message) => {
+                messages.push(message);
+            },
+            (milliseconds) => {
+                pauses.push(milliseconds);
+                return Promise.resolve();
+            },
+        );
+        expect(await call(tool, { action: "get" })).toEqual({
+            id: 1,
+        });
+        expect(attempts).toBe(2);
+        expect(messages).toEqual([
+            `Retrying interrupted Azure DevOps read ${tool}: Connection closed`,
+        ]);
+        expect(pauses).toEqual([1000]);
+    },
+);
 
 test("does not retry mutations and rejects malformed connector envelopes", async () => {
     let attempts = 0;

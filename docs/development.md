@@ -103,6 +103,12 @@ from the user's selection or the native session list; a shared repository,
 branch name or chat title alone does not establish a PR association. PRs
 without an associated selected chat or group will not appear in that scope.
 Connector permission and sign-in failures remain visible on refresh.
+For Azure DevOps PR reads, Radar resolves selected project/repository names
+through `repo_repository` and passes the returned GUIDs to PR, comment and
+build reads. The configured names, URLs and conversation selections are retained.
+Already selected project/repository GUIDs are used directly. A failed or
+mismatched lookup remains an explicit refresh error; Radar does not substitute
+another repository or infer a PR association.
 
 Refresh now checks the selected providers' live MCP tool lists (both providers
 on an unconfigured dashboard), and `get_dependencies` includes those diagnostics.

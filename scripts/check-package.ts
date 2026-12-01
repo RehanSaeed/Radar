@@ -398,7 +398,7 @@ try {
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: (serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name}))}), callTool: async ({serverName, toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: (serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name}))}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (!preview && serverName === "github") {
     const mock = globalThis.__radarGithubMock;
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
@@ -408,6 +408,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (preview || args.orgName !== "synthetic") return denied();
   globalThis.__radarAdoMock.calls++;
   if (globalThis.__radarAdoMock.throttle) { const error = new Error("429 throttled"); error.headers = {"retry-after":"120"}; throw error; }
+  if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
+  if (args.project !== "22222222-2222-4222-8222-222222222222") throw new Error("Synthetic PR reads require a resolved project ID.");
+  if (toolName !== "pipelines_build" && args.repositoryId !== "11111111-1111-4111-8111-111111111111") throw new Error("Synthetic PR reads require a resolved repository ID.");
   if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[],workItemRefs:[]}};
   if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[]};
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
