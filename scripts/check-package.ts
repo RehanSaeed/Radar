@@ -970,70 +970,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         "Escape returns focus without reopening evidence",
       );
       await page.clock.resume();
-      const layoutPage = await browser.newPage({
-        viewport: { width: 320, height: 900 },
-      });
-      try {
-        const zeroItem = {
-          ...syntheticSnapshot.workItems[0],
-          originalEstimate: 0,
-          completedWork: 0,
-          remainingWork: 0,
-        };
-        await layoutPage.route("**/state", (route) =>
-          route.fulfill({
-            json: { ...syntheticSnapshot, workItems: [zeroItem] },
-          }),
-        );
-        await layoutPage.goto(opened.url);
-        const section = layoutPage.locator(".linked-work-summary");
-        const badge = section.locator(".work-mosaic__missing .work-link");
-        await badge.waitFor();
-        assert.equal(await section.locator(".work-mosaic__grid").count(), 0);
-        assert.match(await badge.innerText(), /#1\s*·\s*0/);
-        assert.match(
-          await section.locator(".linked-work-summary__values").innerText(),
-          /0\s*\(remaining\)\s*\/\s*0\s*\(total\)/,
-        );
-        const layout = await section.evaluate((element) => {
-          const mosaic = element.querySelector(".work-mosaic");
-          const badge = element.querySelector(".work-link");
-          const totals = element.querySelector(".linked-work-summary__totals");
-          if (!mosaic || !badge || !totals)
-            throw new Error("Missing work summary elements");
-          const sectionBox = element.getBoundingClientRect();
-          const badgeBox = badge.getBoundingClientRect();
-          const totalsBox = totals.getBoundingClientRect();
-          return {
-            topGap: badgeBox.top - sectionBox.top,
-            rowGap: totalsBox.top - badgeBox.bottom,
-            aligned: Math.abs(badgeBox.left - sectionBox.left) < 1,
-            border: getComputedStyle(badge).borderTopColor,
-            frame: badge.querySelector(".work-link__type-frame") !== null,
-            overflow: element.scrollWidth > element.clientWidth,
-          };
-        });
-        assert.ok(layout.topGap <= 14, "No extra gap above a standalone badge");
-        assert.ok(layout.rowGap <= 13, "No excessive gap before totals");
-        assert.equal(
-          layout.aligned,
-          true,
-          "Work and totals share the card inset",
-        );
-        assert.equal(layout.border, "rgba(0, 0, 0, 0)");
-        assert.equal(layout.frame, true);
-        assert.equal(layout.overflow, false);
-        await layoutPage.emulateMedia({ forcedColors: "active" });
-        assert.notEqual(
-          await badge.evaluate(
-            (element) => getComputedStyle(element).borderTopColor,
-          ),
-          "rgba(0, 0, 0, 0)",
-          "Badge retains an outline in forced colors",
-        );
-      } finally {
-        await layoutPage.close();
-      }
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
         const colors = await page.locator("body").evaluate((element) => {
@@ -1241,6 +1177,70 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         "1",
         "Reduced motion retains a visible working indicator",
       );
+      const layoutPage = await browser.newPage({
+        viewport: { width: 320, height: 900 },
+      });
+      try {
+        const zeroItem = {
+          ...syntheticSnapshot.workItems[0],
+          originalEstimate: 0,
+          completedWork: 0,
+          remainingWork: 0,
+        };
+        await layoutPage.route("**/state", (route) =>
+          route.fulfill({
+            json: { ...syntheticSnapshot, workItems: [zeroItem] },
+          }),
+        );
+        await layoutPage.goto(opened.url);
+        const section = layoutPage.locator(".linked-work-summary");
+        const badge = section.locator(".work-mosaic__missing .work-link");
+        await badge.waitFor();
+        assert.equal(await section.locator(".work-mosaic__grid").count(), 0);
+        assert.match(await badge.innerText(), /#1\s*·\s*0/);
+        assert.match(
+          await section.locator(".linked-work-summary__values").innerText(),
+          /0\s*\(remaining\)\s*\/\s*0\s*\(total\)/,
+        );
+        const layout = await section.evaluate((element) => {
+          const mosaic = element.querySelector(".work-mosaic");
+          const badge = element.querySelector(".work-link");
+          const totals = element.querySelector(".linked-work-summary__totals");
+          if (!mosaic || !badge || !totals)
+            throw new Error("Missing work summary elements");
+          const sectionBox = element.getBoundingClientRect();
+          const badgeBox = badge.getBoundingClientRect();
+          const totalsBox = totals.getBoundingClientRect();
+          return {
+            topGap: badgeBox.top - sectionBox.top,
+            rowGap: totalsBox.top - badgeBox.bottom,
+            aligned: Math.abs(badgeBox.left - sectionBox.left) < 1,
+            border: getComputedStyle(badge).borderTopColor,
+            frame: badge.querySelector(".work-link__type-frame") !== null,
+            overflow: element.scrollWidth > element.clientWidth,
+          };
+        });
+        assert.ok(layout.topGap <= 14, "No extra gap above a standalone badge");
+        assert.ok(layout.rowGap <= 13, "No excessive gap before totals");
+        assert.equal(
+          layout.aligned,
+          true,
+          "Work and totals share the card inset",
+        );
+        assert.equal(layout.border, "rgba(0, 0, 0, 0)");
+        assert.equal(layout.frame, true);
+        assert.equal(layout.overflow, false);
+        await layoutPage.emulateMedia({ forcedColors: "active" });
+        assert.notEqual(
+          await badge.evaluate(
+            (element) => getComputedStyle(element).borderTopColor,
+          ),
+          "rgba(0, 0, 0, 0)",
+          "Badge retains an outline in forced colors",
+        );
+      } finally {
+        await layoutPage.close();
+      }
       await page.route("**/state", (route) =>
         route.fulfill({
           json: { ...syntheticSnapshot, rows: [], workItems: [] },
