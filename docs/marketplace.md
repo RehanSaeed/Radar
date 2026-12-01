@@ -24,6 +24,25 @@ plugin files must exist on the ref users add. Before merging, a developer can
 test a branch-specific marketplace with `RehanSaeed/Radar#BRANCH` in a separate
 test profile; do not repoint an existing user's marketplace for a test.
 
+After the `Tests` workflow succeeds for a push to `main`, the distribution
+workflow builds a separate `radar-distribution` branch from that tested commit.
+Its `source-revision.txt` identifies the source commit. If a newer main commit
+already exists, the older run does not publish. The catalog can also be added
+using `RehanSaeed/Radar#radar-distribution`; the standalone folder URL uses
+`tree/radar-distribution/.github/extensions/radar`. These are alternative
+installation sources, not an automatic migration of existing installations.
+The branch contains the extension at its normal path, not inside `dist/`.
+
+Release Drafter maintains a draft with semantic versions and merged PR notes.
+An owner reviews and publishes the draft deliberately. After publication, the
+release workflow builds a versioned ZIP and SHA-256 checksum from the release
+tag and adds them to the GitHub Release. Assets appear only after that workflow
+succeeds; publication itself does not prove that the package is ready. The ZIP
+contains a repository-shaped marketplace and can be extracted for local plugin
+installation. A GitHub Release asset URL is not the documented app folder-URL
+installer; use a supported marketplace or folder source instead. Publishing a
+release does not update a live installation or change the main-update contract.
+
 Public/default marketplace inclusion would require a separate submission to
 that marketplace's maintainers, their review, and a distribution/access decision.
 This private catalog neither requests nor implies that inclusion.

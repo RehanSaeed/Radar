@@ -11,6 +11,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   quality:
@@ -34,6 +35,11 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run test:coverage
+      - name: Validate release draft configuration
+        uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        with:
+          config-name: file:release-drafter.yml
+          dry-run: true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -59,15 +65,23 @@ jobs:
           restore-keys: |
             provider-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'tsconfig*.json') }}-
       - run: node --check .github/extensions/radar/extension.mjs
-      - run: npm run build
+      - run: npm run build:distribution
+      - name: Archive and extract the distribution
+        run: |
+          (cd dist/radar && zip -qr "$RUNNER_TEMP/radar.zip" .github)
+          mkdir "$RUNNER_TEMP/radar-extracted"
+          unzip -q "$RUNNER_TEMP/radar.zip" -d "$RUNNER_TEMP/radar-extracted"
       - name: Ensure generated assets match source
         run: |
           git diff --exit-code -- .github/extensions/radar ui/components.d.ts
           test -z "$(git ls-files --others --exclude-standard -- .github/extensions/radar ui/components.d.ts)"
       - run: npm run check:package
+        env:
+          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
       - name: Verify isolated marketplace and real runtime canvas
         env:
           GH_TOKEN: ${{ github.token }}
+          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
         run: |
           mkdir -p "$RUNNER_TEMP/radar-cli"
           gh release download v1.0.115-7 --repo github/copilot-cli \
@@ -83,6 +97,8 @@ jobs:
           npm run check:marketplace
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:browser
+        env:
+          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
 
   test:
     if: always()
