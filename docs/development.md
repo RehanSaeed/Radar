@@ -282,7 +282,12 @@ and show a compact unavailable-checks message without a nonfunctional setup link
 `SignalTile` owns its evidence disclosure and actions. `signal-evidence.ts`
 constructs status, tooltip and recorded counts; `SignalBreakdown` renders
 reviewer/comment portraits and signal-specific summaries, and `BuildEvidence`
-renders recorded pipeline/source links.
+renders recorded pipeline/source links. The ADO comments signal offers a
+confirmed request to the directly linked agent only when recorded active
+threads contain comments; stale feedback disables it. The provider rechecks
+the recorded association and head before submission, and the agent must
+recheck the live PR. An accepted message does not establish that feedback was
+addressed.
 `PullRequestPanel` renders the selected PR's status, conflict action and signal
 grid without owning its caller's tab selection. Its native root accepts the
 caller's tab-panel attributes, while evidence/action IDs are generated internally.

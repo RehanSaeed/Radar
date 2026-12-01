@@ -355,12 +355,19 @@ try {
         head: "synthetic-revision",
         sessions: [chat],
         workItemIds: [1],
+        commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+        evidence: { threads: { active: 1, other: 0 } },
         checks: Object.fromEntries(
           columns.map(([key]) => [
             key,
             {
-              color: key === "build" ? "red" : "green",
-              text: key === "build" ? "1 failed" : "Verified",
+              color: key === "build" || key === "comments" ? "red" : "green",
+              text:
+                key === "build"
+                  ? "1 failed"
+                  : key === "comments"
+                    ? "2 active comments"
+                    : "Verified",
               detail: "Synthetic evidence",
             },
           ]),
@@ -1014,6 +1021,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       assert.match(await page.getByRole("dialog").innerText(), /not merge it/);
       await page.keyboard.press("Escape");
       await assertCount(page.locator("dialog"), 0);
+      const reviewAction = page.getByRole("button", {
+        name: "Ask agent to address review feedback for PR #1",
+      });
+      await reviewAction.click();
+      assert.match(
+        await page.getByRole("dialog").innerText(),
+        /include replies/,
+      );
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await assertCount(page.locator("dialog"), 0);
+      assert.equal(
+        await reviewAction.evaluate(
+          (element) => element === document.activeElement,
+        ),
+        true,
+        "Cancelling review feedback restores focus",
+      );
       await page
         .getByRole("button", { name: "Turn on auto-complete for PR #1" })
         .click();
