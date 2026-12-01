@@ -1160,7 +1160,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         prHref,
         "The real browser clipboard must contain the selected PR URL, not a chat or dashboard URL",
       );
-      await page.context().grantPermissions(["clipboard-read"], {
+      await page.context().grantPermissions([], {
         origin: new URL(opened.url).origin,
       });
       await copyButton.click();
