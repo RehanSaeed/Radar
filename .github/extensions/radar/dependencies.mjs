@@ -7,6 +7,6 @@ export const dependencies = {
     github: {
         serverName: "github",
         readTools: ["get_me", "pull_request_read"],
-        optionalWriteTools: [],
+        optionalWriteTools: ["update_pull_request"],
     },
 };

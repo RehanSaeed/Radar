@@ -166,6 +166,17 @@ Azure DevOps sources still require explicit PR and conversation selections.
 Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
 cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.
 
+For active GitHub PRs, the human review action looks up an exact username,
+checks the selected account's repository role and the reviewer's collaborator
+identity, and requires confirmation before requesting review. The user must
+confirm the selected account represents a person. GitHub may notify the selected
+account, and the connector's token may still lack write permission.
+The action requires the GitHub MCP user search, collaborator listing, PR read
+and PR update tools. Failed or uncertain writes are not retried automatically;
+check the PR before another attempt. The collaborator listing is limited to ten
+pages and custom roles are not assumed to grant write access. Azure DevOps
+review requests are unavailable until identity and permissions can be verified.
+
 Conversation cards expose inherited styling hooks for their non-work-item content:
 `--card-inset`, `--card-text-size`, `--card-label-size`, `--card-detail-size` and
 `--card-line-height`. Header, PR and signal components share these values; the

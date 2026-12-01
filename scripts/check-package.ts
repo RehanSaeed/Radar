@@ -379,6 +379,36 @@ try {
           ]),
         ),
       },
+      ...(preview
+        ? [
+            {
+              id: 42,
+              title: "Synthetic GitHub review",
+              url: "https://github.com/synthetic/repo/pull/42",
+              status: "Active",
+              head: "a".repeat(40),
+              scope: {
+                provider: "github",
+                account: "synthetic-actor",
+                organization: "synthetic",
+                project: "repo",
+                repository: "repo",
+              },
+              sessions: [chat],
+              workItemIds: [],
+              checks: Object.fromEntries(
+                columns.map(([key]) => [
+                  key,
+                  {
+                    color: "gray",
+                    text: "Synthetic",
+                    detail: "Synthetic evidence",
+                  },
+                ]),
+              ),
+            },
+          ]
+        : []),
     ],
     workItems: [
       workItemRecord(
@@ -460,12 +490,25 @@ try {
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
+let reviewRequested = false;
+let testReviewRequested = false;
 export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: (serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name}))}), callTool: async ({serverName, toolName, arguments: args}) => {
+  if (preview && serverName === "github") {
+    if (toolName === "get_me") return {structuredContent:{login:"synthetic-actor"}};
+    if (toolName === "search_users" && args.query === "synthetic-person in:login") return {structuredContent:{incomplete_results:false,items:[{login:"synthetic-person",id:2}]}};
+    if (toolName === "list_repository_collaborators" && args.owner === "synthetic" && args.repo === "repo") return {structuredContent:{items:[{login:"synthetic-actor",id:1,role_name:"write"},{login:"synthetic-person",id:2,role_name:"read"}],nextPage:0}};
+    if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub review",state:"open",draft:false,merged:false,requested_reviewers:reviewRequested?[{login:"synthetic-person"}]:[],head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+    if (toolName === "update_pull_request" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && JSON.stringify(args.reviewers) === '["synthetic-person"]') { reviewRequested=true; return {structuredContent:{ok:true}}; }
+    return denied();
+  }
   if (!preview && serverName === "github") {
     const mock = globalThis.__radarGithubMock;
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
+    if (toolName === "search_users" && args.query === "review-target in:login") return {structuredContent:{incomplete_results:false,items:[{login:"review-target",id:2}]}};
+    if (toolName === "list_repository_collaborators" && args.owner === "synthetic" && args.repo === "repo") return {structuredContent:{items:[{login:"selected",id:1,role_name:"write"},{login:"review-target",id:2,role_name:"read"}],nextPage:0}};
+    if (toolName === "update_pull_request" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && JSON.stringify(args.reviewers) === '["review-target"]') { testReviewRequested=true; return {structuredContent:{ok:true}}; }
     if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
-      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:testReviewRequested?["synthetic-reviewer","review-target"]:["synthetic-reviewer"],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
       if (args.method === "get_status") return {structuredContent:{sha:"a".repeat(40),state:"pending",total_count:0,statuses:[]}};
       if (args.method === "get_check_runs") return {structuredContent:{total_count:1,check_runs:[{id:1,name:"Synthetic build",status:"completed",conclusion:"success"}]}};
       if (args.method === "get_reviews") return {structuredContent:[{user:{login:"synthetic-reviewer"},state:"APPROVED",commit_id:"a".repeat(40)}]};
@@ -885,10 +928,22 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .count(),
           0,
         );
+        await page
+          .getByRole("button", { name: "Request human review" })
+          .click();
+        await page.getByLabel("GitHub username").fill("review-target");
+        await page.getByRole("button", { name: "Find reviewer" }).click();
+        await page.getByText("Selected reviewer: @review-target").waitFor();
+        await page
+          .getByRole("button", { name: "Request review", exact: true })
+          .click();
+        await page.getByText(/GitHub confirmed the review request/).waitFor();
+        await page.getByRole("button", { name: "Close", exact: true }).click();
       } finally {
         await browser.close();
       }
     }
+    const githubCallsBeforeThrottle = globalThis.__radarGithubMock.calls;
     await ageSnapshot();
     globalThis.__radarGithubMock.throttle = true;
     await refresh.handler({ instanceId: "github-test" });
@@ -897,7 +952,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     );
     assert.equal(githubSnapshot.rows[0]?.stale, true);
     assert.match(githubSnapshot.errors.join(" "), /cooldown/);
-    assert.equal(globalThis.__radarGithubMock.calls, 2);
+    assert.equal(
+      globalThis.__radarGithubMock.calls,
+      githubCallsBeforeThrottle + 1,
+    );
     await ageSnapshot();
     await refresh.handler({ instanceId: "github-test" });
     githubSnapshot = providerSnapshotSchema.parse(
@@ -906,7 +964,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     assert.equal(githubSnapshot.rows[0]?.stale, true);
     assert.equal(
       globalThis.__radarGithubMock.calls,
-      2,
+      githubCallsBeforeThrottle + 1,
       "Manual refresh respects the GitHub cooldown",
     );
     await configure.handler({

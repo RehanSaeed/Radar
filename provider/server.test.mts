@@ -32,6 +32,8 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         setAutocomplete: () => Promise.resolve({}),
         requestEstimates: () => Promise.resolve({}),
         requestFix: () => Promise.resolve({}),
+        lookupReviewer: () => Promise.resolve({}),
+        requestReview: () => Promise.resolve({}),
         avatarRequest: () => Promise.resolve(),
         cachedAvatar,
         pending: new Map(),
@@ -47,6 +49,13 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         expect(token).toBeDefined();
         expect(html).toContain("true");
         expect((await fetch(new URL("state", entry.url))).status).toBe(403);
+        expect(
+            (
+                await fetch(new URL("request-review", entry.url), {
+                    method: "POST",
+                })
+            ).status,
+        ).toBe(403);
         const invalidHost = await new Promise<number | undefined>(
             (resolve, reject) => {
                 const request = get(

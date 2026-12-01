@@ -37,6 +37,7 @@ export const scopeSchema = z.object({
   organization: z.string(),
   project: z.string(),
   repository: z.string(),
+  account: z.string().optional(),
 });
 export const personSchema = z.object({
   name: z.string(),
