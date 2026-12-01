@@ -72,13 +72,14 @@ const fullTitle = computed(() =>
       aria-hidden="true"
     >
       <rect
-        width="100%"
-        height="100%"
+        class="work-link__type-outline"
+        x=".5"
+        y=".5"
         rx="5"
         :fill="color"
         fill-opacity=".09"
         :stroke="color"
-        stroke-width="2"
+        stroke-width="1"
       />
     </svg>
     <span class="work-link__identity">
@@ -141,6 +142,10 @@ const fullTitle = computed(() =>
   inset: 0;
   pointer-events: none;
   border-radius: inherit;
+}
+.work-link__type-outline {
+  width: calc(100% - 1px);
+  height: calc(100% - 1px);
 }
 .work-link--mosaic {
   display: grid;

@@ -170,6 +170,8 @@ Conversation cards expose inherited styling hooks for their non-work-item conten
 `--card-inset`, `--card-text-size`, `--card-label-size`, `--card-detail-size` and
 `--card-line-height`. Header, PR and signal components share these values; the
 work-item mosaic and estimate badges retain their own sizing.
+Standalone badge outlines are inset by half their stroke width so the complete
+border stays inside the SVG viewport, including at fractional badge widths.
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.

@@ -1571,10 +1571,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           const number = element.querySelector(".work-link__number");
           const separator = element.querySelector(".work-link__separator");
           const estimate = element.querySelector(".work-link__estimate");
-          if (!icon || !number || !separator || !estimate)
+          const frame = element.querySelector(".work-link__type-frame");
+          const outline = frame?.querySelector("rect");
+          if (!icon || !number || !separator || !estimate || !frame || !outline)
             throw new Error("Missing work-item badge elements");
           const box = element.getBoundingClientRect(),
             iconBox = icon.getBoundingClientRect();
+          const frameBox = frame.getBoundingClientRect(),
+            outlineBox = outline.getBoundingClientRect(),
+            halfStroke =
+              Number.parseFloat(getComputedStyle(outline).strokeWidth) / 2;
           const textBox = (node: Element) => {
             const range = document.createRange();
             range.selectNodeContents(node);
@@ -1601,6 +1607,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               (estimateBox.top + estimateBox.bottom - box.top - box.bottom) / 2,
             ),
             textAlignmentError: Math.abs(numberBox.bottom - estimateBox.bottom),
+            outlineInsets: [
+              outlineBox.left - halfStroke - frameBox.left,
+              frameBox.right - outlineBox.right - halfStroke,
+              outlineBox.top - halfStroke - frameBox.top,
+              frameBox.bottom - outlineBox.bottom - halfStroke,
+            ],
           };
         });
         assert.ok(
@@ -1617,6 +1629,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           "No hidden progress gutter below an unestimated badge",
         );
         assert.equal(geometry.progress, false);
+        assert.ok(
+          geometry.outlineInsets.every((inset) => inset >= -0.02),
+          "The entire badge outline stays inside its SVG viewport instead of clipping the right border",
+        );
         assert.ok(
           geometry.beforeDot >= 3 && geometry.afterDot >= 3,
           "The ID and estimate both have breathing room around the dot",
