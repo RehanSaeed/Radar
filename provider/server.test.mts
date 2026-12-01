@@ -28,6 +28,8 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             }),
         refresh: () => Promise.resolve({ rows: [] }),
         githubActivity: () => Promise.resolve({}),
+        repositories: () => Promise.resolve({ repositories: [], cursor: null }),
+        prActivity: () => Promise.resolve({}),
         readActivity: () => Promise.resolve({}),
         setAutocomplete: () => Promise.resolve({}),
         requestEstimates: () => Promise.resolve({}),
@@ -68,6 +70,23 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         expect(
             (await fetch(new URL("state", entry.url), { headers })).status,
         ).toBe(200);
+        expect(
+            (
+                await fetch(new URL("repositories", entry.url), {
+                    method: "POST",
+                    body: JSON.stringify({ provider: "github", query: "" }),
+                })
+            ).status,
+        ).toBe(403);
+        const repositories = await fetch(new URL("repositories", entry.url), {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ provider: "github", query: "" }),
+        });
+        expect(await repositories.json()).toEqual({
+            repositories: [],
+            cursor: null,
+        });
         const preferences = await fetch(new URL("preferences", entry.url), {
             method: "POST",
             headers,

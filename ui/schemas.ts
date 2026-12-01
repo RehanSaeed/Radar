@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { repositoryDetails } from "./repositories";
 export const colorSchema = z.enum(["green", "amber", "red", "gray"]);
 export const signalSchema = z.enum([
   "build",
@@ -133,12 +134,52 @@ export const githubActivitySchema = z.object({
   sources: z.array(githubSourceSchema),
   errors: z.array(z.string()).optional(),
 });
+export const prActivitySchema = z.object({
+  repository: z.url(),
+  audience: z.enum(["mine", "all"]),
+  months: z.union([z.literal(3), z.literal(6), z.literal(12)]),
+  start: z.iso.date(),
+  end: z.iso.date(),
+  observedAt: z.iso.datetime(),
+  partial: z.boolean(),
+  prs: z.array(
+    z.object({
+      id: z.number().int().positive(),
+      title: z.string(),
+      mergedAt: z.iso.datetime({ offset: true }),
+      url: z.url(),
+    }),
+  ),
+});
+export const repositoryOptionSchema = z
+  .object({
+    provider: z.enum(["github", "ado"]),
+    name: z.string().min(1),
+    url: z.url(),
+  })
+  .refine((repo) => repositoryDetails(repo.url)?.provider === repo.provider, {
+    message: "Repository URL must match its provider",
+  });
+export const repositorySearchSchema = z.object({
+  repositories: z.array(repositoryOptionSchema),
+  cursor: z
+    .object({
+      page: z.number().int().positive(),
+      skip: z.number().int().nonnegative(),
+    })
+    .nullable(),
+});
+const configSourceSchema = z.looseObject({
+  provider: z.string().optional(),
+  organization: z.string().optional(),
+  project: z.string().optional(),
+  repository: z.string().optional(),
+});
 export const snapshotSchema = z.object({
   config: z
     .looseObject({
-      organization: z.string().optional(),
-      project: z.string().optional(),
-      repository: z.string().optional(),
+      ...configSourceSchema.shape,
+      projects: z.array(configSourceSchema).optional(),
       projectSession: chatSchema.optional(),
     })
     .nullable(),

@@ -4,9 +4,24 @@ import { defineComponent } from "vue";
 import { useDashboard } from "./dashboard";
 import { avatarFailures, avatarRetry } from "./client";
 import { snapshot } from "./test/fixtures";
+import { snapshotSchema } from "./schemas";
 import type { Snapshot } from "./contracts";
 import { createConnectorDiagnostics } from "../provider/connector.mjs";
 enableAutoUnmount(afterEach);
+it("accepts configured GitHub sources without an Azure DevOps project", () => {
+  const data = snapshot();
+  expect(
+    snapshotSchema.safeParse({
+      ...data,
+      config: {
+        title: "Synthetic",
+        projects: [
+          { provider: "github", organization: "example", repository: "repo" },
+        ],
+      },
+    }).success,
+  ).toBe(true);
+});
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-26T12:00:00Z"));

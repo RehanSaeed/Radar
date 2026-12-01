@@ -63,8 +63,20 @@ transferred between users or artifact workspaces.
 2. Ask Copilot to open the `radar` canvas with `dashboardId` set
    to `default`, discover your coordination groups, and configure the
    sources you want to monitor.
-3. Optional GitHub contribution calendars use your own GitHub CLI accounts.
-   Avatar downloads can use your own Azure CLI sign-in, with a browser
+3. Merged PR history uses the signed-in GitHub CLI account or connected Azure
+   DevOps MCP account. Open the repository dropdown to select a configured
+   repository or search available repositories. Press Enter or use the search
+   icon to search; Escape or an outside click closes the dropdown, and selection
+   returns focus to the trigger. Select Mine or All and a 3, 6 or 12 month
+   interval; activity loads automatically when any of these change. Use the
+   refresh icon to reload.
+   Search and activity errors are shown separately for each provider. Searches
+   can be continued with Load more; they scan at most five pages per request.
+   Activity uses UTC merge or completion dates, caches selections for five
+   minutes and marks results partial when the 2,000 source-PR limit is reached.
+   The Azure DevOps search covers projects in the connector's organization.
+   Team membership and approval filters are not included.
+4. Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
 
 Azure DevOps MCP access and avatar authentication are separate connections.

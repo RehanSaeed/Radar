@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, ref, watch } from "vue";
 import {
-  activityCalendar,
   dashboardGroups,
   groupChatPrs,
   isRemovedWorkItem,
@@ -11,6 +10,7 @@ import { useDashboard } from "./dashboard";
 import { actionsKey, createActions } from "./actions";
 import { avatarFailures } from "./client";
 import { hideTooltip } from "./tooltip";
+import MergedPrActivity from "./components/MergedPrActivity.vue";
 const {
   state,
   activity,
@@ -18,7 +18,6 @@ const {
   refreshing,
   savingPreference,
   errors,
-  githubError,
   activityFreshness,
   timestamp,
   clock,
@@ -63,7 +62,31 @@ const chosenItems = computed(() =>
           ))),
   ),
 );
-const calendar = computed(() => activityCalendar(rows.value));
+const activityRepositories = computed(() => [
+  ...new Set(
+    [
+      state.value?.config,
+      ...(state.value?.config?.projects || []),
+      ...rows.value.map((row) => row.scope),
+    ].flatMap((scope) => {
+      if (!scope?.repository) return [];
+      if (scope.provider === "github" && scope.organization)
+        return [
+          "https://github.com/" +
+            [scope.organization, scope.repository]
+              .map(encodeURIComponent)
+              .join("/"),
+        ];
+      if (!scope.organization || !scope.project) return [];
+      return [
+        "https://dev.azure.com/" +
+          [scope.organization, scope.project, "_git", scope.repository]
+            .map(encodeURIComponent)
+            .join("/"),
+      ];
+    }),
+  ),
+]);
 const displayedErrors = computed(() => [
   ...errors.value,
   ...(activityFreshness.value.startsWith("Live chat activity unavailable:")
@@ -129,13 +152,9 @@ watch([selectedGroups, query], hideTooltip);
       @refresh="refreshNow"
     />
     <main id="content" tabindex="-1">
-      <section id="overview" aria-label="Contributions">
+      <section id="overview" aria-label="Merged pull requests">
         <h1 class="u-visually-hidden">Radar</h1>
-        <ProjectActivity
-          :days="calendar.days"
-          :github-activity="state?.githubActivity"
-          :github-error="githubError"
-        />
+        <MergedPrActivity :repositories="activityRepositories" />
       </section>
       <ConversationList
         id="chats"

@@ -877,9 +877,13 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
   await flushPromises();
   const nav = app.get("nav");
   expect(nav.get('a[href="#overview"] img').attributes("alt")).toBe("");
-  expect(nav.get('a[aria-current="location"]').text()).toBe("Contributions");
-  expect(app.get("#overview").attributes("aria-label")).toBe("Contributions");
-  expect(app.get("#overview h2").text()).toBe("Contributions");
+  expect(nav.get('a[aria-current="location"]').text()).toBe(
+    "Merged pull requests",
+  );
+  expect(app.get("#overview").attributes("aria-label")).toBe(
+    "Merged pull requests",
+  );
+  expect(app.get("#overview h2").text()).toBe("Merged pull requests");
   const projectsLink = nav.get('a[href="#chats"]');
   expect(projectsLink.text()).toBe("Projects & Sessions");
   await projectsLink.trigger("click");
@@ -888,7 +892,7 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
   expect(app.get("#chats h2").text()).toBe("Projects & Sessions");
   expect(app.get("#chats fieldset").text()).toContain("All groups");
   expect(app.get("#chats legend").classes()).toContain("u-visually-hidden");
-  expect(app.find("#overview fieldset").exists()).toBe(false);
+  expect(app.get("#overview fieldset legend").text()).toBe("Repositories");
   expect(app.get("#work h2").text()).toBe("Work Items (1)");
   expect(app.text()).not.toMatch(
     /Work, in perspective|field guide|One workstream|The conversations|The commitments|Behind every change|Follow-up tasks remain|No synthetic scores/,
@@ -911,6 +915,34 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
     "/refresh?manual=true",
     expect.objectContaining({ method: "POST" }),
   );
+});
+it("offers configured GitHub repositories with their owner", async () => {
+  const data = {
+    ...snapshot(),
+    config: {
+      title: "Synthetic",
+      projects: [
+        { provider: "github", organization: "example", repository: "repo" },
+      ],
+    },
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) =>
+      Promise.resolve(
+        Response.json(
+          path === "/activity"
+            ? { observedAt: new Date().toISOString(), sessions: [] }
+            : data,
+        ),
+      ),
+    ),
+  );
+  const app = render(App);
+  await flushPromises();
+  expect(
+    app.find('input[value="https://github.com/example/repo"]').exists(),
+  ).toBe(true);
 });
 it("refresh help stays associated and updates live while the control is focused", async () => {
   vi.useFakeTimers();

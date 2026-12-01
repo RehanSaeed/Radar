@@ -6,6 +6,7 @@ import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } fr
 import { prepareFixRequest } from "./fixes.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
+import { activitySelection, readPrActivity, readRepositories, repositorySearchSelection } from "./pr-activity.mjs";
 import { dependencies } from "./dependencies.mjs";
 import { createGithubProjectFetcher, discoverGithubPrs } from "./github-fetch.mjs";
 import { createWorkItemFetcher } from "./work-fetch.mjs";
@@ -24,6 +25,7 @@ import { validateConfig } from "./model.mjs";
 
 const servers = new Map();
 const pending = new Map();
+const prActivityReads = new Map();
 const typeIcons = new Map();
 const mutatingDashboards = new Set();
 const idSchema = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" };
@@ -36,6 +38,19 @@ const remoteRequests = createRequestScheduler(organizationBackoff);
 const avatarRequest = createAvatarRequest(remoteRequests);
 const recordPresence = createPresenceRecorder(filePath, load, () => new CanvasError("unknown_pr", "This PR is not configured in the dashboard."));
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
+const repositories = input => readRepositories(repositorySearchSelection(input), call);
+const prActivity = input => {
+    const selection = activitySelection(input);
+    const key = JSON.stringify(selection);
+    let entry = prActivityReads.get(key);
+    if (!entry || Date.now() - entry.at > 300000) {
+        if (prActivityReads.size >= 40) prActivityReads.delete(prActivityReads.keys().next().value);
+        entry = { at: Date.now(), promise: readPrActivity(selection, call) };
+        prActivityReads.set(key, entry);
+        entry.promise.catch(() => { if (prActivityReads.get(key) === entry) prActivityReads.delete(key); });
+    }
+    return entry.promise;
+};
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const fetchProject = createProjectFetcher(call, fetchWorkItems);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
@@ -98,7 +113,7 @@ async function startServer(dashboardId) {
     return startDashboardServer({
         dashboardId, html, estimateMessagingAvailable, filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
-        load, refresh, githubActivity, readActivity, setAutocomplete,
+        load, refresh, githubActivity, repositories, prActivity, readActivity, setAutocomplete,
         requestEstimates, requestFix,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,

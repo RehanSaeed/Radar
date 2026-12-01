@@ -25,11 +25,17 @@ const emit = defineEmits<{
 const max = computed(() =>
   Math.max(1, ...props.days.map((day) => day.count || 0)),
 );
+const offset = computed(() => {
+  const first = props.days.at(0);
+  return first ? new Date(first.date + "T00:00:00Z").getUTCDay() : 0;
+});
 const months = computed(() => {
   let prior = "";
-  return props.days
-    .filter((_, index) => index % 7 === 0)
-    .map((day) => {
+  const weeks = Array.from(
+    { length: Math.ceil((props.days.length + offset.value) / 7) },
+    (_, index) => {
+      const day = props.days.at(Math.max(0, index * 7 - offset.value));
+      if (!day) return { date: String(index), label: "" };
       const month = new Intl.DateTimeFormat(undefined, {
         month: "short",
         timeZone: "UTC",
@@ -37,7 +43,16 @@ const months = computed(() => {
       const label = month !== prior ? month : "";
       prior = month;
       return { date: day.date, label };
-    });
+    },
+  );
+  let nextLabel = Number.POSITIVE_INFINITY;
+  for (let index = weeks.length - 1; index >= 0; index--) {
+    const week = weeks[index];
+    if (!week.label) continue;
+    if (nextLabel - index < 3) week.label = "";
+    else nextLabel = index;
+  }
+  return weeks;
 });
 const cells = computed(() =>
   props.days.map((day) => ({
@@ -70,6 +85,12 @@ const select = (day: Day, event: MouseEvent) => {
         >
       </div>
       <div class="activity-calendar__grid">
+        <span
+          v-for="blank in offset"
+          :key="'blank-' + blank"
+          class="activity-calendar__blank"
+          aria-hidden="true"
+        ></span>
         <button
           v-for="cell in cells"
           :id="prefix + '-day-' + cell.day.date"
@@ -100,16 +121,16 @@ const select = (day: Day, event: MouseEvent) => {
 .activity-calendar__grid {
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(7, 0.875rem);
-  grid-auto-columns: 0.875rem;
+  grid-template-rows: repeat(7, var(--calendar-cell-size));
+  grid-auto-columns: var(--calendar-cell-size);
   gap: var(--space-1);
   inline-size: max-content;
 }
 .activity-calendar__day {
   padding: 0;
   border-radius: 0.1875rem;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--calendar-cell-size);
+  block-size: var(--calendar-cell-size);
   border: 1px solid #1f23281a;
   background: var(--surface);
 }
@@ -138,6 +159,8 @@ const select = (day: Day, event: MouseEvent) => {
   color: var(--gray);
 }
 .activity-calendar {
+  --calendar-cell-size: 0.875rem;
+  --calendar-week-size: calc(var(--calendar-cell-size) + var(--space-1));
   border: 1px solid var(--line);
   border-radius: 0.375rem;
   padding: var(--space-4);
@@ -146,7 +169,7 @@ const select = (day: Day, event: MouseEvent) => {
 .activity-calendar__calendar-months {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1.125rem;
+  grid-auto-columns: var(--calendar-week-size);
   block-size: 1.5rem;
   padding-inline-start: 1.875rem;
   font-size: 0.6875rem;
@@ -158,7 +181,7 @@ const select = (day: Day, event: MouseEvent) => {
 }
 .activity-calendar__calendar-weekdays {
   display: grid;
-  grid-template-rows: repeat(7, 0.875rem);
+  grid-template-rows: repeat(7, var(--calendar-cell-size));
   gap: var(--space-1);
   font-size: 0.625rem;
   color: var(--gray);

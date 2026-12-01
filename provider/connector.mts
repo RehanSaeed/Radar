@@ -133,7 +133,10 @@ export function createConnectorCall(
         const action = args.action;
         const readOnly =
             (toolName === "repo_repository" && action === "get") ||
+            (toolName === "repo_repository" && action === "list") ||
             (toolName === "repo_pull_request" && action === "get") ||
+            (toolName === "repo_pull_request" && action === "list") ||
+            toolName === "core_list_projects" ||
             (toolName === "repo_pull_request_thread" && action === "list") ||
             (toolName === "pipelines_build" && action === "list") ||
             (toolName === "wit_work_item" &&

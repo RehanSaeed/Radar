@@ -119,17 +119,15 @@ const temporary = await mkdtemp(join(tmpdir(), "radar-package-"));
 const installed = join(temporary, "radar");
 const workspace = join(temporary, "artifacts");
 const preview = process.argv.includes("--preview");
-if (preview) {
-  process.env.GH_CONFIG_DIR = join(temporary, "github");
-  process.env.AZURE_CONFIG_DIR = join(temporary, "azure");
-  for (const key of [
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ENTERPRISE_TOKEN",
-    "GITHUB_ENTERPRISE_TOKEN",
-  ])
-    Reflect.deleteProperty(process.env, key);
-}
+process.env.GH_CONFIG_DIR = join(temporary, "github");
+process.env.AZURE_CONFIG_DIR = join(temporary, "azure");
+for (const key of [
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_ENTERPRISE_TOKEN",
+])
+  Reflect.deleteProperty(process.env, key);
 let canvas: z.infer<typeof canvasSchema> | undefined;
 let opened: z.infer<typeof openedSchema> | undefined;
 let fresh: z.infer<typeof openedSchema> | undefined;
@@ -359,6 +357,12 @@ try {
         status: "Active",
         mergeStatus: "conflicts",
         head: "synthetic-revision",
+        scope: {
+          provider: "ado",
+          organization: "activity",
+          project: "project",
+          repository: "repo",
+        },
         sessions: [chat],
         workItemIds: [1],
         commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
@@ -428,11 +432,23 @@ try {
         new Response(image, { headers: { "content-type": "image/png" } }),
       ),
   )("https://avatars.githubusercontent.com/u/123");
+  const mergedPrs = [0, 1, 150, 300].map((daysAgo, index) => ({
+    pullRequestId: index + 10,
+    title: `Synthetic merged PR ${String(index + 1)}`,
+    status: "completed",
+    closedDate: new Date(Date.now() - daysAgo * 86400000).toISOString(),
+    createdBy: { id: index % 2 ? "synthetic-other" : "synthetic-mine" },
+  }));
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
+const mergedPrs = ${JSON.stringify(mergedPrs)};
 export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: (serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name}))}), callTool: async ({serverName, toolName, arguments: args}) => {
+  if (toolName === "core_list_projects") return {structuredContent:args.skip ? [] : [{name:"project"}]};
+  if (toolName === "repo_repository" && args.action === "list" && args.project === "project") return {structuredContent:["repo","repo-two"].filter(name => name.includes(args.repoNameFilter || "")).map(name => ({name,webUrl:"https://dev.azure.com/activity/project/_git/" + name}))};
+  if (toolName === "repo_repository" && args.action === "get" && args.orgName === "activity" && args.project === "project" && ["repo","repo-two"].includes(args.repositoryNameOrId)) return {structuredContent:{id:args.repositoryNameOrId === "repo" ? "11111111-1111-4111-8111-111111111111" : "33333333-3333-4333-8333-333333333333",name:args.repositoryNameOrId,projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
+  if (toolName === "repo_pull_request" && args.action === "list" && args.orgName === "activity" && args.project === "22222222-2222-4222-8222-222222222222" && ["11111111-1111-4111-8111-111111111111","33333333-3333-4333-8333-333333333333"].includes(args.repositoryId)) return {structuredContent:mergedPrs.filter(pr => !args.createdByMe || pr.createdBy.id === "synthetic-mine").slice(args.skip, args.skip + args.top)};
   if (!preview && serverName === "github") {
     const mock = globalThis.__radarGithubMock;
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
@@ -456,8 +472,30 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
 }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
   globalThis.__radarGithubMock = { calls: 0, throttle: false };
   globalThis.__radarAdoMock = { calls: 0, throttle: false };
+  const githubFixture = `
+export const execFile = () => { throw new Error("Synthetic package: account operations are disabled."); };
+execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => {
+  if (command !== "gh" || args[0] !== "api") throw new Error("Synthetic package: account operations are disabled.");
+  const endpoint = args[1];
+  const names = ["synthetic/radar", "synthetic/flight"];
+  let value;
+  if (endpoint.startsWith("user/repos?")) value = endpoint.endsWith("page=1") ? names.map(full_name => ({full_name})) : [];
+  else if (endpoint === "user") value = {login:"synthetic-mine"};
+  else if (names.some(name => endpoint.startsWith("repos/" + name + "/pulls?"))) value = ${JSON.stringify(mergedPrs)}.map(pr => ({number:pr.pullRequestId,title:pr.title,updated_at:pr.closedDate,merged_at:pr.closedDate,user:{login:pr.createdBy.id}}));
+  else throw new Error("Synthetic package: account operations are disabled.");
+  return {stdout:JSON.stringify(value),stderr:""};
+};`;
   hooks = registerHooks({
     resolve(specifier, context, next) {
+      if (
+        specifier === "node:child_process" &&
+        context.parentURL ===
+          pathToFileURL(join(installed, "pr-activity.mjs")).href
+      )
+        return {
+          url: "data:text/javascript," + encodeURIComponent(githubFixture),
+          shortCircuit: true,
+        };
       return specifier === "@microsoft/copilot-sdk/extension"
         ? {
             url: "data:text/javascript," + encodeURIComponent(sdk),
@@ -707,6 +745,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .count(),
           1,
         );
+        await page
+          .locator(".merged-activity__summary, .merged-activity [role='alert']")
+          .first()
+          .waitFor();
       } finally {
         await browser.close();
       }
@@ -970,6 +1012,134 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("heading", { name: "Synthetic group", exact: false })
         .waitFor();
       assert.equal(await page.locator(".chat-card__title").count(), 1);
+      const picker = page.getByRole("dialog", {
+        name: "Choose repository",
+        exact: true,
+      });
+      const pickerTrigger = page.getByRole("button", {
+        name: /^(Repository: |Choose repository$)/,
+      });
+      const openPicker = async () => {
+        if (!(await picker.isVisible())) await pickerTrigger.click();
+        await picker.waitFor();
+      };
+      const assertPickerFits = async (width: number, height: number) => {
+        await openPicker();
+        const bounds = await picker.boundingBox();
+        assert.ok(
+          bounds &&
+            bounds.x >= 0 &&
+            bounds.y >= 0 &&
+            bounds.x + bounds.width <= width &&
+            bounds.y + bounds.height <= height,
+          "Repository picker must fit the viewport",
+        );
+        await page.keyboard.press("Escape");
+        await picker.waitFor({ state: "hidden" });
+      };
+      const chooseRepository = async (name: string) => {
+        await openPicker();
+        await picker.getByRole("radio", { name, exact: true }).focus();
+        await page.keyboard.press("Space");
+        await picker.waitFor({ state: "hidden" });
+        assert.equal(
+          await pickerTrigger.evaluate(
+            (element) => element === document.activeElement,
+          ),
+          true,
+        );
+      };
+      assert.equal(await picker.isVisible(), false);
+      const toolbar = await page
+        .locator(".merged-activity__toolbar")
+        .boundingBox();
+      assert.ok(
+        toolbar && toolbar.height <= 34,
+        "Desktop filters fit in one compact row",
+      );
+      await openPicker();
+      const repositorySearchbox = page.getByRole("searchbox", {
+        name: "Find a repository",
+      });
+      const searchboxId = await repositorySearchbox.getAttribute("id");
+      assert.ok(searchboxId);
+      await page.waitForFunction(
+        (id) => document.getElementById(id) === document.activeElement,
+        searchboxId,
+      );
+      assert.equal(
+        await repositorySearchbox.evaluate(
+          (element) => element === document.activeElement,
+        ),
+        true,
+      );
+      await page.keyboard.press("Escape");
+      await picker.waitFor({ state: "hidden" });
+      await openPicker();
+      await page
+        .getByRole("heading", { name: "Merged pull requests", exact: true })
+        .click();
+      await picker.waitFor({ state: "hidden" });
+      await openPicker();
+      await page
+        .getByRole("button", { name: "Search available repositories" })
+        .click();
+      await picker
+        .getByRole("radio", { name: "GitHub synthetic/radar" })
+        .waitFor();
+      await picker
+        .getByRole("radio", { name: "Azure DevOps activity/project/repo-two" })
+        .waitFor();
+      await picker
+        .getByRole("button", { name: "Load more Azure DevOps repositories" })
+        .click();
+      await picker
+        .getByRole("button", { name: "Load more Azure DevOps repositories" })
+        .waitFor({ state: "hidden" });
+      const repositorySearch = page.getByRole("searchbox", {
+        name: "Find a repository",
+      });
+      await repositorySearch.fill("repo-two");
+      await repositorySearch.press("Enter");
+      await picker
+        .getByRole("radio", { name: "Azure DevOps activity/project/repo-two" })
+        .waitFor();
+      assert.equal(await picker.getByRole("radio").count(), 1);
+      await repositorySearch.fill("");
+      await picker
+        .getByRole("button", { name: "Search available repositories" })
+        .click();
+      await picker
+        .getByRole("radio", { name: "GitHub synthetic/radar" })
+        .waitFor();
+      await chooseRepository("GitHub synthetic/radar");
+      await chooseRepository("GitHub synthetic/radar");
+      await page.getByText("1 merged PR", { exact: true }).waitFor();
+      const reload = page.getByRole("button", { name: "Reload activity" });
+      const reloadBox = await reload.boundingBox();
+      const iconBox = await reload.locator("svg").boundingBox();
+      assert.ok(
+        reloadBox &&
+          iconBox &&
+          iconBox.x >= reloadBox.x &&
+          iconBox.y >= reloadBox.y &&
+          iconBox.x + iconBox.width <= reloadBox.x + reloadBox.width &&
+          iconBox.y + iconBox.height <= reloadBox.y + reloadBox.height,
+        "Reload icon fits inside its button",
+      );
+      await page.getByLabel("Whose PRs").selectOption("all");
+      await page.getByLabel("Time interval").selectOption("12");
+      await page.getByText("4 merged PRs", { exact: false }).waitFor();
+      await chooseRepository("Azure DevOps activity/project/repo");
+      await page.getByText("4 merged PRs", { exact: false }).waitFor();
+      await reload.click();
+      await page.getByText("4 merged PRs", { exact: false }).waitFor();
+      await page
+        .locator(".merged-activity .activity-calendar__day")
+        .first()
+        .focus();
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: "Show latest merged" }).click();
       await page
         .getByRole("button", { name: "Update estimates", exact: true })
         .click();
@@ -1082,9 +1252,13 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("button", { name: "Expand all", exact: true })
         .click();
       await assertCount(page.locator(".chat-card__body:visible"), 1);
-      await page.getByRole("searchbox").fill("no matching conversation");
+      await page
+        .getByRole("searchbox", { name: "Filter chats and work items" })
+        .fill("no matching conversation");
       await assertCount(page.locator(".chat-card__title"), 0);
-      await page.getByRole("searchbox").fill("");
+      await page
+        .getByRole("searchbox", { name: "Filter chats and work items" })
+        .fill("");
       await page.getByRole("checkbox", { name: "Synthetic group" }).uncheck();
       await assertCount(page.locator(".chat-card__title"), 0);
       await page
@@ -1123,6 +1297,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         true,
         "The mobile page must not overflow horizontally; calendars scroll inside their frames",
       );
+      await assertPickerFits(390, 844);
       await page.setViewportSize({ width: 640, height: 450 });
       await page.evaluate(() => {
         document.documentElement.style.zoom = "200%";
@@ -1177,6 +1352,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           JSON.stringify(zoomHelpBounds),
       );
       await page.keyboard.press("Escape");
+      await assertPickerFits(640, 450);
       await page.evaluate(() => {
         document.documentElement.style.zoom = "100%";
       });
@@ -1305,6 +1481,62 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         "1",
         "Reduced motion retains a visible working indicator",
       );
+      await page.route("**/pr-activity", (route) => {
+        const input = z
+          .object({
+            repository: z.string(),
+            audience: z.enum(["mine", "all"]),
+            months: z.union([z.literal(3), z.literal(6), z.literal(12)]),
+          })
+          .parse(route.request().postDataJSON() as unknown);
+        const starts = { 3: "2026-08-30", 6: "2026-05-30", 12: "2025-11-30" };
+        return route.fulfill({
+          json: {
+            ...input,
+            start: starts[input.months],
+            end: "2026-11-30",
+            prs: [],
+            partial: false,
+            observedAt: "2026-11-30T12:00:00Z",
+          },
+        });
+      });
+      await page.getByLabel("Whose PRs").selectOption("mine");
+      for (const interval of ["3", "6", "12"]) {
+        await page.evaluate(() => {
+          document.documentElement.style.zoom = "100%";
+        });
+        await page.getByLabel("Time interval").selectOption(interval);
+        await page.getByRole("button", { name: "Reload activity" }).click();
+        await page.locator(".merged-activity .activity-calendar").waitFor();
+        for (const zoom of ["100%", "200%"]) {
+          await page.evaluate((value) => {
+            document.documentElement.style.zoom = value;
+          }, zoom);
+          const labels = await page
+            .locator(".activity-calendar__calendar-months span")
+            .evaluateAll((nodes) =>
+              nodes
+                .filter((node) => node.textContent)
+                .map((node) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(node);
+                  const bounds = range.getBoundingClientRect();
+                  return { left: bounds.left, right: bounds.right };
+                }),
+            );
+          for (let index = 1; index < labels.length; index++)
+            assert.ok(
+              labels[index].left >= labels[index - 1].right + 4,
+              `${interval} months at ${zoom}: month labels must not overlap`,
+            );
+          await assertPickerFits(1280, 900);
+        }
+      }
+      await page.unroute("**/pr-activity");
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = "100%";
+      });
       process.stdout.write(
         `Working rendered motion: ${String(motionSamples)} distinct normal-motion frames; reduced-motion pixels stay still.\n`,
       );

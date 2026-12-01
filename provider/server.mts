@@ -45,6 +45,8 @@ type Dependencies = {
     load: (id: string) => Promise<unknown>;
     refresh: (id: string, manual: boolean) => Promise<unknown>;
     githubActivity: (id: string) => Promise<unknown>;
+    repositories: (input: unknown) => Promise<unknown>;
+    prActivity: (input: unknown) => Promise<unknown>;
     readActivity: () => Promise<unknown>;
     setAutocomplete: (id: string, input: unknown) => Promise<unknown>;
     requestEstimates: (id: string, input: unknown) => Promise<unknown>;
@@ -65,6 +67,8 @@ export async function startDashboardServer({
     load,
     refresh,
     githubActivity,
+    repositories,
+    prActivity,
     readActivity,
     setAutocomplete,
     requestEstimates,
@@ -121,7 +125,20 @@ export async function startDashboardServer({
             let data: unknown;
             if (req.method === "GET" && path === "/state")
                 data = await load(dashboardId);
-            else if (req.method === "POST" && path === "/github-activity") {
+            else if (
+                req.method === "POST" &&
+                (path === "/repositories" || path === "/pr-activity")
+            ) {
+                data = await (
+                    path === "/repositories" ? repositories : prActivity
+                )(await readJsonBody(req, 2048));
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else if (req.method === "POST" && path === "/github-activity") {
                 const activity = await githubActivity(dashboardId);
                 res.setHeader(
                     "Content-Type",
