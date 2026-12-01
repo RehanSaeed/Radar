@@ -40,6 +40,8 @@ type Dependencies = {
     dashboardId: string;
     html: string;
     estimateMessagingAvailable: boolean;
+    githubReviewAvailable: boolean;
+    syntheticPreview: boolean;
     filePath: (id: string) => string;
     directory: () => string;
     load: (id: string) => Promise<unknown>;
@@ -49,6 +51,7 @@ type Dependencies = {
     setAutocomplete: (id: string, input: unknown) => Promise<unknown>;
     requestEstimates: (id: string, input: unknown) => Promise<unknown>;
     requestFix: (id: string, input: unknown) => Promise<unknown>;
+    requestGithubReview: (id: string, input: unknown) => Promise<unknown>;
     avatarRequest: (source: string) => Promise<unknown>;
     cachedAvatar: AvatarCache;
     pending: Map<string, Promise<unknown>>;
@@ -60,6 +63,8 @@ export async function startDashboardServer({
     dashboardId,
     html,
     estimateMessagingAvailable,
+    githubReviewAvailable,
+    syntheticPreview,
     filePath,
     directory,
     load,
@@ -69,6 +74,7 @@ export async function startDashboardServer({
     setAutocomplete,
     requestEstimates,
     requestFix,
+    requestGithubReview,
     avatarRequest,
     cachedAvatar,
     pending,
@@ -108,6 +114,14 @@ export async function startDashboardServer({
                     .replaceAll(
                         "__ESTIMATE_MESSAGING_AVAILABLE__",
                         String(estimateMessagingAvailable),
+                    )
+                    .replaceAll(
+                        "__GITHUB_REVIEW_AVAILABLE__",
+                        String(githubReviewAvailable),
+                    )
+                    .replaceAll(
+                        "__SYNTHETIC_PREVIEW__",
+                        String(syntheticPreview),
                     ),
             );
             return;
@@ -232,10 +246,16 @@ export async function startDashboardServer({
                 return;
             } else if (
                 req.method === "POST" &&
-                ["/estimates", "/request-fix"].includes(path || "")
+                ["/estimates", "/request-fix", "/github-review"].includes(
+                    path || "",
+                )
             ) {
                 data = await (
-                    path === "/estimates" ? requestEstimates : requestFix
+                    path === "/estimates"
+                        ? requestEstimates
+                        : path === "/request-fix"
+                          ? requestFix
+                          : requestGithubReview
                 )(dashboardId, await readJsonBody(req, 65536));
                 res.setHeader(
                     "Content-Type",

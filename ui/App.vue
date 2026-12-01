@@ -28,6 +28,9 @@ const {
 } = useDashboard();
 const actions = createActions(state, mutationOpen);
 provide(actionsKey, actions);
+const syntheticPreview =
+  document.querySelector<HTMLMetaElement>('meta[name="dashboard-preview"]')
+    ?.content === "true";
 const selectedGroups = ref<string[] | null>(null);
 const query = ref("");
 const scrollPercent = ref(0),
@@ -128,6 +131,10 @@ watch([selectedGroups, query], hideTooltip);
       @toggle="toggleRefresh"
       @refresh="refreshNow"
     />
+    <p v-if="syntheticPreview" class="radar__preview-banner" role="status">
+      Synthetic preview only — GitHub review requests are mocked and will not be
+      sent to GitHub.
+    </p>
     <main id="content" tabindex="-1">
       <section id="overview" aria-label="Contributions">
         <h1 class="u-visually-hidden">Radar</h1>
@@ -181,6 +188,16 @@ watch([selectedGroups, query], hideTooltip);
   </div>
 </template>
 <style scoped>
+.radar__preview-banner {
+  margin: var(--space-4) var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--amber);
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, var(--amber) 12%, var(--canvas-background));
+  color: var(--canvas-text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
 .radar__section-title {
   margin: var(--space-6) 0 var(--space-4);
 }

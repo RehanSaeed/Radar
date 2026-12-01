@@ -15,14 +15,14 @@ const pr = parseGithubPullRequest({
     base: { repo: { full_name: "example/repo" } },
 });
 const args = { owner: "example", repo: "repo", pullNumber: 12 };
-const read = (overrides: Record<string, unknown> = {}) =>
+const read = (overrides: Record<string, unknown> = {}, pullRequest = pr) =>
     readGithubEvidence(
         (_tool, input) =>
             Promise.resolve(
                 (
                     {
                         get_status: {
-                            sha: pr.head.sha,
+                            sha: pullRequest.head.sha,
                             state: "success",
                             total_count: 1,
                             statuses: [{ context: "build", state: "success" }],
@@ -38,8 +38,19 @@ const read = (overrides: Record<string, unknown> = {}) =>
                 )[String(input.method)],
             ),
         args,
-        pr,
+        pullRequest,
     );
+
+test("unknown outstanding GitHub reviewers are not reported as absent", async () => {
+    const incomplete = { ...pr };
+    delete incomplete.requested_reviewers;
+    const result = await read({}, incomplete);
+    expect(result.checks.requested).toMatchObject({
+        color: "gray",
+        text: "Unknown",
+    });
+    expect(result.details.reviewRequestsKnown).toBe(false);
+});
 
 test.each([
     ["failure", "red", "Checks failing"],

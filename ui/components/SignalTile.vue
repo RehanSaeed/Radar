@@ -25,12 +25,16 @@ const evidence = computed(() =>
 const reviewActionAvailable = computed(
   () => props.signal === "comments" && fixAvailable(props.row, "review"),
 );
+const githubReviewActionVisible = computed(
+  () => props.signal === "requested" && props.row.scope?.provider === "github",
+);
 const hasControl = computed(
   () =>
     (props.signal === "build" && fixAvailable(props.row, "build")) ||
     (props.signal === "autocomplete" &&
       props.row.scope?.provider !== "github") ||
-    reviewActionAvailable.value,
+    reviewActionAvailable.value ||
+    githubReviewActionVisible.value,
 );
 </script>
 <template>
@@ -101,6 +105,11 @@ const hasControl = computed(
       :state="state"
       :card-id="cardId"
       kind="review"
+    />
+    <GithubReviewButton
+      v-if="githubReviewActionVisible"
+      :row="row"
+      :card-id="cardId"
     />
     <AutocompleteButton
       v-if="signal === 'autocomplete' && row.scope?.provider !== 'github'"
