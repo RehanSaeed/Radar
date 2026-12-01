@@ -71,7 +71,15 @@ const providerResultSchema = z.object({
       observedAt: z.string().optional(),
     }),
   ),
-  groups: z.array(z.object({ chats: z.array(z.unknown()) })).optional(),
+  groups: z
+    .array(
+      z.object({
+        name: z.string(),
+        url: z.string().nullish(),
+        chats: z.array(z.unknown()),
+      }),
+    )
+    .optional(),
   nextRefreshAt: z.number().optional(),
 });
 const providerSnapshotSchema = providerResultSchema.extend({
@@ -390,7 +398,7 @@ try {
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "self", rpc: { mcp: { listTools: async ({serverName}) => ({tools: (serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name}))}), callTool: async ({serverName, toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: (serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name}))}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (!preview && serverName === "github") {
     const mock = globalThis.__radarGithubMock;
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
@@ -577,6 +585,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     assert.match(initial.errors[0] || "", /PR discovery incomplete.*2 chat/);
     assert.deepEqual(initial.rows, []);
     assert.equal(initial.groups?.[0]?.chats.length, 2);
+    assert.equal(initial.groups[0]?.name, "Synthetic group");
+    assert.equal(initial.groups[0]?.url, "ghapp://session/parent");
     if (process.argv.includes("--browser")) {
       const { chromium } = await import("@playwright/test");
       const browser = await chromium.launch();

@@ -130,11 +130,11 @@ export function chatActivity(input: unknown) {
 }
 
 export function groupSessions(input: unknown, excludedId: string) {
-    const items = z.parse(z.array(sessionSchema), input);
-    const entries = items.filter(
-        (item) => item.id !== excludedId && !item.is_my_copilot,
-    );
-    const byId = new Map(entries.map((item) => [item.id, item]));
+    const items = z
+        .parse(z.array(sessionSchema), input)
+        .filter((item) => !item.is_my_copilot);
+    const entries = items.filter((item) => item.id !== excludedId);
+    const byId = new Map(items.map((item) => [item.id, item]));
     const parent = (item: Session) =>
         item.coordinating_creator_session_id ||
         item.parent_session_id ||

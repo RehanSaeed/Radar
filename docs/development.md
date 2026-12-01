@@ -132,6 +132,8 @@ cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
+The session hosting Radar is excluded from chat cards, but its native identity
+remains available to resolve coordination headings and links for its children.
 PRs linked directly to a project still contribute to that project's overview
 and work items.
 

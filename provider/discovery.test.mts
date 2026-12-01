@@ -98,6 +98,44 @@ test("groups follow coordinator relationships, not shared repository container I
     );
 });
 
+test("keeps the hosting coordinator's native identity without adding its chat card", () => {
+    const groups = groupSessions(
+        [
+            {
+                id: "host",
+                type: "chat",
+                title: "Synthetic project",
+                app_url: "ghapp://sessions/host",
+                is_my_copilot: false,
+            },
+            {
+                id: "child",
+                coordinating_creator_session_id: "host",
+            },
+            {
+                id: "nested",
+                coordinating_creator_session_id: "child",
+            },
+        ],
+        "host",
+    );
+    expect(groups).toEqual([
+        {
+            id: "host",
+            name: "Synthetic project",
+            url: "ghapp://sessions/host",
+            kind: "Copilot coordination group",
+            chats: [
+                expect.objectContaining({ id: "child" }),
+                expect.objectContaining({ id: "nested" }),
+            ],
+        },
+    ]);
+    expect(
+        groupSessions([{ id: "host", title: "Synthetic project" }], "host"),
+    ).toEqual([]);
+});
+
 test("native discovery parses the app's documented text envelope and propagates denials", () => {
     assert.deepEqual(parseNativeResult('Found 1 item(s):\n[{"id":"a"}]'), [
         { id: "a" },
