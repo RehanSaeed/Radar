@@ -210,6 +210,67 @@ it("working indicators fill two columns of four dots bottom-to-top without inven
   await indicator.setProps({ chat: { ...chat, activity: "idle" } });
   expect(indicator.attributes("hidden")).toBeDefined();
 });
+it("review feedback control is contextual and explains unavailable messaging and stale evidence", async () => {
+  const review = row({
+    checks: {
+      ...row().checks,
+      comments: { color: "red", text: "2 active comments" },
+    },
+    evidence: { threads: { active: 1, other: 0 } },
+    commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+  });
+  const data = snapshot({ rows: [review] });
+  const { actions, global } = provided(data);
+  const button = render(FixButton, {
+    props: { row: review, chat, state: data, cardId: "card", kind: "review" },
+    global,
+  });
+  expect(button.get("button").attributes("aria-label")).toBe(
+    "Ask agent to address review feedback for PR #1",
+  );
+  actions.messaging = false;
+  await button.vm.$nextTick();
+  expect(button.get("button").attributes("disabled")).toBeDefined();
+  expect(button.attributes("aria-label")).toContain(
+    "does not expose chat messaging",
+  );
+  actions.messaging = true;
+  await button.setProps({ row: { ...review, stale: true } });
+  expect(button.get("button").attributes("disabled")).toBeDefined();
+  expect(button.attributes("aria-label")).toContain(
+    "update the review feedback",
+  );
+  await button.setProps({
+    row: { ...review, evidence: { threads: { active: 0, other: 0 } } },
+  });
+  expect(button.find("button").exists()).toBe(false);
+});
+it("shows the review action on the comments signal for active ADO threads", () => {
+  const review = row({
+    checks: {
+      ...row().checks,
+      comments: { color: "red", text: "2 active comments" },
+    },
+    evidence: { threads: { active: 1, other: 0 } },
+    commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+  });
+  const data = snapshot({ rows: [review] });
+  const { global } = provided(data);
+  const tile = render(SignalTile, {
+    props: {
+      row: review,
+      signal: "comments",
+      label: "Active comments",
+      chat,
+      state: data,
+      cardId: "card",
+    },
+    global,
+  });
+  expect(tile.get("button").attributes("aria-label")).toBe(
+    "Ask agent to address review feedback for PR #1",
+  );
+});
 it("fix controls target the active PR's direct owner, not another chat on a shared card", async () => {
   const data = snapshot({ rows: [row({ mergeStatus: "conflicts" })] });
   const { actions, global } = provided(data);
