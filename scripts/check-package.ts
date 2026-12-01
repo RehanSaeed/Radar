@@ -1054,10 +1054,19 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         "Desktop filters fit in one compact row",
       );
       await openPicker();
+      const repositorySearchbox = page.getByRole("searchbox", {
+        name: "Find a repository",
+      });
+      const searchboxId = await repositorySearchbox.getAttribute("id");
+      assert.ok(searchboxId);
+      await page.waitForFunction(
+        (id) => document.getElementById(id) === document.activeElement,
+        searchboxId,
+      );
       assert.equal(
-        await page
-          .getByRole("searchbox", { name: "Find a repository" })
-          .evaluate((element) => element === document.activeElement),
+        await repositorySearchbox.evaluate(
+          (element) => element === document.activeElement,
+        ),
         true,
       );
       await page.keyboard.press("Escape");
