@@ -1,7 +1,7 @@
 export const dependencies = {
     azureDevops: {
         serverName: "azure-devops",
-        readTools: ["repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"],
+        readTools: ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"],
         optionalWriteTools: ["repo_pull_request_write"],
     },
     github: {
