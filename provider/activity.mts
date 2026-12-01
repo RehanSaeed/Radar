@@ -7,7 +7,10 @@ import {
 } from "./discovery.mjs";
 
 const sessionSchema = z.looseObject({ id: z.string() });
-const statusSchema = z.looseObject({ sessions: z.array(sessionSchema) });
+const statusSchema = z.looseObject({
+    scope: z.nullish(z.string()),
+    sessions: z.array(sessionSchema),
+});
 const metadataSchema = z.looseObject({
     tools: z.nullish(z.array(z.looseObject({ name: z.string() }))),
 });
@@ -27,6 +30,7 @@ export function createActivityReader(
         const status = z.parse(statusSchema, parseNativeValue(input));
         return {
             observedAt: new Date().toISOString(),
+            scope: status.scope,
             sessions: status.sessions
                 .filter((entry) => entry.id !== sessionId())
                 .map((entry) => ({ id: entry.id, ...chatActivity(entry) })),
@@ -61,7 +65,7 @@ export function createProjectDiscoverer(
             )
         )
             throw new Error(
-                "This Copilot host does not expose session discovery. Configure chat links explicitly.",
+                "The Copilot host has not made list_sessions_and_chats available to Radar. Automatic groups and GitHub PR associations cannot be refreshed. Explicit Azure DevOps PR/chat selections can still refresh. This is a native host capability, separate from MCP connectors.",
             );
         const result = await execute("list_sessions_and_chats", {});
         const items = parseNativeResult(result);

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
 
 test("shares activity reads, excludes the current session and preserves status", async () => {
@@ -50,13 +50,39 @@ test("discovers coordinator relationships and reports unavailable host tools", a
     const data = await discover.data();
     expect(data.items).toMatchObject([{ id: "child" }]);
     expect(data.groups[0].chats[0]).toMatchObject({ id: "child" });
+    const unavailableExecute = vi.fn(execute);
     const unavailable = createProjectDiscoverer(
         () => Promise.resolve({ tools: [] }),
-        execute,
+        unavailableExecute,
         () => "self",
         read,
     );
     await expect(unavailable()).rejects.toThrow(
-        "does not expose session discovery",
+        "has not made list_sessions_and_chats available to Radar",
     );
+    expect(unavailableExecute).not.toHaveBeenCalled();
+});
+
+test("preserves scoped activity coverage without turning omitted or unknown sessions into idle", async () => {
+    const read = createActivityReader(
+        () =>
+            Promise.resolve(
+                JSON.stringify({
+                    scope: "coordinated_sessions",
+                    sessions: [
+                        { id: "self" },
+                        { id: "child", activity: { status: "busy" } },
+                        { id: "unknown", is_running: false },
+                    ],
+                }),
+            ),
+        () => "self",
+    );
+    expect(await read()).toMatchObject({
+        scope: "coordinated_sessions",
+        sessions: [
+            { id: "child", activity: "busy" },
+            { id: "unknown", activity: "unknown" },
+        ],
+    });
 });
