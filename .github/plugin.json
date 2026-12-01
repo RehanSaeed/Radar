@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "name": "radar",
+  "description": "A local Copilot app canvas for coordination groups, work items and evidence-backed pull request readiness.",
+  "author": {
+    "name": "RehanSaeed"
+  },
+  "repository": "https://github.com/RehanSaeed/Radar",
+  "keywords": [
+    "canvas",
+    "dashboard",
+    "pull-requests"
+  ],
+  "extensions": [
+    "./extensions"
+  ]
+}

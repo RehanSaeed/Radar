@@ -1,0 +1,18 @@
+{
+  "metadata": {
+    "version": "1.0.0",
+    "description": "Private marketplace for the Radar Copilot app plugin."
+  },
+  "plugins": [
+    {
+      "name": "radar",
+      "version": "1.0.0",
+      "description": "A local Copilot app canvas for coordination groups, work items and evidence-backed pull request readiness.",
+      "source": "./.github"
+    }
+  ],
+  "name": "radar-marketplace",
+  "owner": {
+    "name": "RehanSaeed"
+  }
+}
