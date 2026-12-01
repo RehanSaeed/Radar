@@ -34,6 +34,7 @@ const columns = computed(() =>
         :href="row.url"
         >#{{ row.id }} · {{ row.title }}</SafeLink
       >
+      <CopyPrLinkButton :key="row.url" :url="row.url" />
     </div>
     <div v-if="presentation.conflict" class="pull-request-panel__warning">
       <SignalIcon kind="diff" /><span>Merge conflicts</span>
@@ -67,6 +68,7 @@ const columns = computed(() =>
 }
 .pull-request-panel__title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-2);
   padding-inline: var(--card-inset, 1.375rem);

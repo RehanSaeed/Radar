@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { row, snapshot, chat } from "../test/fixtures";
 import ReadinessRing from "./ReadinessRing.vue";
@@ -187,4 +187,56 @@ it("keyed cards preserve open evidence, PR selection and focus on incremental re
   );
   expect(evidence.element.open).toBe(true);
   expect(document.activeElement).toBe(focused.element);
+});
+
+it("copies the selected PR URL, never the chat URL, and isolates late clipboard feedback", async () => {
+  let finish: (() => void) | undefined;
+  const writeText = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue(undefined);
+  vi.stubGlobal("isSecureContext", true);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const state = snapshot({
+    rows: [
+      row(),
+      row({ id: 2, url: "https://example.test/pr/2", title: "Second PR" }),
+    ],
+  });
+  const card = { chat, chats: [chat], prs: state.rows, groupId: "group" };
+  const wrapper = mount(ChatCard, {
+    ...provided(state),
+    props: { card, state, now: Date.now(), collapsed: false },
+  });
+  const copy = () => wrapper.get('button[aria-label="Copy PR link"]');
+  await copy().trigger("click");
+  expect(writeText).toHaveBeenLastCalledWith(state.rows[0].url);
+  await wrapper.findAll('[role="tab"]')[1].trigger("click");
+  finish?.();
+  await flushPromises();
+  expect(wrapper.get('.copy-pr-link [role="status"]').text()).toBe("");
+  await copy().trigger("click");
+  await flushPromises();
+  expect(writeText).toHaveBeenLastCalledWith(state.rows[1].url);
+  expect(writeText).not.toHaveBeenCalledWith(chat.url);
+  expect(wrapper.get('.copy-pr-link [role="status"]').text()).toBe(
+    "PR link copied.",
+  );
+  await wrapper.setProps({
+    card: {
+      ...card,
+      prs: state.rows.map((pr) => ({ ...pr, title: pr.title + " refreshed" })),
+    },
+  });
+  expect(wrapper.findAll('[role="tab"]')[1].attributes("aria-selected")).toBe(
+    "true",
+  );
+  expect(wrapper.get('.copy-pr-link [role="status"]').text()).toBe(
+    "PR link copied.",
+  );
 });
