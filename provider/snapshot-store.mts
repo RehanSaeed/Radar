@@ -235,14 +235,15 @@ export function createSnapshotStore(
                                 stale: true,
                                 observedAt: item.observedAt || backup.updatedAt,
                             }));
-                        if (!data.workItems?.length) data.workItems = recovered;
-                        if (recovered.length)
+                        if (!data.workItems?.length && recovered.length) {
+                            data.workItems = recovered;
                             data.errors = [
                                 ...new Set([
                                     ...(data.errors || []),
                                     "Latest work-item read failed; showing clearly marked last-known metadata until Azure DevOps recovers.",
                                 ]),
                             ];
+                        }
                     }
                 } catch (error) {
                     if (!missing(error)) throw error;

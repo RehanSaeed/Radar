@@ -7,47 +7,11 @@ import {
     groupSessions,
     parseNativeValue,
     parseResult,
-    unresolvedPrAssociations,
 } from "./discovery.mjs";
 
 describe("native discovery validation", () => {
     it("rejects malformed session identities instead of grouping them", () => {
         expect(() => groupSessions([{ id: 7 }], "self")).toThrow();
-    });
-
-    test("reports unresolved chats without treating missing associations as absent PRs or failed authentication", () => {
-        const groups = [
-            {
-                name: "Synthetic group",
-                chats: [
-                    { id: "linked", url: "ghapp://sessions/linked" },
-                    { id: "missing", url: "ghapp://sessions/missing" },
-                    { id: "by-url", url: "ghapp://sessions/by-url" },
-                ],
-            },
-        ];
-        const rows = [
-            {
-                sessions: [
-                    { id: "linked" },
-                    { url: "ghapp://sessions/by-url" },
-                    {},
-                ],
-            },
-        ];
-        expect(unresolvedPrAssociations(groups, rows)).toEqual([
-            expect.stringContaining('"Synthetic group": 1 chat(s)'),
-        ]);
-        expect(unresolvedPrAssociations(groups, rows)[0]).toContain(
-            "does not mean they have no PRs or that MCP authentication failed",
-        );
-        expect(unresolvedPrAssociations([], rows)).toEqual([]);
-        expect(
-            unresolvedPrAssociations(
-                [{ name: "Linked", chats: [{ id: "linked" }] }],
-                rows,
-            ),
-        ).toEqual([]);
     });
 
     it("rejects malformed activity values rather than reporting them as valid", () => {

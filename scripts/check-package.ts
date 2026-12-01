@@ -595,8 +595,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     const initial = providerResultSchema.parse(
       await refresh.handler({ instanceId: "fresh-test" }),
     );
-    assert.equal(initial.errors.length, 1);
-    assert.match(initial.errors[0] || "", /PR discovery incomplete.*2 chat/);
+    assert.deepEqual(initial.errors, []);
     assert.deepEqual(initial.rows, []);
     assert.equal(initial.groups?.[0]?.chats.length, 2);
     assert.equal(initial.groups[0]?.name, "Synthetic group");
@@ -611,7 +610,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           .getByText("No linked pull request. PR checks unavailable.")
           .first()
           .waitFor();
-        await page.getByText(/PR discovery incomplete for/).waitFor();
+        assert.equal(
+          await page.getByText(/PR discovery incomplete for/).count(),
+          0,
+        );
         assert.equal(await page.locator("#pr-setup").count(), 0);
       } finally {
         await browser.close();
@@ -633,8 +635,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     const configured = providerResultSchema.parse(
       await refresh.handler({ instanceId: "fresh-test" }),
     );
-    assert.equal(configured.errors.length, 1);
-    assert.match(configured.errors[0] || "", /PR discovery incomplete.*1 chat/);
+    assert.deepEqual(configured.errors, []);
     assert.equal(configured.rows[0]?.title, "Synthetic configured PR");
     const freshSnapshot = providerSnapshotSchema.parse(
       await getSnapshot.handler({ instanceId: "fresh-test" }),
@@ -731,11 +732,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     const githubInitial = providerResultSchema.parse(
       await refresh.handler({ instanceId: "github-test" }),
     );
-    assert.equal(githubInitial.errors.length, 1);
-    assert.match(
-      githubInitial.errors[0] || "",
-      /PR discovery incomplete.*1 chat/,
-    );
+    assert.deepEqual(githubInitial.errors, []);
     assert.equal(githubInitial.rows[0]?.title, "Synthetic GitHub PR");
     assert.equal(globalThis.__radarGithubMock.calls, 1);
     await refresh.handler({ instanceId: "github-test" });

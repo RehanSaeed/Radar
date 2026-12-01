@@ -5,7 +5,6 @@ import {
     validateConfig,
 } from "./model.mjs";
 import type { GithubApi } from "./github-pr.mjs";
-import { unresolvedPrAssociations } from "./discovery.mjs";
 
 const text = z.nullish(z.string());
 const chatSchema = z.looseObject({ id: text, url: text });
@@ -404,8 +403,6 @@ export function createRefreshController(
                 byUrl.set(row.url, row);
             }
             const uniqueRows = [...byUrl.values()];
-            if (!discoveryFailed)
-                errors.push(...unresolvedPrAssociations(groups, uniqueRows));
             const uniqueItems = [
                 ...new Map(workItems.map((item) => [item.url, item])).values(),
             ];

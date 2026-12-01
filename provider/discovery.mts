@@ -192,27 +192,3 @@ export function groupSessions(input: unknown, excludedId: string) {
               : a.name.localeCompare(b.name),
     );
 }
-
-export function unresolvedPrAssociations(
-    groups: {
-        name: string;
-        chats: { id?: string | null; url?: string | null }[];
-    }[],
-    rows: { sessions?: { id?: string | null; url?: string | null }[] }[],
-): string[] {
-    const sessions = rows.flatMap((row) => row.sessions || []);
-    const ids = new Set(sessions.map((chat) => chat.id).filter(Boolean));
-    const urls = new Set(sessions.map((chat) => chat.url).filter(Boolean));
-    return groups.flatMap((group) => {
-        const unresolved = group.chats.filter(
-            (chat) =>
-                !(chat.id && ids.has(chat.id)) &&
-                !(chat.url && urls.has(chat.url)),
-        ).length;
-        return unresolved
-            ? [
-                  `PR discovery incomplete for "${group.name}": ${String(unresolved)} chat(s) have no exposed or configured PR association. This does not mean they have no PRs or that MCP authentication failed. Automatic discovery needs forge-aware PR identities from Copilot; chat titles, repository names and branch matches are not proof of association.`,
-              ]
-            : [];
-    });
-}
