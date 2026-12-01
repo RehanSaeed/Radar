@@ -76,11 +76,24 @@ const visible = computed(() =>
 );
 const groups = computed(() =>
   props.groups
-    .map((group) => ({
-      ...group,
-      cards: visible.value.filter((card) => card.groupId === group.id),
-      suffix: group.url ? " ↗" : "",
-    }))
+    .map((group) => {
+      const cards = visible.value.filter((card) => card.groupId === group.id);
+      const visibleChats = new Set(
+        cards.flatMap((card) => card.chats.map((chat) => chat.id || chat.url)),
+      );
+      const count = new Set(
+        group.chats
+          .map((chat) => chat.id || chat.url)
+          .filter((identity) => visibleChats.has(identity)),
+      ).size;
+      return {
+        ...group,
+        cards,
+        count,
+        countLabel: String(count) + (count === 1 ? " chat" : " chats"),
+        suffix: group.url ? " ↗" : "",
+      };
+    })
     .filter((group) => group.cards.length),
 );
 const allExpanded = computed(() =>
@@ -173,8 +186,12 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
             <SafeLink class="conversation-list__group-link" :href="group.url"
               >{{ group.name }}{{ group.suffix }}</SafeLink
             >
+            <small
+              class="conversation-list__group-count"
+              :aria-label="group.countLabel"
+              >{{ " (" + group.count + ")" }}</small
+            >
           </h3>
-          <small>{{ group.kind }} · {{ group.cards.length }} cards</small>
         </div>
         <div v-if="state" class="conversation-list__cards">
           <ChatCard
@@ -197,7 +214,7 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
 </template>
 <style scoped>
 .conversation-list__title {
-  margin-block: 3rem 1.125rem;
+  margin-block: var(--space-6) var(--space-4);
 }
 .conversation-list__toolbar {
   display: flex;
@@ -241,10 +258,10 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   flex-wrap: wrap;
 }
 .conversation-list__group-title {
-  font:
-    600 1.5rem/1.3 Georgia,
-    "Times New Roman",
-    serif;
+  font: 600 1.125rem/1.4 var(--font-sans, system-ui);
+}
+.conversation-list__group-count {
+  margin-inline-start: var(--space-1);
 }
 .conversation-list__group-link {
   color: inherit;

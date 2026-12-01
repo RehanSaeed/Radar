@@ -4,6 +4,8 @@ import { defineComponent, h, ref } from "vue";
 import App from "./App.vue";
 import ReadinessRing from "./components/ReadinessRing.vue";
 import TooltipPanel from "./components/TooltipPanel.vue";
+import RefreshControls from "./components/RefreshControls.vue";
+import LinkedWorkSummary from "./components/LinkedWorkSummary.vue";
 import WorkInventory from "./components/WorkInventory.vue";
 import ChatActivity from "./components/ChatActivity.vue";
 import ChatCard from "./components/ChatCard.vue";
@@ -333,6 +335,23 @@ it("keyed cards preserve open evidence, PR selection and focus on incremental re
     "true",
   );
   const selectedTab = wrapper.findAll('[role="tab"]')[1];
+  for (const [key, index] of [
+    ["ArrowLeft", 0],
+    ["ArrowLeft", 1],
+    ["Home", 0],
+    ["ArrowRight", 1],
+    ["ArrowRight", 0],
+    ["End", 1],
+  ] as const) {
+    const current = wrapper.get('[role="tab"][aria-selected="true"]');
+    await current.trigger("keydown", { key });
+    await flushPromises();
+    const target = wrapper.findAll('[role="tab"]')[index];
+    expect(target.attributes("aria-selected")).toBe("true");
+    expect(target.attributes("tabindex")).toBe("0");
+    expect(document.activeElement).toBe(target.element);
+    expect(wrapper.findAll('[role="tab"][tabindex="0"]')).toHaveLength(1);
+  }
   const panel = wrapper.get('[role="tabpanel"]');
   expect(panel.attributes("id")).toBe(selectedTab.attributes("aria-controls"));
   expect(panel.attributes("aria-labelledby")).toBe(
@@ -497,25 +516,145 @@ it("read-only signal evidence does not require the mutation provider", () => {
   expect(tile.get("summary").text()).toContain("0 active comments");
   expect(tile.find("button").exists()).toBe(false);
 });
-it("offers actionable setup for discovered chats without PR associations", async () => {
-  const data = snapshot({ rows: [], workItems: [] });
+it.each(["build", "reviewers", "comments"] as const)(
+  "extracted %s evidence keeps source details, counts and live help",
+  async (signal) => {
+    const person = {
+      name: "Synthetic reviewer",
+      color: "green" as const,
+      required: true,
+      verdict: "Approved",
+      count: 2,
+    };
+    const current = row({
+      reviewers: [person],
+      commentAuthors: [person],
+      evidence: {
+        reviewers: [person],
+        threads: { active: 2, other: 3 },
+        builds: [
+          {
+            id: 8,
+            name: "Synthetic pipeline",
+            status: "Failed",
+            color: "red",
+            url: "https://example.test/build/8",
+          },
+        ],
+      },
+    });
+    const data = snapshot({ rows: [current] });
+    const tile = render(SignalTile, {
+      ...provided(data),
+      props: {
+        row: current,
+        signal,
+        label: signal,
+        chat,
+        state: data,
+        cardId: "evidence-refactor",
+      },
+    });
+    await tile.get("summary").trigger("focusin");
+    expect(tooltip.value?.content.source).toBe("PR #1");
+    const entry = tooltip.value?.content.entries?.[0];
+    if (signal === "build") {
+      expect(entry?.url).toBe("https://example.test/build/8");
+      expect(tile.get(".build-evidence__link").text()).toContain(
+        "Synthetic pipeline · Failed #8",
+      );
+      expect(tile.get('[role="img"]').attributes("aria-label")).toBe(
+        "1 unsuccessful",
+      );
+    } else {
+      expect(entry?.person?.name).toBe(person.name);
+      expect(tile.get('[tabindex="0"]').attributes("aria-label")).toContain(
+        person.name,
+      );
+      if (signal === "comments") {
+        expect(tile.get("summary").text()).toContain("2 active comments");
+        expect(tile.get("summary").text()).toContain("3 other threads");
+      } else {
+        expect(tooltip.value?.content.fields).toContainEqual(["Required", 1]);
+        expect(tile.get('[role="img"]').attributes("aria-label")).toBe(
+          "1 approved",
+        );
+      }
+    }
+    await tile.setProps({
+      row: {
+        ...current,
+        checks: {
+          ...current.checks,
+          [signal]: {
+            color: "gray",
+            text: "Unknown",
+            detail: "Read failed; showing last-known evidence.",
+          },
+        },
+      },
+    });
+    expect(tile.get("summary").text()).toContain("Unknown");
+    expect(tooltip.value?.content.note).toContain("Read failed");
+  },
+);
+it("linked-work extraction preserves partial totals, unknown estimates and action identity", async () => {
+  const data = snapshot();
+  const items = [
+    data.workItems[0],
+    {
+      id: 2,
+      url: "https://example.test/work/2",
+      title: "Unknown estimate",
+      type: "Task",
+      state: "Active",
+    },
+  ];
+  const summary = render(LinkedWorkSummary, {
+    ...provided(data),
+    props: { items, chat, cardId: "stable-card" },
+  });
+  expect(summary.get(".linked-work-summary__values").text()).toBe(
+    "≥ 2(remaining)/≥ 4(total)",
+  );
+  expect(
+    summary.get(".linked-work-summary__totals").attributes("title"),
+  ).toContain("partial estimates");
+  expect(summary.getComponent(EstimateButton).props()).toMatchObject({
+    chat,
+    items,
+    cardId: "stable-card",
+  });
+  await summary.setProps({ items: [items[1]] });
+  expect(summary.get(".linked-work-summary__values").text()).toBe(
+    "?(remaining)/?(total)",
+  );
+  await summary.setProps({ items: [] });
+  expect(summary.text()).toBe("No directly linked work items");
+  expect(summary.findComponent(EstimateButton).exists()).toBe(false);
+});
+it("removes the requested overview without hiding discovery gaps or unlinked chats", async () => {
+  const data = snapshot({
+    rows: [],
+    workItems: [],
+    errors: ["Discovery gap: no verified PR association."],
+  });
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
   );
   const app = render(App);
   await flushPromises();
-  expect(app.get("#pr-setup").attributes("open")).toBeDefined();
-  expect(app.get("#pr-setup").text()).toContain(
-    "Automatic discovery is incomplete",
-  );
-  expect(app.get("#pr-setup").text()).toContain(
-    "Azure DevOps chat-to-PR associations are not automatically discovered",
-  );
-  expect(app.get(".chat-card").text()).toContain("checks are unknown");
-  expect(app.get('.chat-card a[href="#pr-setup"]').text()).toBe(
-    "Set up PR associations",
-  );
+  expect(app.find("#pr-setup").exists()).toBe(false);
+  expect(app.find(".radar__overview").exists()).toBe(false);
+  expect(app.findComponent({ name: "PortfolioChart" }).exists()).toBe(false);
+  expect(app.text()).not.toMatch(/Set up pull requests|Every selected PR/);
+  expect(app.get('[role="alert"]').text()).toContain("Discovery gap:");
+  expect(app.get("h1").text()).toBe("Radar");
+  expect(app.findAll("h1")).toHaveLength(1);
+  expect(app.get(".chat-card").text()).toContain("PR checks unavailable.");
+  expect(app.findComponent(ReadinessRing).exists()).toBe(false);
+  expect(app.find('a[href="#pr-setup"]').exists()).toBe(false);
   app.unmount();
 });
 it("keeps refresh controls in navigation and group scope with Projects & Sessions", async () => {
@@ -564,7 +703,201 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
     expect.objectContaining({ method: "POST" }),
   );
 });
-it("project coordinators remain headings while project-owned PRs count in overview and work items", async () => {
+it("refresh help stays associated and updates live while the control is focused", async () => {
+  vi.useFakeTimers();
+  const controls = render(RefreshControls, {
+    attachTo: document.body,
+    props: {
+      loaded: true,
+      enabled: false,
+      refreshing: false,
+      saving: false,
+      timestamp: "Last refresh: first observation",
+      activityFreshness: "Automatic chat-activity refresh is off.",
+    },
+  });
+  const panel = render(TooltipPanel);
+  const toggle = controls.get<HTMLButtonElement>('[role="switch"]');
+  toggle.element.focus();
+  await flushPromises();
+  expect(panel.get('[role="tooltip"]').text()).toContain("first observation");
+  expect(toggle.attributes("aria-describedby")).toBe("workTooltip");
+  expect(toggle.attributes("title")).toBeUndefined();
+  await toggle.trigger("mouseleave");
+  await vi.advanceTimersByTimeAsync(250);
+  expect(panel.find('[role="tooltip"]').exists()).toBe(true);
+  await controls.setProps({
+    enabled: true,
+    timestamp: "Last refresh: newer observation",
+    activityFreshness: "Chat activity: last observed now.",
+  });
+  expect(panel.text()).toContain("newer observation");
+  expect(panel.text()).toContain("last observed now");
+  expect(panel.text()).not.toContain("first observation");
+  expect(toggle.attributes("aria-checked")).toBe("true");
+  await toggle.trigger("keydown", { key: "Escape" });
+  expect(panel.find('[role="tooltip"]').exists()).toBe(false);
+  expect(toggle.attributes("aria-describedby")).toBeUndefined();
+  toggle.element.blur();
+  await toggle.trigger("mouseenter");
+  expect(panel.find('[role="tooltip"]').exists()).toBe(true);
+  await toggle.trigger("mouseleave");
+  await vi.advanceTimersByTimeAsync(250);
+  expect(panel.find('[role="tooltip"]').exists()).toBe(false);
+});
+it("unavailable refresh controls explain loading and busy state without firing duplicate actions", async () => {
+  const controls = render(RefreshControls, {
+    props: {
+      loaded: false,
+      enabled: false,
+      refreshing: false,
+      saving: false,
+      timestamp: "Loading saved snapshot...",
+      activityFreshness: "Checking live chat activity...",
+    },
+  });
+  const toggle = controls.get('[role="switch"]');
+  const manual = controls.get('button:not([role="switch"])');
+  expect(manual.text()).toBe("Loading...");
+  await toggle.trigger("click");
+  await manual.trigger("click");
+  expect(controls.emitted()).not.toHaveProperty("toggle");
+  expect(controls.emitted()).not.toHaveProperty("refresh");
+  await controls.setProps({ loaded: true, saving: true, refreshing: true });
+  expect(toggle.attributes("aria-disabled")).toBe("true");
+  expect(toggle.attributes("aria-busy")).toBe("true");
+  expect(toggle.text()).toContain("Saving...");
+  expect(manual.text()).toBe("Refreshing...");
+  expect(manual.attributes("aria-busy")).toBe("true");
+  await manual.trigger("focusin");
+  expect(tooltip.value?.content.fields).toContainEqual([
+    "Availability",
+    "A snapshot refresh is in progress.",
+  ]);
+  await toggle.trigger("click");
+  await manual.trigger("click");
+  expect(controls.emitted()).not.toHaveProperty("toggle");
+  expect(controls.emitted()).not.toHaveProperty("refresh");
+  await controls.setProps({ saving: false, refreshing: false });
+  await toggle.trigger("click");
+  await manual.trigger("click");
+  expect(controls.emitted("toggle")).toHaveLength(1);
+  expect(controls.emitted("refresh")).toHaveLength(1);
+});
+it("refresh status stays in help while actionable activity and preference failures stay visible", async () => {
+  const data = snapshot();
+  const fetcher = vi.fn((path: string) => {
+    if (path === "/preferences" || path === "/activity")
+      return Promise.reject(Error("Permission denied"));
+    return Promise.resolve(new Response(JSON.stringify(data)));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const app = render(App);
+  await flushPromises();
+  expect(app.text()).not.toContain("Last refresh:");
+  expect(app.text()).not.toContain("Automatic chat-activity refresh is off.");
+  await app.get('[role="switch"]').trigger("click");
+  await flushPromises();
+  expect(app.get('[role="switch"]').attributes("aria-checked")).toBe("false");
+  expect(app.get('[role="alert"]').text()).toContain(
+    "Could not save refresh preference:",
+  );
+  await app.get('nav button:not([role="switch"])').trigger("click");
+  await flushPromises();
+  const errors = app.get('[role="alert"]').text();
+  expect(errors).toContain("Live chat activity unavailable:");
+  expect(errors).toContain("Permission denied");
+});
+it("group heading counts distinct visible chats rather than PR cards", async () => {
+  const data = snapshot({
+    rows: [row({ sessions: [chat, other] })],
+    groups: [
+      {
+        id: "group",
+        name: "Synthetic group",
+        kind: "Copilot coordination group",
+        url: null,
+        chats: [chat, other, other],
+      },
+    ],
+  });
+  const groups = dashboardGroups(data);
+  const list = render(ConversationList, {
+    ...provided(data),
+    props: {
+      groups,
+      cards: groupChatPrs(groups, data.rows),
+      state: data,
+      now: Date.now(),
+      query: "",
+      metricFilter: null,
+      errors: [],
+    },
+  });
+  expect(list.findAllComponents(ChatCard)).toHaveLength(1);
+  const heading = list.get("h3");
+  expect(heading.text()).toBe("Synthetic group (2)");
+  expect(heading.get("small").attributes("aria-label")).toBe("2 chats");
+  expect(list.text()).not.toContain("Copilot coordination group");
+  expect(list.text()).not.toContain("1 cards");
+  await list.setProps({ query: "no matching chat" });
+  expect(list.find("h3").exists()).toBe(false);
+  await list.setProps({ query: "" });
+  expect(list.get("h3 small").text()).toBe("(2)");
+  const inventory = render(WorkInventory, {
+    props: {
+      listId: "hierarchy",
+      items: data.workItems,
+      rows: data.rows,
+      query: "",
+    },
+  });
+  expect(inventory.get("summary h3").text()).toContain("Task");
+  expect(inventory.get("h4").text()).toContain("Active");
+});
+it("no-PR cards stay compact and honest while linked PR failures retain evidence", async () => {
+  const data = snapshot();
+  const card = render(ChatCard, {
+    ...provided(data),
+    props: {
+      card: { chat, chats: [chat], prs: [], groupId: "group" },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+  });
+  expect(card.findComponent(ReadinessRing).exists()).toBe(false);
+  expect(card.get(".chat-card__empty").text()).toBe(
+    "No linked pull request. PR checks unavailable.",
+  );
+  expect(card.get(".chat-card__title a").attributes("href")).toBe(chat.url);
+  expect(card.get(".chat-card__subtitle").text()).toBe("Activity unavailable");
+  expect(card.find('a[href="#pr-setup"]').exists()).toBe(false);
+  await card.setProps({
+    card: {
+      chat,
+      chats: [chat],
+      prs: [
+        row({
+          stale: true,
+          checks: {
+            ...row().checks,
+            build: {
+              color: "gray",
+              text: "Unavailable",
+              detail: "PR fetch failed",
+            },
+          },
+        }),
+      ],
+      groupId: "group",
+    },
+  });
+  expect(card.find(".chat-card__empty").exists()).toBe(false);
+  expect(card.findComponent(ReadinessRing).exists()).toBe(true);
+  expect(card.text()).toContain("PR fetch failed");
+});
+it("project coordinators remain headings while project-owned PRs scope work items", async () => {
   const project = {
     id: "project",
     name: "Synthetic project",
@@ -583,17 +916,17 @@ it("project coordinators remain headings while project-owned PRs count in overvi
   expect(
     app
       .findAll("h3")
-      .filter((heading) => heading.text() === project.name + " ↗"),
+      .filter((heading) => heading.text().startsWith(project.name + " ↗")),
   ).toHaveLength(1);
   expect(app.findAll(".chat-card__title")).toHaveLength(1);
   expect(app.get(".chat-card__title").text()).toContain(chat.name);
   expect(app.get(".chat-card__title").text()).not.toContain(project.name);
-  expect(app.findAll(".radar__stat dd")[1].text()).toBe("1");
+  expect(app.get(".conversation-list__group-count").text()).toBe("(1)");
   expect(app.get("#work").text()).toContain("Synthetic work");
   await app.get('input[type="checkbox"]').setValue(false);
-  expect(app.findAll(".radar__stat dd")[1].text()).toBe("0");
+  expect(app.findAll(".conversation-list__group-count")).toHaveLength(0);
   await app.getComponent(GroupSelector).get("button").trigger("click");
-  expect(app.findAll(".radar__stat dd")[1].text()).toBe("1");
+  expect(app.get(".conversation-list__group-count").text()).toBe("(1)");
 });
 it("native ungrouped snapshots render their chats without inventing a coordinator link", async () => {
   const data = snapshot({
@@ -615,7 +948,7 @@ it("native ungrouped snapshots render their chats without inventing a coordinato
   await flushPromises();
   const heading = app
     .findAll("h3")
-    .find((element) => element.text() === "Ungrouped chats");
+    .find((element) => element.text() === "Ungrouped chats (1)");
   expect(heading).toBeDefined();
   expect(heading?.find("a").exists()).toBe(false);
   expect(app.findAllComponents(ChatCard)).toHaveLength(1);

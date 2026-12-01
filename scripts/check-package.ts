@@ -339,60 +339,71 @@ try {
   };
   const { columns, workItemRecord } =
     await import("../.github/extensions/radar/model.mjs");
-  await writeFile(
-    join(workspace, "radar-dashboards", "synthetic.json"),
-    JSON.stringify({
-      config: null,
-      rows: [
+  const syntheticSnapshot = {
+    config: null,
+    columns,
+    rows: [
+      {
+        id: 1,
+        title: "Synthetic change",
+        url: "https://example.test/pr/1",
+        status: "Active",
+        mergeStatus: "conflicts",
+        head: "synthetic-revision",
+        sessions: [chat],
+        workItemIds: [1],
+        checks: Object.fromEntries(
+          columns.map(([key]) => [
+            key,
+            {
+              color: key === "build" ? "red" : "green",
+              text: key === "build" ? "1 failed" : "Verified",
+              detail: "Synthetic evidence",
+            },
+          ]),
+        ),
+      },
+    ],
+    workItems: [
+      workItemRecord(
         {
           id: 1,
-          title: "Synthetic change",
-          url: "https://example.test/pr/1",
-          status: "Active",
-          mergeStatus: "conflicts",
-          head: "synthetic-revision",
-          sessions: [chat],
-          workItemIds: [1],
-          checks: Object.fromEntries(
-            columns.map(([key]) => [
-              key,
-              {
-                color: key === "build" ? "red" : "green",
-                text: key === "build" ? "1 failed" : "Verified",
-                detail: "Synthetic evidence",
-              },
-            ]),
-          ),
-        },
-      ],
-      workItems: [
-        workItemRecord(
-          {
-            id: 1,
-            fields: {
-              "System.Title": "Synthetic work item",
-              "System.WorkItemType": "Synthetic task",
-              "System.State": "Active",
-              "System.TeamProject": "synthetic",
-              "Microsoft.VSTS.Scheduling.OriginalEstimate": 4,
-              "Microsoft.VSTS.Scheduling.CompletedWork": 2,
-              "Microsoft.VSTS.Scheduling.RemainingWork": 2,
-            },
+          fields: {
+            "System.Title": "Synthetic work item",
+            "System.WorkItemType": "Synthetic task",
+            "System.State": "Active",
+            "System.TeamProject": "synthetic",
+            "Microsoft.VSTS.Scheduling.OriginalEstimate": 4,
+            "Microsoft.VSTS.Scheduling.CompletedWork": 2,
+            "Microsoft.VSTS.Scheduling.RemainingWork": 2,
           },
-          "synthetic",
-        ),
-      ],
-      errors: [],
-      autoRefreshEnabled: false,
-      groups: [
-        {
-          id: "synthetic",
-          name: "Synthetic group",
-          kind: "Coordinator",
-          chats: [chat],
         },
-      ],
-    }),
+        "synthetic",
+      ),
+    ],
+    errors: [],
+    autoRefreshEnabled: false,
+    groups: [
+      {
+        id: "synthetic",
+        name: "Synthetic group",
+        kind: "Coordinator",
+        chats: preview
+          ? [
+              chat,
+              {
+                id: "unlinked",
+                name: "Synthetic unlinked chat",
+                url: "ghapp://session/unlinked",
+              },
+            ]
+          : [chat],
+      },
+    ],
+  };
+  await writeFile(
+    join(workspace, "radar-dashboards", "synthetic.json"),
+    JSON.stringify(syntheticSnapshot),
   );
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
@@ -596,13 +607,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       try {
         const page = await browser.newPage();
         await page.goto(freshPanel.url);
-        await page.getByText("No linked PR data").first().waitFor();
+        await page
+          .getByText("No linked pull request. PR checks unavailable.")
+          .first()
+          .waitFor();
         await page.getByText(/PR discovery incomplete for/).waitFor();
-        assert.equal(await page.locator("#pr-setup").getAttribute("open"), "");
-        assert.match(
-          await page.locator("#pr-setup").innerText(),
-          /Automatic discovery is incomplete/,
-        );
+        assert.equal(await page.locator("#pr-setup").count(), 0);
       } finally {
         await browser.close();
       }
@@ -655,7 +665,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(freshPanel.url);
         await page.getByText("Synthetic configured PR").first().waitFor();
-        assert.equal(await page.getByText("No linked PR data").count(), 1);
+        assert.equal(
+          await page
+            .getByText("No linked pull request. PR checks unavailable.")
+            .count(),
+          1,
+        );
       } finally {
         await browser.close();
       }
@@ -750,7 +765,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(githubFreshPanel.url);
         await page.getByText("Synthetic GitHub PR").first().waitFor();
-        assert.equal(await page.getByText("No linked PR data").count(), 1);
+        assert.equal(
+          await page
+            .getByText("No linked pull request. PR checks unavailable.")
+            .count(),
+          1,
+        );
         assert.equal(
           await page
             .getByRole("button", { name: /auto-complete for PR #42/ })
@@ -830,6 +850,43 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("button", { name: "Refresh now", exact: true })
         .waitFor();
       await nav.getByRole("switch").waitFor();
+      const autoRefresh = nav.getByRole("switch", {
+        name: "Automatic refresh",
+      });
+      await autoRefresh.focus();
+      const refreshHelp = page.getByRole("tooltip");
+      await refreshHelp.waitFor();
+      assert.match(await refreshHelp.innerText(), /Last refresh:/);
+      assert.match(await refreshHelp.innerText(), /one PR per minute/);
+      assert.equal(
+        await autoRefresh.getAttribute("aria-describedby"),
+        "workTooltip",
+      );
+      await page.keyboard.press("Escape");
+      await assertCount(refreshHelp, 0);
+      await autoRefresh.hover();
+      await refreshHelp.waitFor();
+      await refreshHelp.hover();
+      assert.equal(await refreshHelp.isVisible(), true);
+      if (process.env.RADAR_SCREENSHOT)
+        await page.screenshot({
+          path: process.env.RADAR_SCREENSHOT.replace(".png", "-tooltip.png"),
+        });
+      await page.keyboard.press("Escape");
+      await assertCount(refreshHelp, 0);
+      assert.equal(await page.locator("#pr-setup").count(), 0);
+      assert.equal(await page.locator(".portfolio-chart").count(), 0);
+      assert.equal(
+        await page.getByRole("heading", { level: 1 }).innerText(),
+        "Radar",
+      );
+      assert.equal(
+        await page
+          .locator("main")
+          .innerText()
+          .then((text) => text.includes("Last refresh:")),
+        false,
+      );
       await nav.locator("img").evaluate(async (image) => {
         if (!(image instanceof HTMLImageElement))
           throw new Error("The Radar navigation icon must be an image.");
@@ -843,6 +900,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       });
       await projectsLink.focus();
       await page.keyboard.press("Enter");
+      await projectsLink
+        .and(nav.locator('[aria-current="location"]'))
+        .waitFor();
       assert.equal(await projectsLink.getAttribute("aria-current"), "location");
       await page
         .locator("#chats")
@@ -850,11 +910,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           name: "Projects / coordination groups",
         })
         .waitFor();
-      await nav.getByRole("link", { name: "Work Items", exact: true }).click();
+      const workItemsLink = nav.getByRole("link", {
+        name: "Work Items",
+        exact: true,
+      });
+      await workItemsLink.click();
+      await workItemsLink
+        .and(nav.locator('[aria-current="location"]'))
+        .waitFor();
       assert.equal(
-        await nav
-          .getByRole("link", { name: "Work Items", exact: true })
-          .getAttribute("aria-current"),
+        await workItemsLink.getAttribute("aria-current"),
         "location",
       );
       assert.deepEqual(
@@ -979,6 +1044,29 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await assertCount(page.locator(".chat-card__title"), 1);
       await page.setViewportSize({ width: 390, height: 844 });
       await assertCount(page.locator(".chat-card__title"), 1);
+      await page.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      });
+      await page.mouse.move(0, 0);
+      await nav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .focus();
+      await refreshHelp.waitFor();
+      assert.equal(await refreshHelp.locator("h3").innerText(), "Refresh now");
+      const helpBounds = await refreshHelp.boundingBox();
+      assert.ok(
+        helpBounds &&
+          helpBounds.x >= 0 &&
+          helpBounds.x + helpBounds.width <= 390,
+      );
+      if (process.env.RADAR_SCREENSHOT)
+        await page.screenshot({
+          path: process.env.RADAR_SCREENSHOT.replace(
+            ".png",
+            "-narrow-tooltip.png",
+          ),
+        });
+      await page.keyboard.press("Escape");
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -1029,6 +1117,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         true,
         "200% zoom must reflow without horizontal page overflow",
       );
+      await autoRefresh.focus();
+      await refreshHelp.waitFor();
+      const zoomHelpBounds = await refreshHelp.boundingBox();
+      assert.ok(
+        zoomHelpBounds &&
+          zoomHelpBounds.x >= 0 &&
+          zoomHelpBounds.x + zoomHelpBounds.width <= 640,
+        "Zoomed refresh help must fit the viewport: " +
+          JSON.stringify(zoomHelpBounds),
+      );
+      await page.keyboard.press("Escape");
       await page.evaluate(() => {
         document.documentElement.style.zoom = "100%";
       });
@@ -1040,7 +1139,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         name: /Chat is working/,
       });
       await working.waitFor();
-      await working.scrollIntoViewIfNeeded();
+      await working.evaluate((element) => {
+        element.scrollIntoView({ block: "center", behavior: "instant" });
+      });
       const sampleMotion = () =>
         working.evaluate(async (element) => {
           const samples: string[] = [];
@@ -1061,8 +1162,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await nav.getByRole("switch").getAttribute("aria-checked"),
         "false",
       );
+      const motionSamples = await sampleMotion();
       assert.ok(
-        (await sampleMotion()) > 1,
+        motionSamples > 1,
         "Fresh Working dots must visibly move even when automatic refresh is off",
       );
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1078,6 +1180,28 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         "1",
         "Reduced motion retains a visible working indicator",
       );
+      await page.route("**/state", (route) =>
+        route.fulfill({
+          json: { ...syntheticSnapshot, rows: [], workItems: [] },
+        }),
+      );
+      await page.reload();
+      const emptyCard = page.locator(".chat-card");
+      await emptyCard
+        .getByText("No linked pull request. PR checks unavailable.")
+        .waitFor();
+      assert.equal(await emptyCard.locator(".readiness-ring").count(), 0);
+      assert.equal(await emptyCard.locator('a[href="#pr-setup"]').count(), 0);
+      const emptyBounds = await emptyCard.boundingBox();
+      assert.ok(
+        emptyBounds && emptyBounds.height < 160,
+        "No-PR cards must remain compact",
+      );
+      if (process.env.RADAR_SCREENSHOT)
+        await page.screenshot({
+          path: process.env.RADAR_SCREENSHOT.replace(".png", "-no-pr.png"),
+          fullPage: true,
+        });
       assert.deepEqual(errors, []);
       await page.close();
     } finally {
