@@ -57,6 +57,13 @@ dashboard service.
 
 ## Validation and delivery
 
+- After every Radar PR merge, immediately refresh the installed Radar from the
+  latest committed `main`; never install unmerged changes. Serialize installs,
+  replace only the committed extension payload, and preserve dashboard
+  configuration, runtime state and unrelated extension files. Verify installed
+  payload hashes against that `main` revision, then reload extensions and reopen
+  Radar. Report the installed revision and any blocked or failed refresh honestly;
+  do not claim the running app reflects `main` until reload/reopen succeeds.
 - Keep strict type-aware ESLint, Vue accessibility, Playwright, public-property
   JSDoc and selected Unicorn checks enabled. Use Prettier; do not use `all` presets
   or hide failures by weakening rules, assertions or retries.
