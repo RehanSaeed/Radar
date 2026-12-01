@@ -888,6 +888,60 @@ it("refresh status stays in help while actionable activity and preference failur
   expect(errors).toContain("Live chat activity unavailable:");
   expect(errors).toContain("Permission denied");
 });
+it("orders PR-linked cards first within each group without disturbing peer order", async () => {
+  const chats = ["No PR 1", "PR 1", "No PR 2", "PR 2", "Other group"].map(
+    (name, index) => ({
+      id: String(index),
+      name,
+      url: `ghapp://session/${String(index)}`,
+    }),
+  );
+  const data = snapshot({
+    groups: [
+      {
+        id: "first",
+        name: "First",
+        kind: "Coordinator",
+        chats: chats.slice(0, 4),
+      },
+      { id: "second", name: "Second", kind: "Coordinator", chats: [chats[4]] },
+    ],
+  });
+  const cards = chats.map((item, index) => ({
+    chat: item,
+    chats: [item],
+    groupId: index === 4 ? "second" : "first",
+    prs: index === 1 || index === 3 ? [row({ id: index })] : [],
+  }));
+  const list = render(ConversationList, {
+    ...provided(data),
+    props: {
+      groups: dashboardGroups(data),
+      cards,
+      state: data,
+      now: Date.now(),
+      query: "",
+      metricFilter: null,
+      errors: [],
+    },
+  });
+  const names = () =>
+    list
+      .findAll(".chat-card__title .chat-card__link")
+      .map((link) => link.text());
+  expect(names()).toEqual([
+    "PR 1",
+    "PR 2",
+    "No PR 1",
+    "No PR 2",
+    "Other group",
+  ]);
+  await list.setProps({ query: "PR 1" });
+  expect(names()).toEqual(["PR 1", "No PR 1"]);
+  expect(cards.map((card) => card.chat.name)).toEqual(
+    chats.map((item) => item.name),
+  );
+});
 it("group heading counts distinct visible chats rather than PR cards", async () => {
   const data = snapshot({
     rows: [row({ sessions: [chat, other] })],
