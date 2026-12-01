@@ -1147,8 +1147,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       });
       // Use a fresh page without the tooltip test's virtual clock.
       await motionPage.emulateMedia({ reducedMotion: "no-preference" });
-      const motionBounds = await working.boundingBox();
-      assert.ok(motionBounds, "Working must have a rendered indicator");
+      const motionBounds = await working.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return {
+          x: bounds.x + window.scrollX,
+          y: bounds.y + window.scrollY,
+          width: bounds.width,
+          height: bounds.height,
+        };
+      });
+      assert.equal(motionBounds.width, 16, "Working retains its small footprint");
+      assert.equal(motionBounds.height, 16, "Working retains its small footprint");
       const sampleMotion = async (preference: "normal" | "reduced") => {
         const samples = new Set<string>();
         for (
@@ -1182,7 +1191,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const motionSamples = await sampleMotion("normal");
       assert.ok(
         motionSamples > 4,
-        "Rendered Working pixels must change over time even when automatic refresh is off",
+        `Rendered Working pixels must change over time even when automatic refresh is off; captured ${String(motionSamples)} distinct frames`,
       );
       const dotOrder = await working.evaluate((element) => {
         const dots = [...element.children];
