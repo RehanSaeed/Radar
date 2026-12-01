@@ -45,3 +45,33 @@ it("requires a verified selection and explicit confirmation before requesting re
   wrapper.unmount();
   vi.unstubAllGlobals();
 });
+
+it("closes the confirmation without sending if the selected PR changes", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(
+      new Response(JSON.stringify({ login: "person", id: 2 })),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  const github = row({
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+      account: "actor",
+    },
+  });
+  const wrapper = mount(ReviewRequestButton, {
+    props: { row: github },
+    attachTo: document.body,
+  });
+  await wrapper.get("button").trigger("click");
+  await wrapper.get("input").setValue("person");
+  await wrapper.get("form").trigger("submit");
+  await flushPromises();
+  await wrapper.setProps({ row: { ...github, head: "new-revision" } });
+  expect(wrapper.get("dialog").element.open).toBe(false);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  wrapper.unmount();
+});
