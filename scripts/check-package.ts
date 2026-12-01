@@ -450,7 +450,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
   return denied();
 } }, tools: { execute: async ({name}) => {
-  if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:{status:"busy"}}]});
+  if(name === "get_sessions_status") return JSON.stringify({scope:"coordinated_sessions",sessions:[{id:"chat", activity:{status:"busy"}}]});
   if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
   return denied();
 }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
@@ -638,6 +638,18 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           0,
         );
         assert.equal(await page.locator("#pr-setup").count(), 0);
+        const omittedActivity = page.getByText("Not in live status", {
+          exact: true,
+        });
+        await omittedActivity.waitFor();
+        assert.match(
+          (await omittedActivity.getAttribute("title")) || "",
+          /only this project's coordinated sessions/,
+        );
+        assert.equal(
+          await page.getByText("Working", { exact: true }).count(),
+          1,
+        );
       } finally {
         await browser.close();
       }
@@ -1169,43 +1181,119 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         document.documentElement.style.zoom = "100%";
       });
       await page.setViewportSize({ width: 1280, height: 900 });
-      await nav
+      const motionPage = await browser.newPage();
+      motionPage.on("pageerror", (error) => errors.push(error.message));
+      await motionPage.goto(opened.url);
+      const motionNav = motionPage.getByRole("navigation", {
+        name: "Page navigation",
+      });
+      const refreshed = motionPage.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/refresh",
+      );
+      await motionNav
         .getByRole("button", { name: "Refresh now", exact: true })
         .click();
-      const working = page.getByRole("progressbar", {
+      await refreshed;
+      await motionNav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .waitFor();
+      const working = motionPage.getByRole("progressbar", {
         name: /Chat is working/,
       });
       await working.waitFor();
       await working.evaluate((element) => {
         element.scrollIntoView({ block: "center", behavior: "instant" });
       });
-      const sampleMotion = () =>
-        working.evaluate(async (element) => {
-          const samples: string[] = [];
-          for (let index = 0; index < 24; index++) {
-            await new Promise((resolve) => setTimeout(resolve, 100));
-            samples.push(
-              [...element.children]
-                .map((dot) => {
-                  const style = getComputedStyle(dot);
-                  return style.opacity + ":" + style.transform;
-                })
-                .join(","),
+      // Use a fresh page without the tooltip test's virtual clock.
+      await motionPage.emulateMedia({ reducedMotion: "no-preference" });
+      const motionBounds = await working.boundingBox();
+      assert.ok(motionBounds, "Working must have a rendered indicator");
+      assert.equal(
+        motionBounds.width,
+        16,
+        "Working retains its small footprint",
+      );
+      assert.equal(
+        motionBounds.height,
+        16,
+        "Working retains its small footprint",
+      );
+      const sampleMotion = async (preference: "normal" | "reduced") => {
+        const samples = new Set<string>();
+        if (process.env.RADAR_MOTION_FRAMES) {
+          await mkdir(process.env.RADAR_MOTION_FRAMES, { recursive: true });
+          await motionPage.screenshot({
+            path: join(
+              process.env.RADAR_MOTION_FRAMES,
+              `${preference}-context.png`,
+            ),
+            fullPage: true,
+          });
+        }
+        for (
+          let index = 0;
+          index < (preference === "normal" ? 24 : 4);
+          index++
+        ) {
+          const image = await working.screenshot({ animations: "allow" });
+          samples.add(image.toString("base64"));
+          if (process.env.RADAR_MOTION_FRAMES) {
+            await writeFile(
+              join(
+                process.env.RADAR_MOTION_FRAMES,
+                `${preference}-${String(index).padStart(2, "0")}.png`,
+              ),
+              image,
             );
           }
-          return new Set(samples).size;
-        });
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        return samples.size;
+      };
       assert.equal(
-        await nav.getByRole("switch").getAttribute("aria-checked"),
+        await motionNav.getByRole("switch").getAttribute("aria-checked"),
         "false",
       );
-      const motionSamples = await sampleMotion();
+      const motionSamples = await sampleMotion("normal");
       assert.ok(
-        motionSamples > 1,
-        "Fresh Working dots must visibly move even when automatic refresh is off",
+        motionSamples > 4,
+        `Rendered Working pixels must change over time even when automatic refresh is off; captured ${String(motionSamples)} distinct frames`,
       );
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      assert.equal(await sampleMotion(), 1, "Reduced motion keeps dots still");
+      const dotOrder = await working.evaluate((element) => {
+        const dots = [...element.children];
+        const animations = dots.map((dot) => dot.getAnimations()[0]);
+        const visibleOrders: (string | null)[][] = [];
+        for (const time of [800, 1480, 1740, 1980, 2300]) {
+          for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = time;
+          }
+          visibleOrders.push(
+            dots
+              .filter((dot) => Number(getComputedStyle(dot).opacity) > 0.99)
+              .map((dot) => dot.getAttribute("data-order")),
+          );
+        }
+        for (const animation of animations) animation.play();
+        return visibleOrders;
+      });
+      assert.deepEqual(
+        dotOrder,
+        [
+          ["6", "7", "4", "5", "2", "3", "0", "1"],
+          ["6", "7", "4", "5", "2", "3", "0", "1"],
+          ["6", "7", "4", "5"],
+          ["7"],
+          [],
+        ],
+        "The reference fills completely, holds, then empties bottom-to-top before refilling",
+      );
+      await motionPage.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(
+        await sampleMotion("reduced"),
+        1,
+        "Reduced motion keeps dots still",
+      );
       assert.equal(
         await working
           .locator("span")
@@ -1217,6 +1305,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         "1",
         "Reduced motion retains a visible working indicator",
       );
+      process.stdout.write(
+        `Working rendered motion: ${String(motionSamples)} distinct normal-motion frames; reduced-motion pixels stay still.\n`,
+      );
+      await motionPage.close();
       const layoutPage = await browser.newPage({
         viewport: { width: 320, height: 900 },
       });

@@ -8,6 +8,7 @@ import RefreshControls from "./components/RefreshControls.vue";
 import LinkedWorkSummary from "./components/LinkedWorkSummary.vue";
 import WorkInventory from "./components/WorkInventory.vue";
 import ChatActivity from "./components/ChatActivity.vue";
+import WorkingIndicator from "./components/WorkingIndicator.vue";
 import ChatCard from "./components/ChatCard.vue";
 import FixButton from "./components/FixButton.vue";
 import EstimateButton from "./components/EstimateButton.vue";
@@ -191,11 +192,20 @@ it("state chips retain unknown states without inventing filters for empty record
   expect(inventory.findAll("button")).toHaveLength(0);
   expect(inventory.text()).toContain("No work-item records returned.");
 });
-it("working indicators fill two columns of four dots bottom-to-top without inventing a percentage", async () => {
+it("reusable working indicators expose indeterminate activity without requiring a chat", async () => {
+  const indicator = render(WorkingIndicator);
+  expect(indicator.attributes("role")).toBe("progressbar");
+  expect(indicator.attributes("aria-label")).toBe("Working");
+  expect(indicator.attributes("aria-valuenow")).toBeUndefined();
+  await indicator.setProps({ label: "Synchronizing changes" });
+  expect(indicator.attributes("aria-label")).toBe("Synchronizing changes");
+});
+it("chat activity delegates working motion and switches to waiting or hidden states", async () => {
   const indicator = render(ChatActivity, {
     props: { chat: { ...chat, activity: "busy" } },
   });
   const dots = indicator.findAll("span span");
+  expect(indicator.findComponent(WorkingIndicator).exists()).toBe(true);
   expect(dots).toHaveLength(8);
   expect(dots.map((dot) => Number(dot.attributes("data-order")))).toEqual([
     6, 7, 4, 5, 2, 3, 0, 1,
@@ -206,7 +216,7 @@ it("working indicators fill two columns of four dots bottom-to-top without inven
     chat: { ...chat, activity: "busy", needsInput: true },
   });
   expect(indicator.classes()).toContain("chat-activity--waiting");
-  expect(indicator.classes()).not.toContain("chat-activity--working");
+  expect(indicator.findComponent(WorkingIndicator).exists()).toBe(false);
   await indicator.setProps({ chat: { ...chat, activity: "idle" } });
   expect(indicator.attributes("hidden")).toBeDefined();
 });
@@ -1122,6 +1132,53 @@ it("group heading counts distinct visible chats rather than PR cards", async () 
   });
   expect(inventory.get("summary h3").text()).toContain("Task");
   expect(inventory.get("h4").text()).toContain("Active");
+});
+it("distinguishes scoped omissions, unknown host activity and expired observations", async () => {
+  const data = snapshot();
+  const now = Date.now();
+  const observedAt = new Date(now).toISOString();
+  const card = render(ChatCard, {
+    ...provided(data),
+    props: {
+      card: { chat, chats: [chat], prs: [], groupId: "group" },
+      state: data,
+      now,
+      collapsed: false,
+      activity: {
+        observedAt,
+        scope: "coordinated_sessions",
+        sessions: [],
+      },
+    },
+  });
+  const subtitle = () => card.get(".chat-card__subtitle");
+  expect(subtitle().text()).toBe("Not in live status");
+  expect(subtitle().attributes("title")).toContain(
+    "only this project's coordinated sessions",
+  );
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
+  await card.setProps({ activity: { observedAt, sessions: [] } });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not include this chat");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "unknown" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not report whether");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "busy" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Working");
+  await card.setProps({ now: now + 10000 });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("stale");
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
 });
 it("no-PR cards stay compact and honest while linked PR failures retain evidence", async () => {
   const data = snapshot();
