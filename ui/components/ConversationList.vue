@@ -77,7 +77,9 @@ const visible = computed(() =>
 const groups = computed(() =>
   props.groups
     .map((group) => {
-      const cards = visible.value.filter((card) => card.groupId === group.id);
+      const cards = visible.value
+        .filter((card) => card.groupId === group.id)
+        .sort((a, b) => Number(b.prs.length > 0) - Number(a.prs.length > 0));
       const visibleChats = new Set(
         cards.flatMap((card) => card.chats.map((chat) => chat.id || chat.url)),
       );

@@ -29,7 +29,10 @@ const original = computed(() =>
 );
 </script>
 <template>
-  <div class="linked-work-summary">
+  <div
+    class="linked-work-summary"
+    :class="{ 'linked-work-summary--populated': items.length }"
+  >
     <template v-if="items.length">
       <WorkMosaic :items="items" />
       <div class="linked-work-summary__totals" :title="summary">
@@ -52,12 +55,18 @@ const original = computed(() =>
   </div>
 </template>
 <style scoped>
+.linked-work-summary--populated {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 1.375rem 1.125rem;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
 .linked-work-summary__totals {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
-  margin: 0 var(--space-5) 1.125rem;
   font-size: 0.6875rem;
   color: var(--gray);
 }
@@ -79,6 +88,9 @@ const original = computed(() =>
   padding: 0 1.375rem 1.125rem;
 }
 @media (max-width: 600px) {
+  .linked-work-summary--populated {
+    margin-inline: 1.125rem;
+  }
   .linked-work-summary__empty {
     padding: 0 1.125rem var(--space-4);
   }
