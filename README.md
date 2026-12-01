@@ -1,10 +1,9 @@
 # <img src=".github/extensions/radar/radar.png" alt="" width="48" height="48"> Radar
 
-[![GitHub Copilot app](https://img.shields.io/badge/GitHub-Copilot-181717?logo=github)](https://github.com/features/copilot)
-[![Canvas extension](https://img.shields.io/badge/Extension-Canvas-0969da)](https://docs.github.com/en/copilot/how-tos/github-copilot-app/working-with-canvas-extensions)
-[![Private marketplace](https://img.shields.io/badge/Marketplace-Private-8250df)](docs/marketplace.md)
-[![Tests on GitHub Actions](https://img.shields.io/badge/GitHub_Actions-Tests-2088ff?logo=githubactions&logoColor=white)](https://github.com/RehanSaeed/Radar/actions/workflows/tests.yml)
-[![GitHub releases](https://img.shields.io/badge/GitHub-Releases-181717?logo=github)](https://github.com/RehanSaeed/Radar/releases)
+[Tests and build runs][tests] | [Latest release][release]
+
+[tests]: https://github.com/RehanSaeed/Radar/actions/workflows/tests.yml?query=branch%3Amain
+[release]: https://github.com/RehanSaeed/Radar/releases/latest
 
 Radar brings your Copilot coordination groups, conversations, linked work
 items and pull requests together in one dashboard. See activity and
