@@ -92,16 +92,16 @@ const navigate = (event: KeyboardEvent, index: number) => {
 <style scoped>
 .pull-request-tabs {
   display: flex;
-  gap: var(--space-1);
+  gap: var(--space-2);
   overflow-x: auto;
-  margin: 0 1.375rem 0.875rem;
+  margin: 0 var(--card-inset, 1.375rem) var(--space-4);
   border-block-end: 1px solid var(--line);
   padding-block-end: 1px;
 }
 .pull-request-tabs__tab {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-2);
   flex: none;
   border: 0;
   border-block-end: 2px solid transparent;
@@ -109,7 +109,9 @@ const navigate = (event: KeyboardEvent, index: number) => {
   padding: var(--space-2) 0.625rem;
   background: transparent;
   color: var(--gray);
-  font-size: 0.75rem;
+  font-size: var(--card-label-size, 0.8125rem);
+  line-height: var(--card-line-height, 1.5);
+  min-block-size: 2rem;
 }
 .pull-request-tabs__tab:hover {
   background: var(--surface);

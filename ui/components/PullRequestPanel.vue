@@ -62,25 +62,34 @@ const columns = computed(() =>
   </div>
 </template>
 <style scoped>
+.pull-request-panel {
+  container-type: inline-size;
+}
 .pull-request-panel__title {
-  padding: 0 1.375rem;
-  margin-block-end: 0.875rem;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-inline: var(--card-inset, 1.375rem);
+  margin-block-end: var(--space-4);
+  font-size: var(--card-text-size, 0.875rem);
+  line-height: var(--card-line-height, 1.5);
 }
 .pull-request-panel__link {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   text-decoration: none;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: inherit;
 }
 .pull-request-panel__link:hover {
   text-decoration: underline;
 }
 .pull-request-panel__badge {
   display: inline-flex;
+  flex: none;
   align-items: center;
   min-block-size: 1.375rem;
   padding: 2px 0.625rem;
-  margin-inline-end: var(--space-2);
-  vertical-align: middle;
   white-space: nowrap;
   border-radius: 0.75rem;
   background: #656565;
@@ -102,13 +111,15 @@ const columns = computed(() =>
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5625rem;
-  margin: 0 1.375rem 0.875rem;
-  padding: var(--space-3);
-  border: 1px solid #d13438;
+  gap: var(--space-2);
+  margin: 0 var(--card-inset, 1.375rem) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--red);
   border-radius: 0.25rem;
-  background: color-mix(in srgb, #fde7e9 85%, var(--canvas-background));
-  color: #a4262c;
+  background: color-mix(in srgb, var(--red) 9%, var(--canvas-background));
+  color: var(--red);
+  font-size: var(--card-text-size, 0.875rem);
+  line-height: var(--card-line-height, 1.5);
   font-weight: 600;
 }
 .pull-request-panel__meter {
@@ -118,7 +129,7 @@ const columns = computed(() =>
 }
 .pull-request-panel__checks {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   background: var(--line);
   border-block-start: 1px solid var(--line);
@@ -127,9 +138,9 @@ const columns = computed(() =>
 .pull-request-panel__check:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
-@media (max-width: 600px) {
-  .pull-request-panel__title {
-    padding: 0 1.125rem;
+@container (max-width: 22rem) {
+  .pull-request-panel__checks {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

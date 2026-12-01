@@ -360,7 +360,7 @@ try {
         mergeStatus: "conflicts",
         head: "synthetic-revision",
         sessions: [chat],
-        workItemIds: [1],
+        workItemIds: preview ? [1, 2, 3] : [1],
         commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
         evidence: { threads: { active: 1, other: 0 } },
         checks: Object.fromEntries(
@@ -386,7 +386,7 @@ try {
           id: 1,
           fields: {
             "System.Title": "Synthetic work item",
-            "System.WorkItemType": "Synthetic task",
+            "System.WorkItemType": "Bug",
             "System.State": "Active",
             "System.TeamProject": "synthetic",
             "Microsoft.VSTS.Scheduling.OriginalEstimate": 4,
@@ -396,6 +396,34 @@ try {
         },
         "synthetic",
       ),
+      ...(preview
+        ? [
+            workItemRecord(
+              {
+                id: 2,
+                fields: {
+                  "System.Title": "Synthetic unestimated story",
+                  "System.WorkItemType": "User Story",
+                  "System.State": "Active",
+                },
+              },
+              "synthetic",
+            ),
+            workItemRecord(
+              {
+                id: 3,
+                fields: {
+                  "System.Title": "Synthetic zero-estimate task",
+                  "System.WorkItemType": "Task",
+                  "Microsoft.VSTS.Scheduling.OriginalEstimate": 0,
+                  "Microsoft.VSTS.Scheduling.CompletedWork": 0,
+                  "Microsoft.VSTS.Scheduling.RemainingWork": 0,
+                },
+              },
+              "synthetic",
+            ),
+          ]
+        : []),
     ],
     errors: [],
     autoRefreshEnabled: false,
@@ -436,7 +464,13 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (!preview && serverName === "github") {
     const mock = globalThis.__radarGithubMock;
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
-    if (toolName === "pull_request_read" && args.method === "get" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,mergeable_state:"unknown",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+    if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
+      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+      if (args.method === "get_status") return {structuredContent:{sha:"a".repeat(40),state:"pending",total_count:0,statuses:[]}};
+      if (args.method === "get_check_runs") return {structuredContent:{total_count:1,check_runs:[{id:1,name:"Synthetic build",status:"completed",conclusion:"success"}]}};
+      if (args.method === "get_reviews") return {structuredContent:[{user:{login:"synthetic-reviewer"},state:"APPROVED",commit_id:"a".repeat(40)}]};
+      if (args.method === "get_review_comments") return {structuredContent:{pageInfo:{hasNextPage:false},review_threads:[{is_resolved:false,total_count:2}]}};
+    }
     return denied();
   }
   if (preview || args.orgName !== "synthetic") return denied();
@@ -797,6 +831,25 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(githubFreshPanel.url);
         await page.getByText("Synthetic GitHub PR").first().waitFor();
+        await page.getByText("1 checks passed", { exact: true }).waitFor();
+        await page
+          .getByText("1 approved · 0 changes requested", { exact: true })
+          .waitFor();
+        await page.getByText("2 active comments", { exact: true }).waitFor();
+        await page
+          .getByText("Linked GitHub issues are not exposed by this connector", {
+            exact: true,
+          })
+          .waitFor();
+        assert.equal(
+          await page.getByText("Not read", { exact: true }).count(),
+          0,
+        );
+        if (process.env.RADAR_SCREENSHOT)
+          await page.screenshot({
+            path: process.env.RADAR_SCREENSHOT.replace(".png", "-github.png"),
+            fullPage: true,
+          });
         assert.equal(
           await page
             .getByText("No linked pull request. PR checks unavailable.")
@@ -969,6 +1022,48 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page
         .getByRole("heading", { name: "Synthetic group", exact: false })
         .waitFor();
+      const cardTypography = await page
+        .locator(".signal-tile")
+        .first()
+        .evaluate((element) => {
+          const label = element.querySelector(".signal-tile__label");
+          const status = element.querySelector(".signal-tile__status");
+          const summary = element.querySelector(".signal-tile__summary");
+          if (!label || !status || !summary)
+            throw new Error("Missing signal typography");
+          const labelStyle = getComputedStyle(label),
+            statusStyle = getComputedStyle(status);
+          return {
+            labelSize: Number.parseFloat(labelStyle.fontSize),
+            statusSize: Number.parseFloat(statusStyle.fontSize),
+            labelLeading:
+              Number.parseFloat(labelStyle.lineHeight) /
+              Number.parseFloat(labelStyle.fontSize),
+            statusLeading:
+              Number.parseFloat(statusStyle.lineHeight) /
+              Number.parseFloat(statusStyle.fontSize),
+            gap: Number.parseFloat(getComputedStyle(summary).rowGap),
+            padding: Number.parseFloat(getComputedStyle(element).paddingTop),
+          };
+        });
+      assert.ok(
+        cardTypography.labelSize >= 13 && cardTypography.statusSize >= 14,
+      );
+      assert.ok(
+        cardTypography.labelLeading >= 1.45 &&
+          cardTypography.statusLeading >= 1.45,
+      );
+      assert.ok(cardTypography.gap >= 8 && cardTypography.padding >= 16);
+      const mosaicBug = page.locator(".work-link--mosaic.work-link--bug");
+      await mosaicBug.waitFor();
+      assert.equal(
+        await mosaicBug.locator("svg.work-link__work-icon").count(),
+        1,
+      );
+      assert.equal(
+        await mosaicBug.evaluate((element) => getComputedStyle(element).color),
+        "rgb(207, 34, 46)",
+      );
       assert.equal(await page.locator(".chat-card__title").count(), 1);
       await page
         .getByRole("button", { name: "Update estimates", exact: true })
@@ -1313,6 +1408,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         viewport: { width: 320, height: 900 },
       });
       try {
+        let missingEstimate = false;
         const zeroItem = {
           ...syntheticSnapshot.workItems[0],
           originalEstimate: 0,
@@ -1321,7 +1417,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         };
         await layoutPage.route("**/state", (route) =>
           route.fulfill({
-            json: { ...syntheticSnapshot, workItems: [zeroItem] },
+            json: {
+              ...syntheticSnapshot,
+              workItems: [
+                missingEstimate
+                  ? {
+                      ...zeroItem,
+                      originalEstimate: null,
+                      remainingWork: null,
+                      completedWork: null,
+                      remainingWorkState: "missing",
+                    }
+                  : zeroItem,
+              ],
+            },
           }),
         );
         await layoutPage.goto(opened.url);
@@ -1370,6 +1479,58 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           "rgba(0, 0, 0, 0)",
           "Badge retains an outline in forced colors",
         );
+        await layoutPage.emulateMedia({ forcedColors: "none" });
+        missingEstimate = true;
+        await layoutPage.reload();
+        await badge.getByText(/not estimated/).waitFor();
+        const geometry = await badge.evaluate((element) => {
+          const icon = element.querySelector(".work-link__work-icon");
+          if (!icon) throw new Error("Missing work-item icon");
+          const box = element.getBoundingClientRect(),
+            iconBox = icon.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            height: box.height,
+            centerError: Math.abs(
+              (iconBox.top + iconBox.bottom - box.top - box.bottom) / 2,
+            ),
+            top: style.paddingTop,
+            bottom: style.paddingBottom,
+            progress: element.classList.contains("work-link--progress"),
+          };
+        });
+        assert.ok(
+          geometry.height >= 24 && geometry.height <= 30,
+          "Unestimated badges have a compact, readable height",
+        );
+        assert.ok(
+          geometry.centerError <= 1,
+          "The type icon is vertically centered in an unestimated badge",
+        );
+        assert.equal(
+          geometry.top,
+          geometry.bottom,
+          "No hidden progress gutter below an unestimated badge",
+        );
+        assert.equal(geometry.progress, false);
+        assert.equal(
+          await layoutPage
+            .locator(".pull-request-panel__checks")
+            .evaluate(
+              (element) =>
+                getComputedStyle(element).gridTemplateColumns.split(" ").length,
+            ),
+          1,
+          "Narrow cards stack their signal tiles",
+        );
+        if (process.env.RADAR_SCREENSHOT)
+          await layoutPage.screenshot({
+            path: process.env.RADAR_SCREENSHOT.replace(
+              ".png",
+              "-unestimated.png",
+            ),
+            fullPage: true,
+          });
       } finally {
         await layoutPage.close();
       }

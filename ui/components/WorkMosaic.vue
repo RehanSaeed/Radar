@@ -56,7 +56,7 @@ const labels = computed(() =>
   data.value.groups.flatMap((group) => {
     if (!group.label) return [];
     const compact = group.label.width === 1 && data.value.columns > 3;
-    const width = compact ? 66 : 90;
+    const width = compact ? 88 : 112;
     const height = compact ? 44 : 56;
     return [
       {
@@ -165,7 +165,6 @@ const missing = computed(() =>
             :compact="group.compact"
             :aria-label="group.description"
           >
-            <span>#{{ group.item.id }}</span>
             <strong
               >{{ formatWork(group.remaining || 0) }} /
               {{ group.original }}</strong

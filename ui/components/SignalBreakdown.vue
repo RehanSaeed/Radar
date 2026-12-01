@@ -51,12 +51,14 @@ const partsLabel = computed(() =>
     .join(", "),
 );
 const assignedLabel = computed(() =>
-  props.people.length
-    ? String(props.people.length) +
-      " assigned · " +
-      String(props.people.filter((person) => person.required).length) +
-      " required"
-    : "No assigned-reviewer detail available",
+  props.row.scope?.provider === "github"
+    ? String(props.people.length) + " outstanding review requests"
+    : props.people.length
+      ? String(props.people.length) +
+        " assigned · " +
+        String(props.people.filter((person) => person.required).length) +
+        " required"
+      : "No assigned-reviewer detail available",
 );
 const threadsLabel = computed(() =>
   props.row.evidence?.threads?.other
@@ -65,10 +67,7 @@ const threadsLabel = computed(() =>
 );
 </script>
 <template>
-  <span
-    v-if="signal === 'reviewers' || signal === 'comments'"
-    :class="facesClass"
-  >
+  <span v-if="faces.length" :class="facesClass">
     <span
       v-for="(face, index) in faces"
       :key="index"
@@ -116,21 +115,21 @@ const threadsLabel = computed(() =>
 </template>
 <style scoped>
 .signal-breakdown__mini {
-  margin-block-start: var(--space-3);
-  font-size: 0.6875rem;
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--card-detail-size, 0.75rem);
+  line-height: var(--card-line-height, 1.5);
   color: var(--text-color-muted, #59636e);
 }
 .signal-breakdown__mini-labels {
   display: flex;
-  gap: 0.5625rem;
+  gap: var(--space-1) var(--space-2);
   flex-wrap: wrap;
-  line-height: 1.6;
 }
 .signal-breakdown__reviewed {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4375rem;
-  margin-block-start: 0.625rem;
+  gap: var(--space-2);
 }
 .signal-breakdown__reviewed-person {
   display: inline-flex;
@@ -141,8 +140,8 @@ const threadsLabel = computed(() =>
 .signal-breakdown__comment-faces {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6875rem;
-  margin-block-start: var(--space-3);
+  gap: var(--space-3);
+  padding-block-end: var(--space-1);
 }
 .signal-breakdown__comment-face {
   position: relative;

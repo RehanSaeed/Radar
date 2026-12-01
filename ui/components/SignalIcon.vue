@@ -8,6 +8,11 @@ const circle = computed(() =>
   props.kind === "person" ? { cx: 13, cy: 7, r: 4 } : { cx: 9, cy: 6, r: 3 },
 );
 const paths: Record<string, string[]> = {
+  bug: [
+    "M8 9h8v7a4 4 0 0 1-8 0z",
+    "M9 9V7a3 3 0 0 1 6 0v2M12 9v11",
+    "M9 5 7 3M15 5l2-2M8 11 4 9M8 14H3M8 17l-4 3M16 11l4-2M16 14h5M16 17l4 3",
+  ],
   build: ["M14 4l6 6-3 3-2-2-7 9-4-4 9-7-2-2z"],
   reviewers: [
     "M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",

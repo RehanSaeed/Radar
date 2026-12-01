@@ -112,8 +112,11 @@ export function createGithubProjectFetcher(
                     throw new Error(
                         `GitHub cooldown for selected account ${source.account} until ${new Date(cooldowns[account]).toISOString()}.`,
                     );
+                const pr = await reader(options.id);
+                for (const error of pr.signals?.errors || [])
+                    errors.push(`GitHub PR #${String(options.id)}: ${error}`);
                 rows.push({
-                    ...githubPrRow(source, options, await reader(options.id)),
+                    ...githubPrRow(source, options, pr),
                     lastAttemptedAt: new Date().toISOString(),
                 });
             } catch (error) {

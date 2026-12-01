@@ -3,6 +3,7 @@ import type { Chat, Row } from "../ui/contracts";
 import { columns } from "./pr-status.mjs";
 import { light } from "./evidence.mjs";
 import { parseResult } from "./discovery.mjs";
+import { readGithubEvidence } from "./github-evidence.mjs";
 import {
     parseGithubPullRequest,
     parseGithubViewer,
@@ -62,7 +63,10 @@ export type GithubPrSource = {
     repository: string;
 };
 
-export type GithubPullRequest = ReturnType<typeof parseGithubPullRequest>;
+export type GithubPullRequest = ReturnType<typeof parseGithubPullRequest> & {
+    /** Account-verified observations, with explicit per-read failures. */
+    signals?: Awaited<ReturnType<typeof readGithubEvidence>>;
+};
 /** Account-verified wrapper around the GitHub MCP read tools. */
 export type GithubApi = (
     toolName: "get_me" | "pull_request_read",
@@ -148,7 +152,15 @@ function createGithubClient(
     source: GithubPrSource,
     { call, now = Date.now, onCooldown = () => {} }: GithubReaderOptions,
 ): Promise<GithubApi> {
+    let cooldownUntil = 0;
     const api: GithubApi = async (toolName, args) => {
+        if (cooldownUntil > now()) {
+            const error = new Error(
+                `GitHub MCP cooldown for selected account ${source.account}.`,
+            );
+            Object.assign(error, { retryAt: cooldownUntil });
+            throw error;
+        }
         let response: unknown;
         try {
             response = await call(toolName, args);
@@ -183,6 +195,7 @@ function createGithubClient(
             headers["x-ratelimit-remaining"] === 0;
         if (limited) {
             const until = cooldownFrom(text, headers, now());
+            cooldownUntil = until;
             onCooldown(until);
             if (result.isError) {
                 const error = new Error(
@@ -286,7 +299,31 @@ export async function createGithubReader(
                 `${source.organization}/${source.repository}`.toLowerCase()
         )
             throw new Error("GitHub returned unexpected pull request data.");
-        return pr;
+        const signals = await readGithubEvidence(
+            api,
+            {
+                owner: source.organization,
+                repo: source.repository,
+                pullNumber: id,
+            },
+            pr,
+        );
+        const latest = parseGithubPullRequest(
+            await api("pull_request_read", {
+                method: "get",
+                owner: source.organization,
+                repo: source.repository,
+                pullNumber: id,
+            }),
+        );
+        if (latest.head.sha !== pr.head.sha)
+            throw new Error(
+                "GitHub PR head changed during evidence reads; refresh again.",
+            );
+        return {
+            ...pr,
+            signals,
+        };
     };
 }
 
@@ -315,14 +352,23 @@ export function githubPrRow(
               : pr.state === "closed"
                 ? "Abandoned"
                 : "Active",
-        mergeStatus: pr.mergeable_state === "dirty" ? "Conflicts" : "Unknown",
+        mergeStatus:
+            pr.mergeable_state === "dirty"
+                ? "Conflicts"
+                : pr.mergeable_state === "clean"
+                  ? "Succeeded"
+                  : "Unknown",
         head: pr.head.sha,
         sessions: options.sessions,
         workItemIds: [],
-        checks: checksFor(
-            url,
-            "GitHub PR metadata was read, but this check has not been evaluated.",
-        ),
+        checks:
+            pr.signals?.checks ||
+            checksFor(
+                url,
+                "GitHub PR metadata was read, but this check has not been evaluated.",
+            ),
+        reviewers: pr.signals?.reviewers,
+        evidence: pr.signals?.details,
         scope: {
             provider: "github",
             organization: source.organization,

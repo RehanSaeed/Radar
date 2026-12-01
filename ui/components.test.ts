@@ -6,6 +6,8 @@ import ReadinessRing from "./components/ReadinessRing.vue";
 import TooltipPanel from "./components/TooltipPanel.vue";
 import RefreshControls from "./components/RefreshControls.vue";
 import LinkedWorkSummary from "./components/LinkedWorkSummary.vue";
+import WorkMosaic from "./components/WorkMosaic.vue";
+import WorkLink from "./components/WorkLink.vue";
 import WorkInventory from "./components/WorkInventory.vue";
 import ChatActivity from "./components/ChatActivity.vue";
 import WorkingIndicator from "./components/WorkingIndicator.vue";
@@ -27,9 +29,50 @@ import { actionsKey, createActions } from "./actions";
 import { hideTooltip, tooltip } from "./tooltip";
 import { calendarTooltip, fixOwner, tint } from "./presentation";
 import { avatarFailures, retryFailedAvatars } from "./client";
+import { signalEvidence } from "./signal-evidence";
 import { chat, other, row, snapshot } from "./test/fixtures";
 import type { Snapshot } from "./contracts";
 const render = mount;
+it("GitHub submitted verdicts stay separate from outstanding review requests", () => {
+  const github = row({
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+    reviewers: [
+      { name: "approved-reviewer", color: "green", verdict: "APPROVED" },
+    ],
+    evidence: {
+      reviewers: [
+        {
+          name: "requested-reviewer",
+          color: "amber",
+          verdict: "Review requested",
+        },
+      ],
+    },
+    checks: {
+      ...row().checks,
+      reviewers: { color: "red", text: "1 approved · 1 changes requested" },
+    },
+  });
+  const submitted = signalEvidence(github, "reviewers", "PR reviewers");
+  expect(submitted.status).toBe("1 approved · 1 changes requested");
+  expect(submitted.people.map((person) => person.name)).toEqual([
+    "approved-reviewer",
+  ]);
+  expect(submitted.tip.entries?.[0]?.detail).toBe("APPROVED");
+  expect(submitted.tip.fields.some(([label]) => label === "Required")).toBe(
+    false,
+  );
+  expect(
+    signalEvidence(github, "requested", "Review requested").people.map(
+      (person) => person.name,
+    ),
+  ).toEqual(["requested-reviewer"]);
+});
 enableAutoUnmount(afterEach);
 const provided = (data = snapshot()) => {
   const actions = createActions(ref<Snapshot | undefined>(data), ref(false));
@@ -56,6 +99,92 @@ afterEach(() => {
   avatarFailures.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+it("bug mosaic labels retain their type icon and red treatment alongside estimates", () => {
+  const mosaic = render(WorkMosaic, {
+    props: {
+      items: [
+        {
+          id: 12345678,
+          type: "Bug",
+          originalEstimate: 8,
+          remainingWork: 2,
+        },
+      ],
+    },
+  });
+  const label = mosaic.get(".work-link--mosaic");
+  expect(label.classes()).toContain("work-link--bug");
+  expect(label.get(".work-link__work-icon").attributes("viewBox")).toBe(
+    "0 0 24 24",
+  );
+  expect(label.get(".work-link__identity").text()).toBe("#12345678");
+  expect(label.get("strong").text()).toBe("2 / 8");
+  expect(label.find(".progress-mark").exists()).toBe(false);
+});
+it("unestimated and zero-estimate badges do not reserve hidden progress space", () => {
+  const missing = render(WorkLink, {
+    props: {
+      item: {
+        id: 2,
+        type: "User Story",
+        remainingWorkState: "missing",
+      },
+    },
+  });
+  expect(missing.classes()).not.toContain("work-link--progress");
+  expect(missing.text()).toContain("not estimated");
+  expect(missing.get(".work-link__identity img").attributes("alt")).toBe(
+    "User Story",
+  );
+  const zero = render(WorkLink, {
+    props: {
+      item: {
+        id: 3,
+        type: "Task",
+        remainingWork: 0,
+        completedWork: 0,
+      },
+    },
+  });
+  expect(zero.classes()).not.toContain("work-link--progress");
+  const estimated = render(WorkLink, {
+    props: {
+      item: {
+        id: 4,
+        type: "Task",
+        remainingWork: 2,
+        completedWork: 1,
+      },
+    },
+  });
+  expect(estimated.classes()).toContain("work-link--progress");
+  expect(estimated.get("progress").attributes("value")).toBe("33");
+});
+it("GitHub cards explain unavailable issue links without claiming no links", () => {
+  const github = row({
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+    workItemIds: [],
+  });
+  const state = snapshot({ rows: [github], workItems: [] });
+  const card = render(ChatCard, {
+    props: {
+      card: { groupId: "project", chat, chats: [chat], prs: [github] },
+      state,
+      now: Date.now(),
+      collapsed: false,
+    },
+    ...provided(state),
+  });
+  expect(card.text()).toContain(
+    "Linked GitHub issues are not exposed by this connector",
+  );
+  expect(card.text()).not.toContain("No directly linked work items");
 });
 it("readiness rings expose coloured rich counts on hover and keyboard focus", async () => {
   const ring = render(ReadinessRing, {
