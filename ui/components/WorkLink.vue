@@ -105,7 +105,7 @@ const fullTitle = computed(() =>
 .work-link--badge {
   display: inline-block;
   padding: var(--space-1) 0.375rem 0.5625rem;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 0.3125rem;
   text-decoration: none;
   font: 0.75rem var(--font-mono, Consolas, monospace);
@@ -131,5 +131,10 @@ const fullTitle = computed(() =>
 .work-link--compact {
   font-size: 0.625rem;
   padding: var(--space-1);
+}
+@media (forced-colors: active) {
+  .work-link--badge:not(.work-link--mosaic) {
+    border-color: LinkText;
+  }
 }
 </style>
