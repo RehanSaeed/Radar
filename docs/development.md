@@ -8,6 +8,10 @@ connections; this repository is not a shared dashboard backend.
 
 ## Install
 
+For marketplace installation, publishing and updates, see
+[the marketplace guide](marketplace.md). The repository-folder flow below
+remains supported; enable only one Radar provider in a session.
+
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
@@ -144,13 +148,14 @@ npm run format:check
 npm test
 npm run build
 npm run check:package
+npm run check:marketplace
 npx playwright install chromium
 npm run test:browser
 ```
 
-Commit updated `.github/extensions/radar/web/index.html` and the generated
-`github-pr-schema.mjs` whenever their sources or build dependencies change.
-CI rebuilds and rejects drift. The
+Commit updated `.github/extensions/radar/web/index.html` and generated provider
+modules whenever their sources or build dependencies change. CI rebuilds and
+rejects drift. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
 
@@ -166,11 +171,11 @@ confirmation actions and Zod-validated snapshot contracts. Behavior-focused Vite
 tests mount the real components rather than extracting functions from HTML.
 One root Vitest configuration shares the Vite/Vue transforms and runs three
 isolated projects: `provider` and `tooling` use Node, while `ui` uses jsdom and
-Vue Test Utils. The `.mjs` model, validation, pacing, avatar and provider regression
-tests retain their native Node assertions; mocks use Vitest and are restored
-between tests. ESLint and Prettier cover the frontend/tooling;
-the existing provider/helper files retain their formatting to keep this migration
-focused. TypeScript uses strict checking plus unused/override/fallthrough checks.
+Vue Test Utils. Provider regression tests retain their native Node assertions;
+mocks use Vitest and are restored between tests. ESLint and Prettier cover
+the frontend, tooling and TypeScript provider source; the remaining MJS
+provider/helper files retain their existing formatting. TypeScript uses strict
+checking plus unused/override/fallthrough checks.
 ESLint uses the type-aware `strictTypeChecked` rules for TypeScript/Vue and
 rejects warnings, alongside Vue accessibility, Playwright, public-property JSDoc
 and selected Unicorn checks; Prettier owns formatting. Run `npm run format` to format
@@ -225,12 +230,18 @@ and custom properties such as `--signal-icon-size` are intentional styling hooks
 parents must not target a child's private classes. The application mounts one
 shared evidence-popover host and mutation-dialog host per document.
 
-The SDK entry point remains
+The model, PR evidence, HTTP server and body parser, snapshot persistence,
+refresh coordinator, request scheduler, avatar cache, activity calendars,
+native discovery, conversation grouping, PR status, auto-complete, project
+and work-item fetching, fix and estimate helpers are authored in `provider/`. The build
+typechecks and emits their committed MJS modules into the extension folder;
+CI checks that those modules match their TypeScript source. The SDK entry point remains
 `.github/extensions/radar/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown
-and confirmation boundaries. **The SDK is supplied by Copilot, never bundled
-or installed by npm.** Declaration files type the shared model's UI-facing
-contracts without converting the runtime entry point to TypeScript.
+and confirmation boundaries. This JavaScript entry point adapts the host SDK
+and remains discoverable by Copilot; ESLint's JavaScript config remains native
+to its loader. **The SDK is supplied by Copilot, never bundled or installed by
+npm.** A declaration file provides the generated model's UI-facing contracts.
 
 `npm run check:package` copies the extension into an isolated temporary
 installation, substitutes only the SDK connection, and opens the real provider.
@@ -241,6 +252,28 @@ also drives that built page in Chromium with synthetic data. This does not claim
 to exercise the Copilot app's installer, real SDK routing or authenticated ADO
 mutations. Those require a separate explicitly approved installation and account.
 Do not install/reload a live session-scoped dashboard just to test repository code.
+
+`npm run check:marketplace` additionally requires Copilot CLI 1.0.115-7 for the
+full canvas lifecycle check. Set `COPILOT_TEST_CLI` to an absolute CLI executable
+or official package `index.js` path when `copilot` on PATH is older. Set
+`COPILOT_TEST_SDK` to that runtime's `copilot-sdk/index.js` to include real SDK
+registration/open/action checks; without it, only catalog/installation checks
+run. For example, with the complete official CLI package extracted at
+`C:\tools\copilot\package`:
+
+```powershell
+$env:COPILOT_TEST_CLI = "C:\tools\copilot\package\index.js"
+$env:COPILOT_TEST_SDK = "C:\tools\copilot\package\copilot-sdk\index.js"
+npm run check:marketplace
+```
+
+CI downloads the pinned official platform package, verifies its release checksum
+and runs both checks with its matching SDK. Neither the CLI package nor SDK is
+a Radar dependency or distribution asset. Older runtimes can accept the catalog
+yet fail to resolve Radar's current `@microsoft/copilot-sdk` import: metadata-only
+installation is not a compatibility test. The checks use synthetic temporary
+installation state, never the active app profile; see
+[marketplace.md](marketplace.md).
 
 `npm run preview` opens the same compiled provider against an isolated synthetic
 snapshot and prints its loopback URL. Leave that process running while reviewing

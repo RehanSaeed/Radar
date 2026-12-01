@@ -11,7 +11,7 @@ connections; this repository is not a shared dashboard backend.
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/radar
+> https://github.com/RehanSaeed/Radar/tree/main/.github/extensions/radar
 > for my user.
 
 Use the repository-folder installer, not the Gist installer.

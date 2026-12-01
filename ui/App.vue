@@ -256,10 +256,7 @@ watch([state, selectedGroups, query, metricFilter], hideTooltip);
             associations are not automatically discovered. Existing explicit
             selections remain available.
           </p>
-          <p>
-            Only the PRs and associations you select are monitored. A missing
-            association does not mean that checks are passing.
-          </p>
+          <p>A missing association does not mean that checks are passing.</p>
         </details>
         <dl class="radar__overview" aria-label="Project overview">
           <div class="radar__stat">
