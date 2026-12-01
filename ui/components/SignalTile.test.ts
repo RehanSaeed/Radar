@@ -1,0 +1,132 @@
+import { expect, it } from "vitest";
+import { mount } from "@vue/test-utils";
+import { tooltip } from "../tooltip";
+import { row, snapshot, chat } from "../test/fixtures";
+import SignalTile from "./SignalTile.vue";
+import { provided } from "../test/component-test-setup";
+
+it("shows the review action on the comments signal for active ADO threads", () => {
+  const review = row({
+    checks: {
+      ...row().checks,
+      comments: { color: "red", text: "2 active comments" },
+    },
+    evidence: { threads: { active: 1, other: 0 } },
+    commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+  });
+  const data = snapshot({ rows: [review] });
+  const { global } = provided(data);
+  const tile = mount(SignalTile, {
+    props: {
+      row: review,
+      signal: "comments",
+      label: "Active comments",
+      chat,
+      state: data,
+      cardId: "card",
+    },
+    global,
+  });
+  expect(tile.get("button").attributes("aria-label")).toBe(
+    "Ask agent to address review feedback for PR #1",
+  );
+});
+
+it("read-only signal evidence does not require the mutation provider", () => {
+  const data = snapshot();
+  const tile = mount(SignalTile, {
+    props: {
+      row: data.rows[0],
+      signal: "comments",
+      label: "Active comments",
+      chat,
+      state: data,
+      cardId: "standalone-evidence",
+    },
+  });
+  expect(tile.get("summary").text()).toContain("0 active comments");
+  expect(tile.find("button").exists()).toBe(false);
+});
+
+it.each(["build", "reviewers", "comments"] as const)(
+  "extracted %s evidence keeps source details, counts and live help",
+  async (signal) => {
+    const person = {
+      name: "Synthetic reviewer",
+      color: "green" as const,
+      required: true,
+      verdict: "Approved",
+      count: 2,
+    };
+    const current = row({
+      reviewers: [person],
+      commentAuthors: [person],
+      evidence: {
+        reviewers: [person],
+        threads: { active: 2, other: 3 },
+        builds: [
+          {
+            id: 8,
+            name: "Synthetic pipeline",
+            status: "Failed",
+            color: "red",
+            url: "https://example.test/build/8",
+          },
+        ],
+      },
+    });
+    const data = snapshot({ rows: [current] });
+    const tile = mount(SignalTile, {
+      ...provided(data),
+      props: {
+        row: current,
+        signal,
+        label: signal,
+        chat,
+        state: data,
+        cardId: "evidence-refactor",
+      },
+    });
+    await tile.get("summary").trigger("focusin");
+    expect(tooltip.value?.content.source).toBe("PR #1");
+    const entry = tooltip.value?.content.entries?.[0];
+    if (signal === "build") {
+      expect(entry?.url).toBe("https://example.test/build/8");
+      expect(tile.get(".build-evidence__link").text()).toContain(
+        "Synthetic pipeline · Failed #8",
+      );
+      expect(tile.get('[role="img"]').attributes("aria-label")).toBe(
+        "1 unsuccessful",
+      );
+    } else {
+      expect(entry?.person?.name).toBe(person.name);
+      expect(tile.get('[tabindex="0"]').attributes("aria-label")).toContain(
+        person.name,
+      );
+      if (signal === "comments") {
+        expect(tile.get("summary").text()).toContain("2 active comments");
+        expect(tile.get("summary").text()).toContain("3 other threads");
+      } else {
+        expect(tooltip.value?.content.fields).toContainEqual(["Required", 1]);
+        expect(tile.get('[role="img"]').attributes("aria-label")).toBe(
+          "1 approved",
+        );
+      }
+    }
+    await tile.setProps({
+      row: {
+        ...current,
+        checks: {
+          ...current.checks,
+          [signal]: {
+            color: "gray",
+            text: "Unknown",
+            detail: "Read failed; showing last-known evidence.",
+          },
+        },
+      },
+    });
+    expect(tile.get("summary").text()).toContain("Unknown");
+    expect(tooltip.value?.content.note).toContain("Read failed");
+  },
+);
