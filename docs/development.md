@@ -63,6 +63,11 @@ transferred between users or artifact workspaces.
    Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
 
+After a temporary avatar failure, **Refresh now** retries failed portraits even
+when the PR refresh is in cooldown or automatic refresh is off. Successfully
+loaded portraits are retained. Undisplayable portraits are removed from the
+image caches and their failures stay visible until a later load succeeds.
+
 `default` is only a neutral local dashboard ID, not a project selection.
 Radar discovers each user's own coordination groups through that user's
 Copilot session; no project is preselected or embedded in the installed files.

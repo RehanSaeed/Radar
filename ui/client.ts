@@ -1,4 +1,4 @@
-import { reactive } from "vue";
+import { reactive, ref } from "vue";
 import { z } from "zod";
 import {
   avatarSchema,
@@ -76,7 +76,7 @@ export const decodeAvatar = (source: string): Promise<string> => {
 };
 export const createAvatarLoader = (read = request, decode = decodeAvatar) => {
   const images = new Map<string, Promise<string>>();
-  return function avatarImage(source: string): Promise<string> {
+  const load = (source: string): Promise<string> => {
     const pending = images.get(source);
     if (pending) return pending;
     const path = "/avatar?url=" + encodeURIComponent(source);
@@ -127,6 +127,19 @@ export const createAvatarLoader = (read = request, decode = decodeAvatar) => {
     });
     return job;
   };
+  load.invalidate = async (source: string) => {
+    images.delete(source);
+    await read(
+      "/avatar?url=" + encodeURIComponent(source),
+      invalidationSchema,
+      "DELETE",
+    );
+  };
+  return load;
 };
 export const avatarImage = createAvatarLoader();
 export const avatarFailures = reactive(new Map<string, string>());
+export const avatarRetry = ref(0);
+export const retryFailedAvatars = () => {
+  if (avatarFailures.size) avatarRetry.value++;
+};
