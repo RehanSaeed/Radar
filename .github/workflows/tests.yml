@@ -68,13 +68,16 @@ jobs:
       - run: npm run build:distribution
       - name: Archive and extract the distribution
         run: |
-          (cd dist/radar && zip -qr "$RUNNER_TEMP/radar.zip" .github)
+          git rev-parse HEAD > dist/radar/source-revision.txt
+          (cd dist/radar && zip -qr "$RUNNER_TEMP/radar.zip" .github source-revision.txt)
           mkdir "$RUNNER_TEMP/radar-extracted"
           unzip -q "$RUNNER_TEMP/radar.zip" -d "$RUNNER_TEMP/radar-extracted"
-      - name: Ensure generated assets match source
+      - name: Ensure builds leave source unchanged
         run: |
           git diff --exit-code -- .github/extensions/radar ui/components.d.ts
           test -z "$(git ls-files --others --exclude-standard -- .github/extensions/radar ui/components.d.ts)"
+          unexpected="$(git ls-files .github/extensions/radar | grep -Ev '^\.github/extensions/radar/(extension\.mjs|dependencies\.mjs|copilot-extension\.json|radar\.png)$' || true)"
+          test -z "$unexpected" || { echo "Generated or unexpected tracked extension files: $unexpected"; exit 1; }
       - run: npm run check:package
         env:
           RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
@@ -99,6 +102,19 @@ jobs:
       - run: npm run test:browser
         env:
           RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
+          RADAR_MOTION_FRAMES: ${{ runner.temp }}/radar-motion
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: working-motion-frames
+          path: ${{ runner.temp }}/radar-motion/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-radar-distribution
+          path: ${{ runner.temp }}/radar.zip
+          if-no-files-found: error
+          retention-days: 30
 
   test:
     if: always()

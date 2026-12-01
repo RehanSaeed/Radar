@@ -8,6 +8,7 @@ import RefreshControls from "./components/RefreshControls.vue";
 import LinkedWorkSummary from "./components/LinkedWorkSummary.vue";
 import WorkInventory from "./components/WorkInventory.vue";
 import ChatActivity from "./components/ChatActivity.vue";
+import WorkingIndicator from "./components/WorkingIndicator.vue";
 import ChatCard from "./components/ChatCard.vue";
 import FixButton from "./components/FixButton.vue";
 import EstimateButton from "./components/EstimateButton.vue";
@@ -191,11 +192,20 @@ it("state chips retain unknown states without inventing filters for empty record
   expect(inventory.findAll("button")).toHaveLength(0);
   expect(inventory.text()).toContain("No work-item records returned.");
 });
-it("working indicators fill two columns of four dots bottom-to-top without inventing a percentage", async () => {
+it("reusable working indicators expose indeterminate activity without requiring a chat", async () => {
+  const indicator = render(WorkingIndicator);
+  expect(indicator.attributes("role")).toBe("progressbar");
+  expect(indicator.attributes("aria-label")).toBe("Working");
+  expect(indicator.attributes("aria-valuenow")).toBeUndefined();
+  await indicator.setProps({ label: "Synchronizing changes" });
+  expect(indicator.attributes("aria-label")).toBe("Synchronizing changes");
+});
+it("chat activity delegates working motion and switches to waiting or hidden states", async () => {
   const indicator = render(ChatActivity, {
     props: { chat: { ...chat, activity: "busy" } },
   });
   const dots = indicator.findAll("span span");
+  expect(indicator.findComponent(WorkingIndicator).exists()).toBe(true);
   expect(dots).toHaveLength(8);
   expect(dots.map((dot) => Number(dot.attributes("data-order")))).toEqual([
     6, 7, 4, 5, 2, 3, 0, 1,
@@ -206,9 +216,70 @@ it("working indicators fill two columns of four dots bottom-to-top without inven
     chat: { ...chat, activity: "busy", needsInput: true },
   });
   expect(indicator.classes()).toContain("chat-activity--waiting");
-  expect(indicator.classes()).not.toContain("chat-activity--working");
+  expect(indicator.findComponent(WorkingIndicator).exists()).toBe(false);
   await indicator.setProps({ chat: { ...chat, activity: "idle" } });
   expect(indicator.attributes("hidden")).toBeDefined();
+});
+it("review feedback control is contextual and explains unavailable messaging and stale evidence", async () => {
+  const review = row({
+    checks: {
+      ...row().checks,
+      comments: { color: "red", text: "2 active comments" },
+    },
+    evidence: { threads: { active: 1, other: 0 } },
+    commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+  });
+  const data = snapshot({ rows: [review] });
+  const { actions, global } = provided(data);
+  const button = render(FixButton, {
+    props: { row: review, chat, state: data, cardId: "card", kind: "review" },
+    global,
+  });
+  expect(button.get("button").attributes("aria-label")).toBe(
+    "Ask agent to address review feedback for PR #1",
+  );
+  actions.messaging = false;
+  await button.vm.$nextTick();
+  expect(button.get("button").attributes("disabled")).toBeDefined();
+  expect(button.attributes("aria-label")).toContain(
+    "does not expose chat messaging",
+  );
+  actions.messaging = true;
+  await button.setProps({ row: { ...review, stale: true } });
+  expect(button.get("button").attributes("disabled")).toBeDefined();
+  expect(button.attributes("aria-label")).toContain(
+    "update the review feedback",
+  );
+  await button.setProps({
+    row: { ...review, evidence: { threads: { active: 0, other: 0 } } },
+  });
+  expect(button.find("button").exists()).toBe(false);
+});
+it("shows the review action on the comments signal for active ADO threads", () => {
+  const review = row({
+    checks: {
+      ...row().checks,
+      comments: { color: "red", text: "2 active comments" },
+    },
+    evidence: { threads: { active: 1, other: 0 } },
+    commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+  });
+  const data = snapshot({ rows: [review] });
+  const { global } = provided(data);
+  const tile = render(SignalTile, {
+    props: {
+      row: review,
+      signal: "comments",
+      label: "Active comments",
+      chat,
+      state: data,
+      cardId: "card",
+    },
+    global,
+  });
+  expect(tile.get("button").attributes("aria-label")).toBe(
+    "Ask agent to address review feedback for PR #1",
+  );
 });
 it("fix controls target the active PR's direct owner, not another chat on a shared card", async () => {
   const data = snapshot({ rows: [row({ mergeStatus: "conflicts" })] });
@@ -978,6 +1049,60 @@ it("refresh status stays in help while actionable activity and preference failur
   expect(errors).toContain("Live chat activity unavailable:");
   expect(errors).toContain("Permission denied");
 });
+it("orders PR-linked cards first within each group without disturbing peer order", async () => {
+  const chats = ["No PR 1", "PR 1", "No PR 2", "PR 2", "Other group"].map(
+    (name, index) => ({
+      id: String(index),
+      name,
+      url: `ghapp://session/${String(index)}`,
+    }),
+  );
+  const data = snapshot({
+    groups: [
+      {
+        id: "first",
+        name: "First",
+        kind: "Coordinator",
+        chats: chats.slice(0, 4),
+      },
+      { id: "second", name: "Second", kind: "Coordinator", chats: [chats[4]] },
+    ],
+  });
+  const cards = chats.map((item, index) => ({
+    chat: item,
+    chats: [item],
+    groupId: index === 4 ? "second" : "first",
+    prs: index === 1 || index === 3 ? [row({ id: index })] : [],
+  }));
+  const list = render(ConversationList, {
+    ...provided(data),
+    props: {
+      groups: dashboardGroups(data),
+      cards,
+      state: data,
+      now: Date.now(),
+      query: "",
+      metricFilter: null,
+      errors: [],
+    },
+  });
+  const names = () =>
+    list
+      .findAll(".chat-card__title .chat-card__link")
+      .map((link) => link.text());
+  expect(names()).toEqual([
+    "PR 1",
+    "PR 2",
+    "No PR 1",
+    "No PR 2",
+    "Other group",
+  ]);
+  await list.setProps({ query: "PR 1" });
+  expect(names()).toEqual(["PR 1", "No PR 1"]);
+  expect(cards.map((card) => card.chat.name)).toEqual(
+    chats.map((item) => item.name),
+  );
+});
 it("group heading counts distinct visible chats rather than PR cards", async () => {
   const data = snapshot({
     rows: [row({ sessions: [chat, other] })],
@@ -1039,6 +1164,53 @@ it("group heading counts distinct visible chats rather than PR cards", async () 
   });
   expect(inventory.get("summary h3").text()).toContain("Task");
   expect(inventory.get("h4").text()).toContain("Active");
+});
+it("distinguishes scoped omissions, unknown host activity and expired observations", async () => {
+  const data = snapshot();
+  const now = Date.now();
+  const observedAt = new Date(now).toISOString();
+  const card = render(ChatCard, {
+    ...provided(data),
+    props: {
+      card: { chat, chats: [chat], prs: [], groupId: "group" },
+      state: data,
+      now,
+      collapsed: false,
+      activity: {
+        observedAt,
+        scope: "coordinated_sessions",
+        sessions: [],
+      },
+    },
+  });
+  const subtitle = () => card.get(".chat-card__subtitle");
+  expect(subtitle().text()).toBe("Not in live status");
+  expect(subtitle().attributes("title")).toContain(
+    "only this project's coordinated sessions",
+  );
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
+  await card.setProps({ activity: { observedAt, sessions: [] } });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not include this chat");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "unknown" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not report whether");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "busy" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Working");
+  await card.setProps({ now: now + 10000 });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("stale");
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
 });
 it("no-PR cards stay compact and honest while linked PR failures retain evidence", async () => {
   const data = snapshot();

@@ -15,18 +15,22 @@ remains supported; enable only one Radar provider in a session.
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/Radar/tree/main/.github/extensions/radar
+> https://github.com/RehanSaeed/Radar/tree/radar-distribution/.github/extensions/radar
 > for my user.
 
 Use the repository-folder installer, not the Gist installer.
 Review and approve the app's installation and trust prompts yourself.
 This is an install-by-URL flow, not a verified one-click deep link.
 
-The installed folder includes `web/index.html`, a committed production build
+The installed folder includes `web/index.html`, a published production build
 containing Vue, JavaScript and CSS. **End users do not run npm, Vite or a
 development server.** Keep the entire extension folder, including `web/`,
-when installing manually. Build output deliberately does not use a `dist/`
-or `build/` directory, which extension sharing/install flows can skip.
+when installing manually. The published extension is not under a `dist/`
+or `build/` ancestor, which extension sharing/install flows can skip.
+Before installing or updating, verify the distribution commit and its
+`source-revision.txt` against the intended, checked `main` commit; if absent or
+stale, leave the current installation untouched. See the marketplace guide for
+the migration and verification procedure.
 
 You need a GitHub account with read access to this private repository.
 Enterprise Managed User accounts cannot collaborate outside their enterprise;
@@ -73,6 +77,14 @@ transferred between users or artifact workspaces.
    Team membership and approval filters are not included.
 4. Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
+
+Azure DevOps MCP access and avatar authentication are separate connections.
+The image proxy uses the isolated `radar-dashboards/azure-auth` Azure CLI
+profile in the current artifact workspace, not the default CLI profile.
+If that profile is not signed in, Radar tries the browser's existing image
+authentication after the dashboard authorizes the source. Neither connection
+creates a sign-in automatically; a sign-in redirect or unavailable browser
+session is not an image decoding failure.
 
 After a temporary avatar failure, **Refresh now** retries failed portraits even
 when the PR refresh is in cooldown or automatic refresh is off. Successfully
@@ -131,6 +143,11 @@ on an unconfigured dashboard), and `get_dependencies` includes those diagnostics
 An available tool is not proof of authentication or repository access. Failures
 retain the server name and native error; use that server's sign-in action in
 Copilot when requested, not another account or a credential workaround.
+Sign-in guidance is added only when the native failure indicates an authentication
+problem. Other discovery failures retain their native reason and server-settings
+guidance without turning a temporary failure into a permission-paused poller.
+The next successful refresh replaces the previous refresh errors; the diagnostic
+action alone does not update the persisted dashboard or establish account access.
 Chats without a resolved PR association remain visible with unavailable PR
 checks; a missing association is not a refresh failure. Missing associations
 are unknown, not confirmation that the chat has no PRs. Actual discovery and
@@ -157,6 +174,19 @@ The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
 The session hosting Radar is excluded from chat cards, but its native identity
 remains available to resolve coordination headings and links for its children.
+Live activity comes from `get_sessions_status`, whose response can be scoped to
+the hosting Project's coordinated sessions rather than every discovered chat.
+Radar preserves that scope and labels chats omitted from a fresh scoped response
+as "Not in live status". The detail distinguishes omitted chats, returned unknown
+status and stale responses; none is treated as idle or inferred from process
+liveness. Opening an omitted chat is the supported way to check it when this host
+does not provide its live activity. A session-detail read may also have no activity;
+Radar does not promise that it can fill gaps in the host's status coverage.
+If native metadata omits `list_sessions_and_chats`, Radar does not attempt that
+unavailable tool. Automatic groups and GitHub PR associations cannot refresh, but
+explicit Azure DevOps selections can still refresh. This host capability is
+separate from MCP connector authentication; availability in the assistant's tool
+catalog does not prove availability to an extension's native tools RPC.
 PRs linked directly to a project still contribute to that project's overview
 and work items.
 
@@ -190,16 +220,16 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Commit updated `.github/extensions/radar/web/index.html` and generated provider
-modules whenever their sources or build dependencies change. CI rebuilds and
-rejects drift. The
+`npm run build` stages the handwritten manifest and entry points and builds the
+provider and UI under ignored `dist/radar/.github/extensions/radar`. Do not
+commit generated assets. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
 
 Provider modules are bundled together by `scripts/build-provider.ts`, sharing
 dependencies in the generated `chunks/` directory rather than repeating them in
-each entry point. Commit that directory alongside the generated MJS files; it
-must remain inside every installation copy. Successful builds replace obsolete
+each entry point. The generated directory must remain inside every installation
+copy. Successful builds replace obsolete
 chunks without deleting the handwritten entry point, manifest, icon or UI assets.
 Provider entry points are discovered from non-test `provider/*.mts` files.
 The browser imports the authored provider model, letting Vite deduplicate and
@@ -214,8 +244,9 @@ GitHub Actions runs quality checks and unit coverage independently of the build,
 package, real-runtime and browser checks. The final `test` check requires both
 jobs to succeed, including on failure or cancellation. Superseded runs on the same
 branch/PR are canceled. CI caches dependency downloads and TypeScript build
-information, not compiled extension assets, and rebuilds before checking tracked
-and newly generated files for drift. Browser checks install only Chromium's
+information, not compiled extension assets. CI archives, extracts and tests the
+actual compiled payload before publishing that same archive as an artifact.
+Browser checks install only Chromium's
 headless shell; the normal interactive development instructions above still
 install the full browser.
 
@@ -283,6 +314,21 @@ A fresh Working indicator animates independently of automatic polling,
 including after Refresh now while polling is off; reduced-motion mode keeps its
 dots visible and stationary. Activity still expires through the existing
 freshness checks.
+`WorkingIndicator` is reusable independently of chat data: its optional `label`
+prop names the ongoing activity (default: "Working"), with indeterminate
+progressbar semantics and no claimed percentage. `ChatActivity` delegates to it
+only while busy and still owns chat-specific waiting and hidden states.
+The eight dots fall into two columns bottom-first, hold as a complete grid,
+then fall out in the same order. The 2.4-second CSS cycle follows the supplied
+reference's staggered refill and emptying rather than rotating a spinner; no
+reference image is included in the payload. A stationary full grid is expected
+when the webview reports `prefers-reduced-motion: reduce` (for example, Windows
+Accessibility > Visual effects > Animation effects is off).
+The compiled-provider browser check explicitly exercises both motion preferences,
+compares real rendered indicator pixels across wall-clock samples, and checks
+the full-grid/empty-grid phases. It does not sample CSS through the page's mocked
+timer clock. Set `RADAR_MOTION_FRAMES` to an external artifact directory when
+running `npm run test:browser` to retain the indicator-only PNG samples.
 
 `ChatCard` owns conversation presentation, selected-PR identity and collapse
 requests to `ConversationList`. `PullRequestTabs` owns roving focus and keyboard
@@ -293,7 +339,12 @@ and show a compact unavailable-checks message without a nonfunctional setup link
 `SignalTile` owns its evidence disclosure and actions. `signal-evidence.ts`
 constructs status, tooltip and recorded counts; `SignalBreakdown` renders
 reviewer/comment portraits and signal-specific summaries, and `BuildEvidence`
-renders recorded pipeline/source links.
+renders recorded pipeline/source links. The ADO comments signal offers a
+confirmed request to the directly linked agent only when recorded active
+threads contain comments; stale feedback disables it. The provider rechecks
+the recorded association and head before submission, and the agent must
+recheck the live PR. An accepted message does not establish that feedback was
+addressed.
 `PullRequestPanel` renders the selected PR's status, conflict action and signal
 grid without owning its caller's tab selection. Its native root accepts the
 caller's tab-panel attributes, while evidence/action IDs are generated internally.
@@ -323,14 +374,13 @@ The model, PR evidence, HTTP server and body parser, snapshot persistence,
 refresh coordinator, request scheduler, avatar cache, activity calendars,
 native discovery, conversation grouping, PR status, auto-complete, project
 and work-item fetching, fix and estimate helpers are authored in `provider/`. The build
-typechecks and emits their committed MJS modules into the extension folder;
-CI checks that those modules match their TypeScript source. The SDK entry point remains
+typechecks and emits MJS modules into the staged distribution. The SDK entry point remains
 `.github/extensions/radar/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown
 and confirmation boundaries. This JavaScript entry point adapts the host SDK
 and remains discoverable by Copilot; ESLint's JavaScript config remains native
 to its loader. **The SDK is supplied by Copilot, never bundled or installed by
-npm.** A declaration file provides the generated model's UI-facing contracts.
+npm.** The UI imports the authored model contracts directly.
 
 `npm run check:package` copies the extension into an isolated temporary
 installation, substitutes only the SDK connection, and opens the real provider.

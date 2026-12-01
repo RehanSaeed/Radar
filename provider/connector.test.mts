@@ -48,6 +48,23 @@ test("distinguishes missing MCP tools from server failures and preserves the exa
     expect(result[1].authentication).toBe("unverified");
 });
 
+test.each([
+    ["Connection closed", false],
+    ["Request timed out", false],
+    ['MCP server "synthetic" requires authentication', true],
+])(
+    "preserves %s without misclassifying retryability",
+    async (reason, paused) => {
+        const inspect = createConnectorDiagnostics(
+            () => Promise.reject(new Error(reason)),
+            { synthetic: { serverName: "synthetic", readTools: ["read_pr"] } },
+        );
+        const [diagnostic] = await inspect(["synthetic"]);
+        expect(diagnostic.errors[0]).toContain(reason);
+        expect(diagnostic.errors[0].includes("Sign in action")).toBe(paused);
+    },
+);
+
 test.each(["repo_pull_request", "repo_repository"])(
     "retries interrupted %s reads and preserves parsed connector results",
     async (tool) => {

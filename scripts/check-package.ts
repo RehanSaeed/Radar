@@ -137,7 +137,7 @@ let hooks: ReturnType<typeof registerHooks> | undefined;
 try {
   const root =
     process.env.RADAR_PACKAGE_ROOT ??
-    fileURLToPath(new URL("../", import.meta.url));
+    fileURLToPath(new URL("../dist/radar/", import.meta.url));
   const version = z.string().regex(/^\d+\.\d+\.\d+$/);
   const catalog = z
     .object({
@@ -338,8 +338,14 @@ try {
     name: "Synthetic conversation",
     url: "ghapp://session/chat",
   };
-  const { columns, workItemRecord } =
-    await import("../.github/extensions/radar/model.mjs");
+  const { columns, workItemRecord } = z
+    .object({
+      columns: z.array(z.tuple([z.string(), z.string()])),
+      workItemRecord: z.custom<
+        typeof import("../provider/model.mjs").workItemRecord
+      >((value) => typeof value === "function"),
+    })
+    .parse(await import(pathToFileURL(join(installed, "model.mjs")).href));
   const syntheticSnapshot = {
     config: null,
     columns,
@@ -359,12 +365,19 @@ try {
         },
         sessions: [chat],
         workItemIds: [1],
+        commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+        evidence: { threads: { active: 1, other: 0 } },
         checks: Object.fromEntries(
           columns.map(([key]) => [
             key,
             {
-              color: key === "build" ? "red" : "green",
-              text: key === "build" ? "1 failed" : "Verified",
+              color: key === "build" || key === "comments" ? "red" : "green",
+              text:
+                key === "build"
+                  ? "1 failed"
+                  : key === "comments"
+                    ? "2 active comments"
+                    : "Verified",
               detail: "Synthetic evidence",
             },
           ]),
@@ -453,7 +466,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
   return denied();
 } }, tools: { execute: async ({name}) => {
-  if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:{status:"busy"}}]});
+  if(name === "get_sessions_status") return JSON.stringify({scope:"coordinated_sessions",sessions:[{id:"chat", activity:{status:"busy"}}]});
   if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
   return denied();
 }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
@@ -663,6 +676,18 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
           0,
         );
         assert.equal(await page.locator("#pr-setup").count(), 0);
+        const omittedActivity = page.getByText("Not in live status", {
+          exact: true,
+        });
+        await omittedActivity.waitFor();
+        assert.match(
+          (await omittedActivity.getAttribute("title")) || "",
+          /only this project's coordinated sessions/,
+        );
+        assert.equal(
+          await page.getByText("Working", { exact: true }).count(),
+          1,
+        );
       } finally {
         await browser.close();
       }
@@ -703,7 +728,7 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
           ) => { chat: ChatIdentity; prs: RowIdentity[] }[]
         >((value) => typeof value === "function"),
       })
-      .parse(await import("../.github/extensions/radar/model.mjs"));
+      .parse(await import(pathToFileURL(join(installed, "model.mjs")).href));
     const cards = model.groupChatPrs(freshSnapshot.groups, freshSnapshot.rows);
     assert.equal(cards.find((card) => card.chat.id === "chat")?.prs.length, 1);
     assert.equal(cards.find((card) => card.chat.id === "other")?.prs.length, 0);
@@ -1164,6 +1189,23 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
       assert.match(await page.getByRole("dialog").innerText(), /not merge it/);
       await page.keyboard.press("Escape");
       await assertCount(page.locator("dialog"), 0);
+      const reviewAction = page.getByRole("button", {
+        name: "Ask agent to address review feedback for PR #1",
+      });
+      await reviewAction.click();
+      assert.match(
+        await page.getByRole("dialog").innerText(),
+        /include replies/,
+      );
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await assertCount(page.locator("dialog"), 0);
+      assert.equal(
+        await reviewAction.evaluate(
+          (element) => element === document.activeElement,
+        ),
+        true,
+        "Cancelling review feedback restores focus",
+      );
       await page
         .getByRole("button", { name: "Turn on auto-complete for PR #1" })
         .click();
@@ -1295,43 +1337,119 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         document.documentElement.style.zoom = "100%";
       });
       await page.setViewportSize({ width: 1280, height: 900 });
-      await nav
+      const motionPage = await browser.newPage();
+      motionPage.on("pageerror", (error) => errors.push(error.message));
+      await motionPage.goto(opened.url);
+      const motionNav = motionPage.getByRole("navigation", {
+        name: "Page navigation",
+      });
+      const refreshed = motionPage.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/refresh",
+      );
+      await motionNav
         .getByRole("button", { name: "Refresh now", exact: true })
         .click();
-      const working = page.getByRole("progressbar", {
+      await refreshed;
+      await motionNav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .waitFor();
+      const working = motionPage.getByRole("progressbar", {
         name: /Chat is working/,
       });
       await working.waitFor();
       await working.evaluate((element) => {
         element.scrollIntoView({ block: "center", behavior: "instant" });
       });
-      const sampleMotion = () =>
-        working.evaluate(async (element) => {
-          const samples: string[] = [];
-          for (let index = 0; index < 24; index++) {
-            await new Promise((resolve) => setTimeout(resolve, 100));
-            samples.push(
-              [...element.children]
-                .map((dot) => {
-                  const style = getComputedStyle(dot);
-                  return style.opacity + ":" + style.transform;
-                })
-                .join(","),
+      // Use a fresh page without the tooltip test's virtual clock.
+      await motionPage.emulateMedia({ reducedMotion: "no-preference" });
+      const motionBounds = await working.boundingBox();
+      assert.ok(motionBounds, "Working must have a rendered indicator");
+      assert.equal(
+        motionBounds.width,
+        16,
+        "Working retains its small footprint",
+      );
+      assert.equal(
+        motionBounds.height,
+        16,
+        "Working retains its small footprint",
+      );
+      const sampleMotion = async (preference: "normal" | "reduced") => {
+        const samples = new Set<string>();
+        if (process.env.RADAR_MOTION_FRAMES) {
+          await mkdir(process.env.RADAR_MOTION_FRAMES, { recursive: true });
+          await motionPage.screenshot({
+            path: join(
+              process.env.RADAR_MOTION_FRAMES,
+              `${preference}-context.png`,
+            ),
+            fullPage: true,
+          });
+        }
+        for (
+          let index = 0;
+          index < (preference === "normal" ? 24 : 4);
+          index++
+        ) {
+          const image = await working.screenshot({ animations: "allow" });
+          samples.add(image.toString("base64"));
+          if (process.env.RADAR_MOTION_FRAMES) {
+            await writeFile(
+              join(
+                process.env.RADAR_MOTION_FRAMES,
+                `${preference}-${String(index).padStart(2, "0")}.png`,
+              ),
+              image,
             );
           }
-          return new Set(samples).size;
-        });
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        return samples.size;
+      };
       assert.equal(
-        await nav.getByRole("switch").getAttribute("aria-checked"),
+        await motionNav.getByRole("switch").getAttribute("aria-checked"),
         "false",
       );
-      const motionSamples = await sampleMotion();
+      const motionSamples = await sampleMotion("normal");
       assert.ok(
-        motionSamples > 1,
-        "Fresh Working dots must visibly move even when automatic refresh is off",
+        motionSamples > 4,
+        `Rendered Working pixels must change over time even when automatic refresh is off; captured ${String(motionSamples)} distinct frames`,
       );
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      assert.equal(await sampleMotion(), 1, "Reduced motion keeps dots still");
+      const dotOrder = await working.evaluate((element) => {
+        const dots = [...element.children];
+        const animations = dots.map((dot) => dot.getAnimations()[0]);
+        const visibleOrders: (string | null)[][] = [];
+        for (const time of [800, 1480, 1740, 1980, 2300]) {
+          for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = time;
+          }
+          visibleOrders.push(
+            dots
+              .filter((dot) => Number(getComputedStyle(dot).opacity) > 0.99)
+              .map((dot) => dot.getAttribute("data-order")),
+          );
+        }
+        for (const animation of animations) animation.play();
+        return visibleOrders;
+      });
+      assert.deepEqual(
+        dotOrder,
+        [
+          ["6", "7", "4", "5", "2", "3", "0", "1"],
+          ["6", "7", "4", "5", "2", "3", "0", "1"],
+          ["6", "7", "4", "5"],
+          ["7"],
+          [],
+        ],
+        "The reference fills completely, holds, then empties bottom-to-top before refilling",
+      );
+      await motionPage.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(
+        await sampleMotion("reduced"),
+        1,
+        "Reduced motion keeps dots still",
+      );
       assert.equal(
         await working
           .locator("span")
@@ -1399,6 +1517,74 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
       await page.evaluate(() => {
         document.documentElement.style.zoom = "100%";
       });
+      process.stdout.write(
+        `Working rendered motion: ${String(motionSamples)} distinct normal-motion frames; reduced-motion pixels stay still.\n`,
+      );
+      await motionPage.close();
+      const layoutPage = await browser.newPage({
+        viewport: { width: 320, height: 900 },
+      });
+      try {
+        const zeroItem = {
+          ...syntheticSnapshot.workItems[0],
+          originalEstimate: 0,
+          completedWork: 0,
+          remainingWork: 0,
+        };
+        await layoutPage.route("**/state", (route) =>
+          route.fulfill({
+            json: { ...syntheticSnapshot, workItems: [zeroItem] },
+          }),
+        );
+        await layoutPage.goto(opened.url);
+        const section = layoutPage.locator(".linked-work-summary");
+        const badge = section.locator(".work-mosaic__missing .work-link");
+        await badge.waitFor();
+        assert.equal(await section.locator(".work-mosaic__grid").count(), 0);
+        assert.match(await badge.innerText(), /#1\s*·\s*0/);
+        assert.match(
+          await section.locator(".linked-work-summary__values").innerText(),
+          /0\s*\(remaining\)\s*\/\s*0\s*\(total\)/,
+        );
+        const layout = await section.evaluate((element) => {
+          const mosaic = element.querySelector(".work-mosaic");
+          const badge = element.querySelector(".work-link");
+          const totals = element.querySelector(".linked-work-summary__totals");
+          if (!mosaic || !badge || !totals)
+            throw new Error("Missing work summary elements");
+          const sectionBox = element.getBoundingClientRect();
+          const badgeBox = badge.getBoundingClientRect();
+          const totalsBox = totals.getBoundingClientRect();
+          return {
+            topGap: badgeBox.top - sectionBox.top,
+            rowGap: totalsBox.top - badgeBox.bottom,
+            aligned: Math.abs(badgeBox.left - sectionBox.left) < 1,
+            border: getComputedStyle(badge).borderTopColor,
+            frame: badge.querySelector(".work-link__type-frame") !== null,
+            overflow: element.scrollWidth > element.clientWidth,
+          };
+        });
+        assert.ok(layout.topGap <= 14, "No extra gap above a standalone badge");
+        assert.ok(layout.rowGap <= 13, "No excessive gap before totals");
+        assert.equal(
+          layout.aligned,
+          true,
+          "Work and totals share the card inset",
+        );
+        assert.equal(layout.border, "rgba(0, 0, 0, 0)");
+        assert.equal(layout.frame, true);
+        assert.equal(layout.overflow, false);
+        await layoutPage.emulateMedia({ forcedColors: "active" });
+        assert.notEqual(
+          await badge.evaluate(
+            (element) => getComputedStyle(element).borderTopColor,
+          ),
+          "rgba(0, 0, 0, 0)",
+          "Badge retains an outline in forced colors",
+        );
+      } finally {
+        await layoutPage.close();
+      }
       await page.route("**/state", (route) =>
         route.fulfill({
           json: { ...syntheticSnapshot, rows: [], workItems: [] },
@@ -1455,11 +1641,24 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         route.fulfill({ json: portraitSnapshot }),
       );
       let avatarUnavailable = true;
+      let browserAuthentication = false;
       await avatarPage.route("**/avatar?**", async (route) => {
         if (avatarUnavailable)
           await route.fulfill({
             status: 503,
             json: { error: "Synthetic temporary avatar failure" },
+          });
+        else if (
+          browserAuthentication &&
+          !new URL(route.request().url()).searchParams.has("cacheOnly") &&
+          route.request().method() === "GET"
+        )
+          await route.fulfill({
+            status: 500,
+            json: {
+              error:
+                "Azure CLI token acquisition failed (exit 1). Please run 'az login'. Existing sign-in was not changed; no failed photo is cached.",
+            },
           });
         else await route.continue();
       });
@@ -1486,6 +1685,37 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
           .count(),
         0,
       );
+      browserAuthentication = true;
+      const browserSource =
+        "https://dev.azure.com/example/_api/_common/identityImage?id=synthetic";
+      for (const row of portraitSnapshot.rows)
+        row.reviewers[0].avatarUrl = browserSource;
+      await writeFile(
+        join(workspace, "radar-dashboards", "synthetic-avatar.json"),
+        JSON.stringify(portraitSnapshot),
+      );
+      await avatarPage.route(browserSource, (route) =>
+        route.fulfill({ contentType: "image/png", body: image }),
+      );
+      const authorization = avatarPage.waitForResponse(
+        (response) =>
+          response.url().includes("browser=true") &&
+          response.request().method() === "POST",
+      );
+      await avatarPage.reload();
+      assert.equal((await authorization).status(), 200);
+      const browserAvatar = avatarPage.locator(".person-avatar__image").first();
+      await browserAvatar.waitFor();
+      await browserAvatar.evaluate(async (element) => {
+        if (!(element instanceof HTMLImageElement))
+          throw new Error(
+            "The browser-authenticated portrait must be an image.",
+          );
+        await element.decode();
+        if (element.naturalWidth !== 1 || element.naturalHeight !== 1)
+          throw new Error("The browser-authenticated portrait did not decode.");
+      });
+      assert.equal(await browserAvatar.getAttribute("src"), browserSource);
       assert.deepEqual(avatarErrors, []);
       await avatarPage.close();
     } finally {

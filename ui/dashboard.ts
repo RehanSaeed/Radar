@@ -130,7 +130,10 @@ export const useDashboard = () => {
       activityFreshness.value =
         "Chat activity: checked every 2s · last observed " +
         new Date(next.observedAt).toLocaleTimeString() +
-        ". Animated dots indicate working, not percentage complete.";
+        (next.scope === "coordinated_sessions"
+          ? ". The host reports only this project's coordinated sessions; other chats may have no live status."
+          : ".") +
+        " Animated dots indicate working, not percentage complete.";
     } catch (error) {
       if (isDisposed()) return;
       activity.value = undefined;

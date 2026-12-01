@@ -72,11 +72,18 @@ export function createConnectorDiagnostics(
                             : [],
                     };
                 } catch (error) {
+                    const reason = errorMessage(error);
+                    const guidance =
+                        /authentication|sign.in|unauthorized|\b401\b/i.test(
+                            reason,
+                        )
+                            ? "Use this server's Sign in action in Customize > Installed or the project's Repository customizations > MCP servers."
+                            : "Check this server in Customize > Installed or the project's Repository customizations > MCP servers.";
                     return {
                         serverName: dependency.serverName,
                         authentication: "unverified",
                         errors: [
-                            `${dependency.serverName} MCP tool discovery failed: ${errorMessage(error)}. Check this server in Customize > Installed or the project's Repository customizations > MCP servers; use its Sign in action if authentication is requested.`,
+                            `${dependency.serverName} MCP tool discovery failed: ${reason}. ${guidance}`,
                         ],
                     };
                 }

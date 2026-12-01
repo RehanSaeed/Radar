@@ -16,7 +16,7 @@ export default defineConfig({
     viteSingleFile(),
   ],
   build: {
-    outDir: "../.github/extensions/radar/web",
+    outDir: "../dist/radar/.github/extensions/radar/web",
     emptyOutDir: true,
     sourcemap: false,
   },

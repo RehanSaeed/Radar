@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { prUrl, refreshSelection } from "../.github/extensions/radar/model.mjs";
+import { prUrl, refreshSelection } from "./model.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 
 const repository = {
