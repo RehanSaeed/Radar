@@ -97,6 +97,13 @@ const dependenciesSchema = z.object({
     serverName: z.string(),
     readTools: z.array(z.string()),
   }),
+  diagnostics: z.array(
+    z.object({
+      serverName: z.string(),
+      authentication: z.literal("unverified"),
+      errors: z.array(z.string()),
+    }),
+  ),
 });
 
 // Exercise only an isolated copy, never the user's installed extension or state.
@@ -383,7 +390,7 @@ try {
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "self", rpc: { mcp: { callTool: async ({serverName, toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "self", rpc: { mcp: { listTools: async ({serverName}) => ({tools: (serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name}))}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (!preview && serverName === "github") {
     const mock = globalThis.__radarGithubMock;
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
@@ -557,13 +564,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       "get_me",
       "pull_request_read",
     ]);
+    assert.ok(
+      dependencies.diagnostics.every((result) => result.errors.length === 0),
+    );
     assert.ok(refresh);
     assert.ok(configure);
     assert.ok(getSnapshot);
     const initial = providerResultSchema.parse(
       await refresh.handler({ instanceId: "fresh-test" }),
     );
-    assert.deepEqual(initial.errors, []);
+    assert.equal(initial.errors.length, 1);
+    assert.match(initial.errors[0] || "", /PR discovery incomplete.*2 chat/);
     assert.deepEqual(initial.rows, []);
     assert.equal(initial.groups?.[0]?.chats.length, 2);
     if (process.argv.includes("--browser")) {
@@ -573,6 +584,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(freshPanel.url);
         await page.getByText("No linked PR data").first().waitFor();
+        await page.getByText(/PR discovery incomplete for/).waitFor();
         assert.equal(await page.locator("#pr-setup").getAttribute("open"), "");
         assert.match(
           await page.locator("#pr-setup").innerText(),
@@ -598,7 +610,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     const configured = providerResultSchema.parse(
       await refresh.handler({ instanceId: "fresh-test" }),
     );
-    assert.deepEqual(configured.errors, []);
+    assert.equal(configured.errors.length, 1);
+    assert.match(configured.errors[0] || "", /PR discovery incomplete.*1 chat/);
     assert.equal(configured.rows[0]?.title, "Synthetic configured PR");
     const freshSnapshot = providerSnapshotSchema.parse(
       await getSnapshot.handler({ instanceId: "fresh-test" }),
@@ -690,7 +703,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     const githubInitial = providerResultSchema.parse(
       await refresh.handler({ instanceId: "github-test" }),
     );
-    assert.deepEqual(githubInitial.errors, []);
+    assert.equal(githubInitial.errors.length, 1);
+    assert.match(
+      githubInitial.errors[0] || "",
+      /PR discovery incomplete.*1 chat/,
+    );
     assert.equal(githubInitial.rows[0]?.title, "Synthetic GitHub PR");
     assert.equal(globalThis.__radarGithubMock.calls, 1);
     await refresh.handler({ instanceId: "github-test" });
