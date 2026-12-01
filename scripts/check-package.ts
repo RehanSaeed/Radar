@@ -1194,7 +1194,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         /Synthetic conversation/,
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await assertCount(page.locator("dialog"), 0);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
       const work = page.locator(".work-mosaic .work-link");
       await work.focus();
       const evidence = page.getByRole("dialog", {
@@ -1253,7 +1253,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page.getByRole("dialog").waitFor();
       assert.match(await page.getByRole("dialog").innerText(), /not merge it/);
       await page.keyboard.press("Escape");
-      await assertCount(page.locator("dialog"), 0);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
       const reviewAction = page.getByRole("button", {
         name: "Ask agent to address review feedback for PR #1",
       });
@@ -1263,7 +1263,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         /include replies/,
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await assertCount(page.locator("dialog"), 0);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
       assert.equal(
         await reviewAction.evaluate(
           (element) => element === document.activeElement,
@@ -1280,7 +1280,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         /may merge this PR automatically/,
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await assertCount(page.locator("dialog"), 0);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
       await page.evaluate(() => {
         window.scrollTo({ top: 0, behavior: "instant" });
       });
