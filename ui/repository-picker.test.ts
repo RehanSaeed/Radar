@@ -25,7 +25,7 @@ it("shows configured repositories with named provider icons without account call
   expect(panel.findAll('input[type="radio"]')).toHaveLength(2);
   expect(panel.find('svg[aria-label="GitHub"]').exists()).toBe(true);
   expect(panel.find('svg[aria-label="Azure DevOps"]').exists()).toBe(true);
-  await panel.get("#repositorySearch").setValue("Project");
+  await panel.get('input[type="search"]').setValue("Project");
   expect(panel.findAll('input[type="radio"]')).toHaveLength(1);
   expect(fetcher).not.toHaveBeenCalled();
 });
@@ -54,7 +54,7 @@ it("searches both providers, appends continuation results and emits the chosen U
   const panel = mount(RepositoryPicker, {
     props: { modelValue: "", repositories: [] },
   });
-  await panel.get("#repositorySearch").setValue("app");
+  await panel.get('input[type="search"]').setValue("app");
   await panel.get("form").trigger("submit");
   await flushPromises();
   expect(fetcher).toHaveBeenNthCalledWith(
@@ -117,7 +117,7 @@ it("keeps the successful provider visible when the other fails, and does not app
   );
   await panel.get("form").trigger("submit");
   expect(pending).toHaveLength(2);
-  await panel.get("#repositorySearch").setValue("new query");
+  await panel.get('input[type="search"]').setValue("new query");
   pending[0](Response.json({ repositories: [github], cursor: null }));
   pending[1](Response.json({ repositories: [ado], cursor: null }));
   await flushPromises();

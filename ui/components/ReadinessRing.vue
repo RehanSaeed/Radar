@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
-import { readinessArcs } from "../../.github/extensions/scheduling-work/model.mjs";
+import { readinessArcs } from "../../provider/model.mjs";
 import type { Color, Tooltip } from "../contracts";
 import { vTooltip } from "../tooltip";
 const props = defineProps<{
@@ -75,7 +75,7 @@ const mask = computed(() =>
     </text>
   </svg>
 </template>
-<style>
+<style scoped>
 .readiness-ring {
   inline-size: 5.75rem;
   block-size: 5.75rem;

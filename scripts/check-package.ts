@@ -1,0 +1,1383 @@
+import assert from "node:assert/strict";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { registerHooks } from "node:module";
+import { tmpdir } from "node:os";
+import { basename, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type { Locator } from "@playwright/test";
+import { z } from "zod";
+
+type SyntheticMock = { calls: number; throttle: boolean };
+
+declare global {
+  var __radarPackageCanvas: unknown;
+  var __radarGithubMock: SyntheticMock;
+  var __radarAdoMock: SyntheticMock;
+}
+
+const canvasInput = z.object({
+  instanceId: z.string(),
+  input: z.object({ dashboardId: z.string() }),
+});
+const openedSchema = z.object({ title: z.string(), url: z.string() });
+const canvasSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  icon: z.string(),
+  open: z.custom<(input: z.infer<typeof canvasInput>) => unknown>(
+    (value) => typeof value === "function",
+  ),
+  onClose: z.custom<(input: { instanceId: string }) => unknown>(
+    (value) => typeof value === "function",
+  ),
+  actions: z.array(
+    z.object({
+      name: z.string(),
+      handler: z.custom<(input?: unknown) => Promise<unknown>>(
+        (value) => typeof value === "function",
+      ),
+    }),
+  ),
+});
+const snapshotSchema = z.object({
+  groups: z.array(z.object({ name: z.string() })),
+  config: z.object({ title: z.string() }).nullable(),
+});
+const providerResultSchema = z.object({
+  errors: z.array(z.string()),
+  rows: z.array(
+    z.object({
+      title: z.string(),
+      url: z.string().optional(),
+      sessions: z
+        .array(
+          z.object({
+            id: z.string().nullable().optional(),
+            url: z.string().nullable().optional(),
+          }),
+        )
+        .optional(),
+      stale: z.boolean().optional(),
+      scope: z.object({ account: z.string().optional() }).optional(),
+      observedAt: z.string().optional(),
+    }),
+  ),
+  groups: z
+    .array(
+      z.object({
+        name: z.string(),
+        url: z.string().nullish(),
+        chats: z.array(z.unknown()),
+      }),
+    )
+    .optional(),
+  nextRefreshAt: z.number().optional(),
+});
+const providerSnapshotSchema = providerResultSchema.extend({
+  groups: z.array(
+    z.object({
+      id: z.string(),
+      chats: z.array(
+        z.object({
+          id: z.string().nullable().optional(),
+          url: z.string().nullable().optional(),
+        }),
+      ),
+    }),
+  ),
+  config: z.object({ title: z.string() }).nullable().optional(),
+});
+const dependenciesSchema = z.object({
+  azureDevops: z.object({
+    serverName: z.string(),
+    readTools: z.array(z.string()),
+  }),
+  github: z.object({
+    serverName: z.string(),
+    readTools: z.array(z.string()),
+  }),
+  diagnostics: z.array(
+    z.object({
+      serverName: z.string(),
+      authentication: z.literal("unverified"),
+      errors: z.array(z.string()),
+    }),
+  ),
+});
+
+// Exercise only an isolated copy, never the user's installed extension or state.
+const temporary = await mkdtemp(join(tmpdir(), "radar-package-"));
+const installed = join(temporary, "radar");
+const workspace = join(temporary, "artifacts");
+const preview = process.argv.includes("--preview");
+process.env.GH_CONFIG_DIR = join(temporary, "github");
+process.env.AZURE_CONFIG_DIR = join(temporary, "azure");
+for (const key of [
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_ENTERPRISE_TOKEN",
+])
+  Reflect.deleteProperty(process.env, key);
+let canvas: z.infer<typeof canvasSchema> | undefined;
+let opened: z.infer<typeof openedSchema> | undefined;
+let fresh: z.infer<typeof openedSchema> | undefined;
+let githubPanel: z.infer<typeof openedSchema> | undefined;
+let avatarPanel: z.infer<typeof openedSchema> | undefined;
+let hooks: ReturnType<typeof registerHooks> | undefined;
+try {
+  const root =
+    process.env.RADAR_PACKAGE_ROOT ??
+    fileURLToPath(new URL("../", import.meta.url));
+  const version = z.string().regex(/^\d+\.\d+\.\d+$/);
+  const catalog = z
+    .object({
+      name: z.literal("radar-marketplace"),
+      owner: z.object({ name: z.string().min(1) }),
+      metadata: z.object({ version }),
+      plugins: z.tuple([
+        z.object({
+          name: z.literal("radar"),
+          version,
+          source: z.string(),
+        }),
+      ]),
+    })
+    .parse(
+      JSON.parse(
+        await readFile(
+          join(root, ".github", "plugin", "marketplace.json"),
+          "utf8",
+        ),
+      ),
+    );
+  const source = resolve(root, catalog.plugins[0].source);
+  assert.equal(
+    relative(root, source),
+    ".github",
+    "Catalog paths resolve from the repository root, not the catalog directory",
+  );
+  const plugin = z
+    .object({
+      name: z.literal("radar"),
+      version,
+      extensions: z.tuple([z.literal("./extensions")]),
+    })
+    .parse(JSON.parse(await readFile(join(source, "plugin.json"), "utf8")));
+  assert.equal(plugin.version, catalog.plugins[0].version);
+  assert.equal(plugin.version, catalog.metadata.version);
+  await cp(join(source, plugin.extensions[0], "radar"), installed, {
+    recursive: true,
+    filter: (path) => !path.endsWith(".test.mjs") && !path.endsWith(".d.mts"),
+  });
+  assert.ok(!(await readdir(installed)).includes("node_modules"));
+  const github = z
+    .object({
+      readGithubActivity: z.custom<
+        (
+          env: Record<string, string>,
+          query: (text: string) => Promise<unknown>,
+        ) => unknown
+      >((value) => typeof value === "function"),
+    })
+    .parse(
+      (await import(
+        pathToFileURL(join(installed, "github.mjs")).href
+      )) as unknown,
+    );
+  const activity = z
+    .object({
+      sources: z.array(z.object({ organization: z.string() })),
+    })
+    .parse(
+      await github.readGithubActivity({}, (text) =>
+        Promise.resolve(
+          text.includes("organization(login:")
+            ? {
+                org0: {
+                  id: "org",
+                  login: "synthetic",
+                  url: "https://example.test/org",
+                },
+              }
+            : {
+                viewer: {
+                  login: "synthetic",
+                  url: "https://example.test/user",
+                  org0: {
+                    restrictedContributionsCount: 0,
+                    contributionCalendar: { weeks: [] },
+                  },
+                },
+              },
+        ),
+      ),
+    );
+  assert.equal(activity.sources[0]?.organization, "synthetic");
+  const avatars = z
+    .object({
+      createAvatarCache: z.custom<
+        (
+          directory: string,
+          fetchImage: (
+            source: string,
+            options?: RequestInit,
+          ) => Promise<Response>,
+        ) => (source: string) => Promise<unknown>
+      >((value) => typeof value === "function"),
+    })
+    .parse(
+      (await import(
+        pathToFileURL(join(installed, "avatars.mjs")).href
+      )) as unknown,
+    );
+  const image = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP9sAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const cache = avatars.createAvatarCache(join(temporary, "avatar-cache"), () =>
+    Promise.resolve(
+      new Response(image, { headers: { "content-type": "image/png" } }),
+    ),
+  );
+  const cached = z
+    .object({ content: z.string(), type: z.string() })
+    .parse(await cache("https://avatars.githubusercontent.com/u/123"));
+  assert.equal(cached.type, "image/png");
+  assert.deepEqual(Buffer.from(cached.content, "base64"), image);
+  const estimates = z
+    .object({
+      deliverChatRequest: z.custom<
+        (
+          request: {
+            chat: { id: string; url: string; name: string };
+            message: string;
+          },
+          execute: (input: {
+            session_id: string | undefined;
+            message: string;
+            delivery_mode: "immediate";
+          }) => Promise<unknown>,
+        ) => unknown
+      >((value) => typeof value === "function"),
+    })
+    .parse(
+      (await import(
+        pathToFileURL(join(installed, "estimates.mjs")).href
+      )) as unknown,
+    );
+  const delivery = z.object({ status: z.string() }).parse(
+    await estimates.deliverChatRequest(
+      {
+        chat: {
+          id: "synthetic",
+          url: "ghapp://session/synthetic",
+          name: "Synthetic",
+        },
+        message: "Synthetic request",
+      },
+      () =>
+        Promise.resolve({
+          resultType: "success",
+          textResultForLlm: '{"status":"accepted"}',
+        }),
+    ),
+  );
+  assert.equal(delivery.status, "submitted");
+  const fixes = z
+    .object({
+      fixAvailable: z.custom<
+        (row: { status: string; mergeStatus: string }, kind: string) => unknown
+      >((value) => typeof value === "function"),
+    })
+    .parse(
+      (await import(
+        pathToFileURL(join(installed, "fixes.mjs")).href
+      )) as unknown,
+    );
+  assert.equal(
+    fixes.fixAvailable(
+      { status: "Active", mergeStatus: "conflicts" },
+      "conflicts",
+    ),
+    true,
+  );
+  for (const entry of await readdir(installed, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (entry.isFile()) {
+      const path = join(entry.parentPath, entry.name);
+      assert.ok(
+        (await stat(path)).size < 1_000_000,
+        `Installer's per-file limit: ${path}`,
+      );
+    }
+  }
+  const html = await readFile(join(installed, "web", "index.html"), "utf8");
+  assert.ok(Buffer.byteLength(html) < 1_000_000, "Installer's per-file limit");
+  assert.match(html, /__REQUEST_TOKEN__/);
+  assert.match(html, /__ESTIMATE_MESSAGING_AVAILABLE__/);
+  assert.doesNotMatch(
+    html,
+    /<script[^>]+src=|<link[^>]+(?:href=.*\.css|rel="modulepreload")|@microsoft\/copilot-sdk|sourceMappingURL/,
+  );
+  assert.doesNotMatch(html, /localhost:5173|\/@vite|\/main\.ts/);
+  await mkdir(join(workspace, "radar-dashboards"), { recursive: true });
+  const chat = {
+    id: "chat",
+    name: "Synthetic conversation",
+    url: "ghapp://session/chat",
+  };
+  const { columns, workItemRecord } =
+    await import("../.github/extensions/radar/model.mjs");
+  const syntheticSnapshot = {
+    config: null,
+    columns,
+    rows: [
+      {
+        id: 1,
+        title: "Synthetic change",
+        url: "https://example.test/pr/1",
+        status: "Active",
+        mergeStatus: "conflicts",
+        head: "synthetic-revision",
+        scope: {
+          provider: "ado",
+          organization: "activity",
+          project: "project",
+          repository: "repo",
+        },
+        sessions: [chat],
+        workItemIds: [1],
+        checks: Object.fromEntries(
+          columns.map(([key]) => [
+            key,
+            {
+              color: key === "build" ? "red" : "green",
+              text: key === "build" ? "1 failed" : "Verified",
+              detail: "Synthetic evidence",
+            },
+          ]),
+        ),
+      },
+    ],
+    workItems: [
+      workItemRecord(
+        {
+          id: 1,
+          fields: {
+            "System.Title": "Synthetic work item",
+            "System.WorkItemType": "Synthetic task",
+            "System.State": "Active",
+            "System.TeamProject": "synthetic",
+            "Microsoft.VSTS.Scheduling.OriginalEstimate": 4,
+            "Microsoft.VSTS.Scheduling.CompletedWork": 2,
+            "Microsoft.VSTS.Scheduling.RemainingWork": 2,
+          },
+        },
+        "synthetic",
+      ),
+    ],
+    errors: [],
+    autoRefreshEnabled: false,
+    groups: [
+      {
+        id: "synthetic",
+        name: "Synthetic group",
+        kind: "Coordinator",
+        chats: preview
+          ? [
+              chat,
+              {
+                id: "unlinked",
+                name: "Synthetic unlinked chat",
+                url: "ghapp://session/unlinked",
+              },
+            ]
+          : [chat],
+      },
+    ],
+  };
+  await writeFile(
+    join(workspace, "radar-dashboards", "synthetic.json"),
+    JSON.stringify(syntheticSnapshot),
+  );
+  await avatars.createAvatarCache(
+    join(workspace, "radar-dashboards", "avatar-cache"),
+    () =>
+      Promise.resolve(
+        new Response(image, { headers: { "content-type": "image/png" } }),
+      ),
+  )("https://avatars.githubusercontent.com/u/123");
+  const mergedPrs = [0, 1, 150, 300].map((daysAgo, index) => ({
+    pullRequestId: index + 10,
+    title: `Synthetic merged PR ${String(index + 1)}`,
+    status: "completed",
+    closedDate: new Date(Date.now() - daysAgo * 86400000).toISOString(),
+    createdBy: { id: index % 2 ? "synthetic-other" : "synthetic-mine" },
+  }));
+  const sdk = `export const createCanvas = value => value;
+export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
+const preview = ${JSON.stringify(preview)};
+const mergedPrs = ${JSON.stringify(mergedPrs)};
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: (serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name}))}), callTool: async ({serverName, toolName, arguments: args}) => {
+  if (toolName === "core_list_projects") return {structuredContent:args.skip ? [] : [{name:"project"}]};
+  if (toolName === "repo_repository" && args.action === "list" && args.project === "project") return {structuredContent:["repo","repo-two"].filter(name => name.includes(args.repoNameFilter || "")).map(name => ({name,webUrl:"https://dev.azure.com/activity/project/_git/" + name}))};
+  if (toolName === "repo_repository" && args.action === "get" && args.orgName === "activity" && args.project === "project" && ["repo","repo-two"].includes(args.repositoryNameOrId)) return {structuredContent:{id:args.repositoryNameOrId === "repo" ? "11111111-1111-4111-8111-111111111111" : "33333333-3333-4333-8333-333333333333",name:args.repositoryNameOrId,projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
+  if (toolName === "repo_pull_request" && args.action === "list" && args.orgName === "activity" && args.project === "22222222-2222-4222-8222-222222222222" && ["11111111-1111-4111-8111-111111111111","33333333-3333-4333-8333-333333333333"].includes(args.repositoryId)) return {structuredContent:mergedPrs.filter(pr => !args.createdByMe || pr.createdBy.id === "synthetic-mine").slice(args.skip, args.skip + args.top)};
+  if (!preview && serverName === "github") {
+    const mock = globalThis.__radarGithubMock;
+    if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
+    if (toolName === "pull_request_read" && args.method === "get" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,mergeable_state:"unknown",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+    return denied();
+  }
+  if (preview || args.orgName !== "synthetic") return denied();
+  globalThis.__radarAdoMock.calls++;
+  if (globalThis.__radarAdoMock.throttle) { const error = new Error("429 throttled"); error.headers = {"retry-after":"120"}; throw error; }
+  if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
+  if (args.project !== "22222222-2222-4222-8222-222222222222") throw new Error("Synthetic PR reads require a resolved project ID.");
+  if (toolName !== "pipelines_build" && args.repositoryId !== "11111111-1111-4111-8111-111111111111") throw new Error("Synthetic PR reads require a resolved repository ID.");
+  if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[],workItemRefs:[]}};
+  if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[]};
+  if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
+  return denied();
+} }, tools: { execute: async ({name}) => {
+  if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:{status:"busy"}}]});
+  if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
+  return denied();
+}, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
+  globalThis.__radarGithubMock = { calls: 0, throttle: false };
+  globalThis.__radarAdoMock = { calls: 0, throttle: false };
+  const githubFixture = `
+export const execFile = () => { throw new Error("Synthetic package: account operations are disabled."); };
+execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => {
+  if (command !== "gh" || args[0] !== "api") throw new Error("Synthetic package: account operations are disabled.");
+  const endpoint = args[1];
+  const names = ["synthetic/radar", "synthetic/flight"];
+  let value;
+  if (endpoint.startsWith("user/repos?")) value = endpoint.endsWith("page=1") ? names.map(full_name => ({full_name})) : [];
+  else if (endpoint === "user") value = {login:"synthetic-mine"};
+  else if (names.some(name => endpoint.startsWith("repos/" + name + "/pulls?"))) value = ${JSON.stringify(mergedPrs)}.map(pr => ({number:pr.pullRequestId,title:pr.title,updated_at:pr.closedDate,merged_at:pr.closedDate,user:{login:pr.createdBy.id}}));
+  else throw new Error("Synthetic package: account operations are disabled.");
+  return {stdout:JSON.stringify(value),stderr:""};
+};`;
+  hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (
+        specifier === "node:child_process" &&
+        context.parentURL ===
+          pathToFileURL(join(installed, "pr-activity.mjs")).href
+      )
+        return {
+          url: "data:text/javascript," + encodeURIComponent(githubFixture),
+          shortCircuit: true,
+        };
+      return specifier === "@microsoft/copilot-sdk/extension"
+        ? {
+            url: "data:text/javascript," + encodeURIComponent(sdk),
+            shortCircuit: true,
+          }
+        : next(specifier, context);
+    },
+  });
+  await import(pathToFileURL(join(installed, "extension.mjs")).href);
+  canvas = canvasSchema.parse(Reflect.get(globalThis, "__radarPackageCanvas"));
+  assert.ok(canvas, "MJS provider registers against the SDK runtime boundary");
+  assert.equal(canvas.id, "radar");
+  assert.equal(canvas.displayName, "Radar");
+  assert.equal(
+    z
+      .object({ name: z.string() })
+      .parse(
+        JSON.parse(
+          await readFile(join(installed, "copilot-extension.json"), "utf8"),
+        ) as unknown,
+      ).name,
+    "radar",
+  );
+  assert.equal(canvas.icon, "radar.png");
+  const icon = await readFile(join(installed, canvas.icon));
+  assert.equal(icon.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(icon.toString("ascii", 12, 16), "IHDR");
+  assert.equal(icon.readUInt32BE(16), 64);
+  assert.equal(icon.readUInt32BE(20), 64);
+  await canvas.open({
+    instanceId: "fresh-install",
+    input: { dashboardId: "fresh-install" },
+  });
+  try {
+    const snapshotAction = canvas.actions.find(
+      (action) => action.name === "get_snapshot",
+    );
+    assert.ok(snapshotAction);
+    const fresh = z
+      .object({
+        config: z.null(),
+        rows: z.array(z.unknown()),
+        workItems: z.array(z.unknown()),
+      })
+      .parse(await snapshotAction.handler({ instanceId: "fresh-install" }));
+    assert.equal(fresh.config, null, "A new install has no project selection");
+    assert.deepEqual(fresh.rows, []);
+    assert.deepEqual(fresh.workItems, []);
+  } finally {
+    await canvas.onClose({ instanceId: "fresh-install" });
+  }
+  opened = openedSchema.parse(
+    await canvas.open({
+      instanceId: "package-test",
+      input: { dashboardId: "synthetic" },
+    }),
+  );
+  assert.equal(opened.title, "Radar");
+  assert.match(opened.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  const response = await fetch(opened.url);
+  assert.match(
+    response.headers.get("content-security-policy") ?? "",
+    /connect-src 'self'/,
+  );
+  const served = await response.text();
+  assert.doesNotMatch(
+    served,
+    /__REQUEST_TOKEN__|__ESTIMATE_MESSAGING_AVAILABLE__/,
+  );
+  const token = served.match(/name="dashboard-token"\s+content="([^"]+)"/)?.[1];
+  assert.ok(token);
+  assert.equal((await fetch(opened.url + "state")).status, 403);
+  const state = snapshotSchema.parse(
+    (await (
+      await fetch(opened.url + "state", {
+        headers: { "X-Dashboard-Token": token },
+      })
+    ).json()) as unknown,
+  );
+  assert.equal(state.groups[0]?.name, "Synthetic group");
+  const saved = z
+    .looseObject({ config: z.unknown() })
+    .parse(
+      JSON.parse(
+        await readFile(
+          join(workspace, "radar-dashboards", "synthetic.json"),
+          "utf8",
+        ),
+      ) as unknown,
+    );
+  saved.config = { title: "Synthetic portfolio", prs: [], workItemIds: [] };
+  await writeFile(
+    join(workspace, "radar-dashboards", "synthetic.json"),
+    JSON.stringify(saved),
+  );
+  assert.equal(
+    openedSchema.parse(
+      await canvas.open({
+        instanceId: "package-test",
+        input: { dashboardId: "synthetic" },
+      }),
+    ).title,
+    "Radar",
+  );
+  const action = canvas.actions.find((item) => item.name === "get_snapshot");
+  assert.ok(action);
+  const snapshot = snapshotSchema.parse(
+    await action.handler({ instanceId: "package-test" }),
+  );
+  assert.equal(snapshot.config?.title, "Synthetic portfolio");
+  assert.equal(snapshot.groups[0]?.name, "Synthetic group");
+  assert.deepEqual(await readdir(workspace), ["radar-dashboards"]);
+  assert.equal((await fetch(opened.url + "web/index.html")).status, 403);
+  assert.equal((await fetch(opened.url + "model.mjs")).status, 403);
+  assert.equal(
+    (
+      await fetch(opened.url + "../extension.mjs", {
+        headers: { "X-Dashboard-Token": token },
+      })
+    ).status,
+    404,
+  );
+  if (!preview) {
+    const freshPanel = openedSchema.parse(
+      await canvas.open({
+        instanceId: "fresh-test",
+        input: { dashboardId: "fresh" },
+      }),
+    );
+    fresh = freshPanel;
+    const refresh = canvas.actions.find((action) => action.name === "refresh");
+    const configure = canvas.actions.find(
+      (action) => action.name === "configure",
+    );
+    const getSnapshot = canvas.actions.find(
+      (action) => action.name === "get_snapshot",
+    );
+    const dependencyAction = canvas.actions.find(
+      (action) => action.name === "get_dependencies",
+    );
+    assert.ok(dependencyAction);
+    const dependencies = dependenciesSchema.parse(
+      await dependencyAction.handler(),
+    );
+    assert.equal(dependencies.azureDevops.serverName, "azure-devops");
+    assert.ok(dependencies.azureDevops.readTools.includes("repo_pull_request"));
+    assert.equal(dependencies.github.serverName, "github");
+    assert.deepEqual(dependencies.github.readTools, [
+      "get_me",
+      "pull_request_read",
+    ]);
+    assert.ok(
+      dependencies.diagnostics.every((result) => result.errors.length === 0),
+    );
+    assert.ok(refresh);
+    assert.ok(configure);
+    assert.ok(getSnapshot);
+    const initial = providerResultSchema.parse(
+      await refresh.handler({ instanceId: "fresh-test" }),
+    );
+    assert.deepEqual(initial.errors, []);
+    assert.deepEqual(initial.rows, []);
+    assert.equal(initial.groups?.[0]?.chats.length, 2);
+    assert.equal(initial.groups[0]?.name, "Synthetic group");
+    assert.equal(initial.groups[0]?.url, "ghapp://session/parent");
+    if (process.argv.includes("--browser")) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(freshPanel.url);
+        await page
+          .getByText("No linked pull request. PR checks unavailable.")
+          .first()
+          .waitFor();
+        assert.equal(
+          await page.getByText(/PR discovery incomplete for/).count(),
+          0,
+        );
+        assert.equal(await page.locator("#pr-setup").count(), 0);
+      } finally {
+        await browser.close();
+      }
+    }
+    await configure.handler({
+      instanceId: "fresh-test",
+      input: {
+        config: {
+          title: "Synthetic",
+          organization: "synthetic",
+          project: "project",
+          repository: "repo",
+          prs: [{ id: 123, sessions: [chat] }],
+          workItemIds: [],
+        },
+      },
+    });
+    const configured = providerResultSchema.parse(
+      await refresh.handler({ instanceId: "fresh-test" }),
+    );
+    assert.deepEqual(configured.errors, []);
+    assert.equal(configured.rows[0]?.title, "Synthetic configured PR");
+    const freshSnapshot = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "fresh-test" }),
+    );
+    type ChatIdentity = { id?: string | null; url?: string | null };
+    type GroupIdentity = { id: string; chats: ChatIdentity[] };
+    type RowIdentity = {
+      url?: string;
+      sessions?: ChatIdentity[];
+    };
+    const model = z
+      .object({
+        groupChatPrs: z.custom<
+          (
+            groups: GroupIdentity[],
+            rows: RowIdentity[],
+          ) => { chat: ChatIdentity; prs: RowIdentity[] }[]
+        >((value) => typeof value === "function"),
+      })
+      .parse(await import("../.github/extensions/radar/model.mjs"));
+    const cards = model.groupChatPrs(freshSnapshot.groups, freshSnapshot.rows);
+    assert.equal(cards.find((card) => card.chat.id === "chat")?.prs.length, 1);
+    assert.equal(cards.find((card) => card.chat.id === "other")?.prs.length, 0);
+    if (process.argv.includes("--browser")) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(freshPanel.url);
+        await page.getByText("Synthetic configured PR").first().waitFor();
+        assert.equal(
+          await page
+            .getByText("No linked pull request. PR checks unavailable.")
+            .count(),
+          1,
+        );
+      } finally {
+        await browser.close();
+      }
+    }
+    const adoSnapshotPath = join(workspace, "radar-dashboards", "fresh.json");
+    const ageAdoSnapshot = async () => {
+      const current = z
+        .looseObject({ updatedAt: z.string() })
+        .parse(JSON.parse(await readFile(adoSnapshotPath, "utf8")) as unknown);
+      current.updatedAt = new Date(Date.now() - 61000).toISOString();
+      await writeFile(adoSnapshotPath, JSON.stringify(current));
+    };
+    const adoCalls = globalThis.__radarAdoMock.calls;
+    await refresh.handler({ instanceId: "fresh-test" });
+    assert.equal(globalThis.__radarAdoMock.calls, adoCalls);
+    await ageAdoSnapshot();
+    globalThis.__radarAdoMock.throttle = true;
+    await refresh.handler({ instanceId: "fresh-test" });
+    const throttledAdo = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "fresh-test" }),
+    );
+    assert.equal(throttledAdo.rows[0]?.stale, true);
+    assert.equal(throttledAdo.rows[0]?.title, "Synthetic configured PR");
+    assert.match(throttledAdo.errors.join(" "), /429 throttled/);
+    assert.ok(
+      typeof throttledAdo.nextRefreshAt === "number" &&
+        throttledAdo.nextRefreshAt > Date.now(),
+    );
+    const throttledAdoCalls = globalThis.__radarAdoMock.calls;
+    await ageAdoSnapshot();
+    const blockedAdo = providerResultSchema.parse(
+      await refresh.handler({ instanceId: "fresh-test" }),
+    );
+    assert.match(blockedAdo.errors.join(" "), /cooldown/);
+    assert.equal(globalThis.__radarAdoMock.calls, throttledAdoCalls);
+    globalThis.__radarAdoMock.throttle = false;
+    const githubFreshPanel = openedSchema.parse(
+      await canvas.open({
+        instanceId: "github-test",
+        input: { dashboardId: "github-fresh" },
+      }),
+    );
+    githubPanel = githubFreshPanel;
+    await configure.handler({
+      instanceId: "github-test",
+      input: {
+        config: {
+          title: "Synthetic GitHub",
+          provider: "github",
+          account: "selected",
+          organization: "synthetic",
+          repository: "repo",
+          prs: [],
+          workItemIds: [],
+        },
+      },
+    });
+    const githubInitial = providerResultSchema.parse(
+      await refresh.handler({ instanceId: "github-test" }),
+    );
+    assert.deepEqual(githubInitial.errors, []);
+    assert.equal(githubInitial.rows[0]?.title, "Synthetic GitHub PR");
+    assert.equal(globalThis.__radarGithubMock.calls, 1);
+    await refresh.handler({ instanceId: "github-test" });
+    assert.equal(
+      globalThis.__radarGithubMock.calls,
+      1,
+      "Cached refresh avoids another account read",
+    );
+    const githubSnapshotPath = join(
+      workspace,
+      "radar-dashboards",
+      "github-fresh.json",
+    );
+    const ageSnapshot = async () => {
+      const current = z
+        .looseObject({ updatedAt: z.string() })
+        .parse(
+          JSON.parse(await readFile(githubSnapshotPath, "utf8")) as unknown,
+        );
+      current.updatedAt = new Date(Date.now() - 61000).toISOString();
+      await writeFile(githubSnapshotPath, JSON.stringify(current));
+    };
+    if (process.argv.includes("--browser")) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(githubFreshPanel.url);
+        await page.getByText("Synthetic GitHub PR").first().waitFor();
+        assert.equal(
+          await page
+            .getByText("No linked pull request. PR checks unavailable.")
+            .count(),
+          1,
+        );
+        assert.equal(
+          await page
+            .getByRole("button", { name: /auto-complete for PR #42/ })
+            .count(),
+          0,
+        );
+      } finally {
+        await browser.close();
+      }
+    }
+    await ageSnapshot();
+    globalThis.__radarGithubMock.throttle = true;
+    await refresh.handler({ instanceId: "github-test" });
+    let githubSnapshot = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "github-test" }),
+    );
+    assert.equal(githubSnapshot.rows[0]?.stale, true);
+    assert.match(githubSnapshot.errors.join(" "), /cooldown/);
+    assert.equal(globalThis.__radarGithubMock.calls, 2);
+    await ageSnapshot();
+    await refresh.handler({ instanceId: "github-test" });
+    githubSnapshot = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "github-test" }),
+    );
+    assert.equal(githubSnapshot.rows[0]?.stale, true);
+    assert.equal(
+      globalThis.__radarGithubMock.calls,
+      2,
+      "Manual refresh respects the GitHub cooldown",
+    );
+    await configure.handler({
+      instanceId: "github-test",
+      input: {
+        config: {
+          title: "Another selected account",
+          provider: "github",
+          account: "different",
+          organization: "synthetic",
+          repository: "repo",
+          prs: [],
+          workItemIds: [],
+        },
+      },
+    });
+    globalThis.__radarGithubMock.throttle = false;
+    await refresh.handler({ instanceId: "github-test" });
+    githubSnapshot = providerSnapshotSchema.parse(
+      await getSnapshot.handler({ instanceId: "github-test" }),
+    );
+    assert.equal(githubSnapshot.rows[0]?.title, "Unable to read PR");
+    assert.equal(githubSnapshot.rows[0]?.scope?.account, "different");
+    assert.equal(githubSnapshot.rows[0]?.observedAt, undefined);
+    assert.match(githubSnapshot.errors.join(" "), /different account/);
+  }
+  if (process.argv.includes("--browser")) {
+    const { chromium } = await import("@playwright/test");
+    const assertCount = async (locator: Locator, count: number) => {
+      await locator.waitFor({
+        state: count === 0 ? "detached" : "visible",
+        timeout: 5000,
+      });
+      assert.equal(await locator.count(), count);
+    };
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(opened.url);
+      assert.equal(await page.title(), "GitHub Copilot Radar");
+      await page
+        .getByRole("navigation", { name: "Page navigation" })
+        .getByRole("link", { name: "Radar", exact: true })
+        .waitFor();
+      const nav = page.getByRole("navigation", { name: "Page navigation" });
+      await nav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .waitFor();
+      await nav.getByRole("switch").waitFor();
+      const autoRefresh = nav.getByRole("switch", {
+        name: "Automatic refresh",
+      });
+      await autoRefresh.focus();
+      const refreshHelp = page.getByRole("tooltip");
+      await refreshHelp.waitFor();
+      assert.match(await refreshHelp.innerText(), /Last refresh:/);
+      assert.match(await refreshHelp.innerText(), /one PR per minute/);
+      assert.equal(
+        await autoRefresh.getAttribute("aria-describedby"),
+        "workTooltip",
+      );
+      await page.keyboard.press("Escape");
+      await assertCount(refreshHelp, 0);
+      await autoRefresh.hover();
+      await refreshHelp.waitFor();
+      await refreshHelp.hover();
+      assert.equal(await refreshHelp.isVisible(), true);
+      if (process.env.RADAR_SCREENSHOT)
+        await page.screenshot({
+          path: process.env.RADAR_SCREENSHOT.replace(".png", "-tooltip.png"),
+        });
+      await page.keyboard.press("Escape");
+      await assertCount(refreshHelp, 0);
+      assert.equal(await page.locator("#pr-setup").count(), 0);
+      assert.equal(await page.locator(".portfolio-chart").count(), 0);
+      assert.equal(
+        await page.getByRole("heading", { level: 1 }).innerText(),
+        "Radar",
+      );
+      assert.equal(
+        await page
+          .locator("main")
+          .innerText()
+          .then((text) => text.includes("Last refresh:")),
+        false,
+      );
+      await nav.locator("img").evaluate(async (image) => {
+        if (!(image instanceof HTMLImageElement))
+          throw new Error("The Radar navigation icon must be an image.");
+        await image.decode();
+        if (!image.complete || image.naturalWidth !== 64)
+          throw new Error("The bundled Radar navigation icon did not decode.");
+      });
+      const projectsLink = nav.getByRole("link", {
+        name: "Projects & Sessions",
+        exact: true,
+      });
+      await projectsLink.focus();
+      await page.keyboard.press("Enter");
+      await projectsLink
+        .and(nav.locator('[aria-current="location"]'))
+        .waitFor();
+      assert.equal(await projectsLink.getAttribute("aria-current"), "location");
+      await page
+        .locator("#chats")
+        .getByRole("group", {
+          name: "Projects / coordination groups",
+        })
+        .waitFor();
+      const workItemsLink = nav.getByRole("link", {
+        name: "Work Items",
+        exact: true,
+      });
+      await workItemsLink.click();
+      await workItemsLink
+        .and(nav.locator('[aria-current="location"]'))
+        .waitFor();
+      assert.equal(
+        await workItemsLink.getAttribute("aria-current"),
+        "location",
+      );
+      assert.deepEqual(
+        await page.evaluate(
+          async (source) => {
+            const image = new Image();
+            image.src = source;
+            await image.decode();
+            return [image.naturalWidth, image.naturalHeight];
+          },
+          "data:image/png;base64," + icon.toString("base64"),
+        ),
+        [64, 64],
+      );
+      await page
+        .getByRole("heading", { name: "Synthetic group", exact: false })
+        .waitFor();
+      assert.equal(await page.locator(".chat-card__title").count(), 1);
+      await page
+        .getByRole("button", { name: "Search available repositories" })
+        .click();
+      const githubRepository = page.getByRole("radio", {
+        name: "GitHub synthetic/radar",
+      });
+      await githubRepository.waitFor();
+      await githubRepository.focus();
+      await page.keyboard.press("Space");
+      await page.getByRole("button", { name: "Load activity" }).click();
+      await page.getByText("1 merged PRs", { exact: false }).waitFor();
+      await page.getByLabel("Whose PRs").selectOption("all");
+      await page.getByLabel("Time interval").selectOption("12");
+      assert.equal(
+        await page.locator(".merged-activity .activity-calendar").count(),
+        0,
+      );
+      await page.getByRole("button", { name: "Load activity" }).click();
+      await page.getByText("4 merged PRs", { exact: false }).waitFor();
+      await page
+        .getByRole("radio", { name: "Azure DevOps activity/project/repo" })
+        .check();
+      await page.getByRole("button", { name: "Load activity" }).click();
+      await page.getByText("4 merged PRs", { exact: false }).waitFor();
+      await page
+        .locator(".merged-activity .activity-calendar__day")
+        .first()
+        .focus();
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: "Show latest merged" }).click();
+      await page
+        .getByRole("button", { name: "Update estimates", exact: true })
+        .click();
+      await page.getByRole("dialog").waitFor();
+      assert.match(
+        await page.getByRole("dialog").innerText(),
+        /Synthetic conversation/,
+      );
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await assertCount(page.locator("dialog"), 0);
+      const work = page.locator(".work-mosaic .work-link");
+      await work.focus();
+      const evidence = page.getByRole("dialog", {
+        name: "Synthetic work item",
+        exact: true,
+      });
+      await evidence.waitFor();
+      await page.clock.install();
+      await evidence
+        .getByRole("link", { name: "Open evidence source" })
+        .focus();
+      await page.clock.runFor(250);
+      assert.equal(
+        await evidence.isVisible(),
+        true,
+        "Evidence persists while its source link has focus",
+      );
+      await page.keyboard.press("Escape");
+      await assertCount(page.locator("#workTooltip"), 0);
+      assert.equal(
+        await work.evaluate((element) => element === document.activeElement),
+        true,
+        "Escape returns focus without reopening evidence",
+      );
+      await page.clock.resume();
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        const colors = await page.locator("body").evaluate((element) => {
+          const style = getComputedStyle(element);
+          return { background: style.backgroundColor, color: style.color };
+        });
+        assert.equal(
+          colors.background,
+          colorScheme === "dark" ? "rgb(13, 17, 23)" : "rgb(255, 255, 255)",
+        );
+        assert.notEqual(colors.color, colors.background);
+      }
+      await page.emulateMedia({
+        colorScheme: "light",
+        forcedColors: "active",
+        reducedMotion: "reduce",
+      });
+      assert.equal(await work.isVisible(), true);
+      await page.emulateMedia({
+        forcedColors: "none",
+        reducedMotion: "no-preference",
+      });
+      await page.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      });
+      await page
+        .getByRole("button", {
+          name: "Ask agent to fix broken builds for PR #1",
+        })
+        .click();
+      await page.getByRole("dialog").waitFor();
+      assert.match(await page.getByRole("dialog").innerText(), /not merge it/);
+      await page.keyboard.press("Escape");
+      await assertCount(page.locator("dialog"), 0);
+      await page
+        .getByRole("button", { name: "Turn on auto-complete for PR #1" })
+        .click();
+      await page.getByRole("dialog").waitFor();
+      assert.match(
+        await page.getByRole("dialog").innerText(),
+        /may merge this PR automatically/,
+      );
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await assertCount(page.locator("dialog"), 0);
+      await page.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      });
+      if (process.env.RADAR_SCREENSHOT)
+        await page.screenshot({
+          path: process.env.RADAR_SCREENSHOT,
+          fullPage: true,
+        });
+      await page
+        .getByRole("button", { name: "Collapse all", exact: true })
+        .click();
+      await assertCount(page.locator(".chat-card__body:visible"), 0);
+      await page
+        .getByRole("button", { name: "Expand all", exact: true })
+        .click();
+      await assertCount(page.locator(".chat-card__body:visible"), 1);
+      await page
+        .getByRole("searchbox", { name: "Filter chats and work items" })
+        .fill("no matching conversation");
+      await assertCount(page.locator(".chat-card__title"), 0);
+      await page
+        .getByRole("searchbox", { name: "Filter chats and work items" })
+        .fill("");
+      await page.getByRole("checkbox", { name: "Synthetic group" }).uncheck();
+      await assertCount(page.locator(".chat-card__title"), 0);
+      await page
+        .getByRole("button", { name: "All groups", exact: true })
+        .click();
+      await assertCount(page.locator(".chat-card__title"), 1);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await assertCount(page.locator(".chat-card__title"), 1);
+      await page.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      });
+      await page.mouse.move(0, 0);
+      await nav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .focus();
+      await refreshHelp.waitFor();
+      assert.equal(await refreshHelp.locator("h3").innerText(), "Refresh now");
+      const helpBounds = await refreshHelp.boundingBox();
+      assert.ok(
+        helpBounds &&
+          helpBounds.x >= 0 &&
+          helpBounds.x + helpBounds.width <= 390,
+      );
+      if (process.env.RADAR_SCREENSHOT)
+        await page.screenshot({
+          path: process.env.RADAR_SCREENSHOT.replace(
+            ".png",
+            "-narrow-tooltip.png",
+          ),
+        });
+      await page.keyboard.press("Escape");
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        true,
+        "The mobile page must not overflow horizontally; calendars scroll inside their frames",
+      );
+      await page.setViewportSize({ width: 640, height: 450 });
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = "200%";
+      });
+      if (
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        )
+      ) {
+        process.stdout.write(
+          JSON.stringify(
+            await page.locator("body").evaluate((element) => ({
+              scrollWidth: document.documentElement.scrollWidth,
+              viewport: window.innerWidth,
+              overflowing: [...element.querySelectorAll("*")]
+                .filter(
+                  (node) =>
+                    node.getBoundingClientRect().right > window.innerWidth,
+                )
+                .map((node) => ({
+                  tag: node.tagName,
+                  class: node.getAttribute("class"),
+                  width: node.getBoundingClientRect().width,
+                }))
+                .slice(0, 20),
+            })),
+            null,
+            2,
+          ) + "\n",
+        );
+        if (process.env.RADAR_SCREENSHOT)
+          await page.screenshot({
+            path: process.env.RADAR_SCREENSHOT.replace(".png", "-zoom.png"),
+            fullPage: true,
+          });
+      }
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        true,
+        "200% zoom must reflow without horizontal page overflow",
+      );
+      await autoRefresh.focus();
+      await refreshHelp.waitFor();
+      const zoomHelpBounds = await refreshHelp.boundingBox();
+      assert.ok(
+        zoomHelpBounds &&
+          zoomHelpBounds.x >= 0 &&
+          zoomHelpBounds.x + zoomHelpBounds.width <= 640,
+        "Zoomed refresh help must fit the viewport: " +
+          JSON.stringify(zoomHelpBounds),
+      );
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = "100%";
+      });
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await nav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .click();
+      const working = page.getByRole("progressbar", {
+        name: /Chat is working/,
+      });
+      await working.waitFor();
+      await working.evaluate((element) => {
+        element.scrollIntoView({ block: "center", behavior: "instant" });
+      });
+      const sampleMotion = () =>
+        working.evaluate(async (element) => {
+          const samples: string[] = [];
+          for (let index = 0; index < 24; index++) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            samples.push(
+              [...element.children]
+                .map((dot) => {
+                  const style = getComputedStyle(dot);
+                  return style.opacity + ":" + style.transform;
+                })
+                .join(","),
+            );
+          }
+          return new Set(samples).size;
+        });
+      assert.equal(
+        await nav.getByRole("switch").getAttribute("aria-checked"),
+        "false",
+      );
+      const motionSamples = await sampleMotion();
+      assert.ok(
+        motionSamples > 1,
+        "Fresh Working dots must visibly move even when automatic refresh is off",
+      );
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await sampleMotion(), 1, "Reduced motion keeps dots still");
+      assert.equal(
+        await working
+          .locator("span")
+          .first()
+          .evaluate((element) => {
+            const style = getComputedStyle(element);
+            return style.opacity;
+          }),
+        "1",
+        "Reduced motion retains a visible working indicator",
+      );
+      await page.route("**/state", (route) =>
+        route.fulfill({
+          json: { ...syntheticSnapshot, rows: [], workItems: [] },
+        }),
+      );
+      await page.reload();
+      const emptyCard = page.locator(".chat-card");
+      await emptyCard
+        .getByText("No linked pull request. PR checks unavailable.")
+        .waitFor();
+      assert.equal(await emptyCard.locator(".readiness-ring").count(), 0);
+      assert.equal(await emptyCard.locator('a[href="#pr-setup"]').count(), 0);
+      const emptyBounds = await emptyCard.boundingBox();
+      assert.ok(
+        emptyBounds && emptyBounds.height < 160,
+        "No-PR cards must remain compact",
+      );
+      if (process.env.RADAR_SCREENSHOT)
+        await page.screenshot({
+          path: process.env.RADAR_SCREENSHOT.replace(".png", "-no-pr.png"),
+          fullPage: true,
+        });
+      assert.deepEqual(errors, []);
+      await page.close();
+      const avatarPage = await browser.newPage();
+      const avatarErrors: string[] = [];
+      avatarPage.on("pageerror", (error) => avatarErrors.push(error.message));
+      const portraitSnapshot = {
+        ...syntheticSnapshot,
+        rows: syntheticSnapshot.rows.map((row) => ({
+          ...row,
+          reviewers: [
+            {
+              name: "Synthetic reviewer",
+              avatarUrl: "https://avatars.githubusercontent.com/u/123",
+              color: "green",
+              required: true,
+              verdict: "Approved",
+            },
+          ],
+        })),
+      };
+      await writeFile(
+        join(workspace, "radar-dashboards", "synthetic-avatar.json"),
+        JSON.stringify(portraitSnapshot),
+      );
+      avatarPanel = openedSchema.parse(
+        await canvas.open({
+          instanceId: "avatar-test",
+          input: { dashboardId: "synthetic-avatar" },
+        }),
+      );
+      await avatarPage.route("**/refresh?manual=true", (route) =>
+        route.fulfill({ json: portraitSnapshot }),
+      );
+      let avatarUnavailable = true;
+      await avatarPage.route("**/avatar?**", async (route) => {
+        if (avatarUnavailable)
+          await route.fulfill({
+            status: 503,
+            json: { error: "Synthetic temporary avatar failure" },
+          });
+        else await route.continue();
+      });
+      await avatarPage.goto(avatarPanel.url);
+      await avatarPage
+        .getByText(/Synthetic temporary avatar failure/)
+        .waitFor();
+      avatarUnavailable = false;
+      await avatarPage
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .click();
+      const avatar = avatarPage.locator(".person-avatar__image").first();
+      await avatar.waitFor();
+      await avatar.evaluate(async (element) => {
+        if (!(element instanceof HTMLImageElement))
+          throw new Error("The portrait must be an image.");
+        await element.decode();
+        if (element.naturalWidth !== 1 || element.naturalHeight !== 1)
+          throw new Error("The recovered synthetic avatar did not decode.");
+      });
+      assert.equal(
+        await avatarPage
+          .getByText(/Synthetic temporary avatar failure/)
+          .count(),
+        0,
+      );
+      assert.deepEqual(avatarErrors, []);
+      await avatarPage.close();
+    } finally {
+      await browser.close();
+    }
+  }
+  process.stdout.write(
+    "Installed-folder provider and built assets verified" +
+      (process.argv.includes("--browser") ? " in Chromium" : "") +
+      ".\n",
+  );
+  if (preview) {
+    process.stdout.write(
+      `Synthetic compiled-provider preview: ${opened.url}\nAccount operations are disabled. Press Ctrl+C to stop.\n`,
+    );
+    await new Promise<void>((resolve) => {
+      process.once("SIGINT", resolve);
+      process.once("SIGTERM", resolve);
+    });
+  }
+} finally {
+  if (githubPanel && canvas)
+    await canvas.onClose({ instanceId: "github-test" });
+  if (avatarPanel && canvas)
+    await canvas.onClose({ instanceId: "avatar-test" });
+  if (fresh && canvas) await canvas.onClose({ instanceId: "fresh-test" });
+  if (opened && canvas) await canvas.onClose({ instanceId: "package-test" });
+  hooks?.deregister();
+  Reflect.deleteProperty(globalThis, "__radarPackageCanvas");
+  Reflect.deleteProperty(globalThis, "__radarGithubMock");
+  Reflect.deleteProperty(globalThis, "__radarAdoMock");
+  // Remove only the uniquely-created synthetic package and artifacts.
+  assert.ok(basename(temporary).startsWith("radar-package-"));
+  await rm(temporary, { recursive: true, force: true });
+}

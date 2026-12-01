@@ -1,12 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import {
-  workMosaic,
-  workTypePresentation,
-} from "../../.github/extensions/scheduling-work/model.mjs";
+import { workMosaic, workTypePresentation } from "../../provider/model.mjs";
 import { formatWork, tint } from "../presentation";
 import type { WorkItem } from "../contracts";
-import WorkLink from "./WorkLink.vue";
 const props = defineProps<{
   /** Directly linked work items; unknown estimates are never drawn as zero. */
   items: WorkItem[];
@@ -189,7 +185,7 @@ const missing = computed(() =>
     </div>
   </div>
 </template>
-<style>
+<style scoped>
 .work-mosaic {
   margin: 0 var(--space-5) 1.125rem;
   padding-block-start: var(--space-3);

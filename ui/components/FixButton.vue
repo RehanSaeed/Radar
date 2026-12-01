@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { fixAvailable } from "../../.github/extensions/scheduling-work/fixes.mjs";
+import { fixAvailable } from "../../provider/fixes.mjs";
 import type { Chat, FixKind, Row, Snapshot, Tooltip } from "../contracts";
 import { fixOwner } from "../presentation";
 import { useActions } from "../actions";
-import ActionButton from "./ActionButton.vue";
 const props = defineProps<{
   /** Verified pull request record being rendered. */
   row: Row;

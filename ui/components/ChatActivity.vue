@@ -51,7 +51,7 @@ const valueText = computed(() =>
     ></span>
   </span>
 </template>
-<style>
+<style scoped>
 .chat-activity {
   inline-size: 1rem;
   block-size: 1rem;
@@ -74,7 +74,6 @@ const valueText = computed(() =>
 .chat-activity.chat-activity--working .chat-activity__text {
   animation: chat-working 3s cubic-bezier(0.4, 0, 0.2, 1) infinite both;
   animation-delay: calc(var(--i) * 140ms);
-  animation-play-state: var(--working-animation-state, running);
 }
 .chat-activity:not(.chat-activity--working) .chat-activity__text {
   display: none;

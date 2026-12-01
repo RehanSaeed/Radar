@@ -29,7 +29,7 @@ const icon = computed(() => icons[props.provider]);
     <path :d="icon.path" />
   </svg>
 </template>
-<style>
+<style scoped>
 .provider-icon {
   flex: none;
   inline-size: 1.25rem;

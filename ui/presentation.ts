@@ -1,7 +1,4 @@
-import {
-  visibleColumns,
-  workTypePresentation,
-} from "../.github/extensions/scheduling-work/model.mjs";
+import { visibleColumns, workTypePresentation } from "../provider/model.mjs";
 import type {
   Color,
   Day,
@@ -13,6 +10,8 @@ import type {
   Chat,
 } from "./contracts";
 export const colors: Color[] = ["green", "amber", "red", "gray"];
+export const prTabId = (cardId: string, url: string) =>
+  cardId + "-pr-" + encodeURIComponent(url);
 export const formatWork = (value: number) =>
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 export const statusClass = (color?: string) =>
@@ -47,6 +46,7 @@ export const distribution = (row: Row): Record<Color, number> => {
 };
 export const evidenceSource = (row: Row, key: string, state: Snapshot) => {
   const scope = row.scope || state.config;
+  if (row.scope?.provider === "github") return row.url;
   if (!scope?.organization || !scope.project || !scope.repository)
     return row.url;
   const base =

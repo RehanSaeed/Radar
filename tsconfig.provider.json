@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/typescript/provider.tsbuildinfo"
+  },
+  "include": ["provider/**/*.mts"],
+  "exclude": ["provider/**/*.test.mts"]
+}

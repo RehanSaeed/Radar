@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { workProgress } from "../../.github/extensions/scheduling-work/model.mjs";
+import { workProgress } from "../../provider/model.mjs";
 import type { WorkItem } from "../contracts";
 const props = defineProps<{
   /** Completed and remaining estimates; missing values keep progress unknown. */
@@ -31,7 +31,7 @@ const label = computed(
     aria-label="Work progress unavailable: missing estimates are not zero"
   ></span>
 </template>
-<style>
+<style scoped>
 .progress-mark {
   position: absolute;
   inset-inline-start: 0.3125rem;

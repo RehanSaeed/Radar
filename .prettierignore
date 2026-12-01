@@ -1,7 +1,9 @@
 node_modules
 coverage
-.github/extensions/scheduling-work/*.mjs
-.github/extensions/scheduling-work/*.d.mts
-.github/extensions/scheduling-work/web
+.github/extensions/radar/*.mjs
+.github/extensions/radar/*.d.mts
+.github/extensions/radar/web
+.github/extensions/radar/chunks
 package-lock.json
+ui/components.d.ts
 .impeccable

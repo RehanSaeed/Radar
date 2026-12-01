@@ -1,0 +1,295 @@
+import {
+    createServer,
+    type IncomingMessage,
+    type ServerResponse,
+} from "node:http";
+import { randomBytes } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import * as z from "zod/mini";
+import { avatarUrl } from "./avatars.mjs";
+import { readJsonBody } from "./http.mjs";
+import { columns } from "./model.mjs";
+import { writeJsonAtomically } from "./persistence.mjs";
+
+const text = z.nullish(z.string());
+const personSchema = z.looseObject({ avatarUrl: text });
+const avatarSnapshotSchema = z.looseObject({
+    workItems: z.nullish(z.array(z.looseObject({ assignedAvatar: text }))),
+    rows: z.nullish(
+        z.array(
+            z.looseObject({
+                reviewers: z.nullish(z.array(personSchema)),
+                commentAuthors: z.nullish(z.array(personSchema)),
+                evidence: z.nullish(
+                    z.looseObject({
+                        reviewers: z.nullish(z.array(personSchema)),
+                    }),
+                ),
+            }),
+        ),
+    ),
+});
+const preferencesSchema = z.strictObject({ autoRefreshEnabled: z.boolean() });
+type Image = { type: string; content: string };
+type AvatarCache = {
+    (source: string): Promise<Image | null>;
+    peek(source: string): Promise<Image | null>;
+    invalidate(source: string): Promise<unknown>;
+};
+type Dependencies = {
+    dashboardId: string;
+    html: string;
+    estimateMessagingAvailable: boolean;
+    filePath: (id: string) => string;
+    directory: () => string;
+    load: (id: string) => Promise<unknown>;
+    refresh: (id: string, manual: boolean) => Promise<unknown>;
+    githubActivity: (id: string) => Promise<unknown>;
+    repositories: (input: unknown) => Promise<unknown>;
+    prActivity: (input: unknown) => Promise<unknown>;
+    readActivity: () => Promise<unknown>;
+    setAutocomplete: (id: string, input: unknown) => Promise<unknown>;
+    requestEstimates: (id: string, input: unknown) => Promise<unknown>;
+    requestFix: (id: string, input: unknown) => Promise<unknown>;
+    avatarRequest: (source: string) => Promise<unknown>;
+    cachedAvatar: AvatarCache;
+    pending: Map<string, Promise<unknown>>;
+};
+const errorMessage = (error: unknown) =>
+    error instanceof Error ? error.message : String(error);
+
+export async function startDashboardServer({
+    dashboardId,
+    html,
+    estimateMessagingAvailable,
+    filePath,
+    directory,
+    load,
+    refresh,
+    githubActivity,
+    repositories,
+    prActivity,
+    readActivity,
+    setAutocomplete,
+    requestEstimates,
+    requestFix,
+    avatarRequest,
+    cachedAvatar,
+    pending,
+}: Dependencies) {
+    const token = randomBytes(24).toString("hex");
+    const server = createServer((req, res) => {
+        void handleRequest(req, res).catch((error: unknown) => {
+            if (!res.headersSent)
+                res.writeHead(500, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: errorMessage(error) }));
+        });
+    });
+    async function handleRequest(req: IncomingMessage, res: ServerResponse) {
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Referrer-Policy", "no-referrer");
+        res.setHeader(
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://dev.azure.com https://*.visualstudio.com https://avatars.githubusercontent.com; base-uri 'none'; form-action 'none'",
+        );
+        const path = req.url?.split("?")[0];
+        const address = server.address();
+        if (
+            !address ||
+            typeof address === "string" ||
+            req.headers.host !== `127.0.0.1:${String(address.port)}`
+        ) {
+            res.writeHead(403);
+            res.end();
+            return;
+        }
+        if (req.method === "GET" && path === "/") {
+            res.setHeader("Content-Type", "text/html; charset=utf-8");
+            res.end(
+                html
+                    .replaceAll("__REQUEST_TOKEN__", token)
+                    .replaceAll(
+                        "__ESTIMATE_MESSAGING_AVAILABLE__",
+                        String(estimateMessagingAvailable),
+                    ),
+            );
+            return;
+        }
+        if (req.headers["x-dashboard-token"] !== token) {
+            res.writeHead(403);
+            res.end();
+            return;
+        }
+        try {
+            let data: unknown;
+            if (req.method === "GET" && path === "/state")
+                data = await load(dashboardId);
+            else if (
+                req.method === "POST" &&
+                (path === "/repositories" || path === "/pr-activity")
+            ) {
+                data = await (
+                    path === "/repositories" ? repositories : prActivity
+                )(await readJsonBody(req, 2048));
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else if (req.method === "POST" && path === "/github-activity") {
+                const activity = await githubActivity(dashboardId);
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(activity));
+                return;
+            } else if (req.method === "POST" && path === "/preferences") {
+                const parsed = z.safeParse(
+                    preferencesSchema,
+                    await readJsonBody(req, 1024),
+                );
+                if (!parsed.success)
+                    throw new Error("Invalid refresh preference.");
+                await mkdir(directory(), { recursive: true });
+                await writeJsonAtomically(
+                    filePath(dashboardId) + ".preferences.json",
+                    parsed.data,
+                );
+                data = parsed.data;
+            } else if (
+                ["GET", "DELETE", "POST"].includes(req.method || "") &&
+                path === "/avatar"
+            ) {
+                const requestUrl = new URL(req.url || "", "http://127.0.0.1");
+                const rawSource = requestUrl.searchParams.get("url");
+                if (!rawSource) throw new Error("Unsupported avatar source.");
+                const source = avatarUrl(rawSource);
+                const snapshot = z.parse(
+                    avatarSnapshotSchema,
+                    await load(dashboardId),
+                );
+                const sources = [
+                    ...(snapshot.workItems || []).map(
+                        (item) => item.assignedAvatar,
+                    ),
+                    ...(snapshot.rows || []).flatMap((row) =>
+                        [
+                            ...(row.reviewers || []),
+                            ...(row.commentAuthors || []),
+                            ...(row.evidence?.reviewers || []),
+                        ].map((person) => person.avatarUrl),
+                    ),
+                ];
+                if (!sources.includes(source))
+                    throw new Error("Avatar is not part of this dashboard.");
+                if (req.method === "POST") {
+                    if (requestUrl.searchParams.get("browser") !== "true")
+                        throw new Error("Unsupported avatar operation.");
+                    await avatarRequest(source);
+                    res.setHeader(
+                        "Content-Type",
+                        "application/json; charset=utf-8",
+                    );
+                    res.end(JSON.stringify({ permitted: true }));
+                    return;
+                }
+                if (req.method === "DELETE") {
+                    await cachedAvatar.invalidate(source);
+                    res.setHeader(
+                        "Content-Type",
+                        "application/json; charset=utf-8",
+                    );
+                    res.end(JSON.stringify({ invalidated: true }));
+                    return;
+                }
+                const cached =
+                    requestUrl.searchParams.get("cacheOnly") === "true"
+                        ? await cachedAvatar.peek(source)
+                        : await cachedAvatar(source);
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(
+                    JSON.stringify({
+                        image: cached
+                            ? `data:${cached.type};base64,${cached.content}`
+                            : null,
+                    }),
+                );
+                return;
+            } else if (req.method === "GET" && path === "/activity") {
+                data = await readActivity();
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else if (req.method === "POST" && path === "/refresh")
+                data = await refresh(
+                    dashboardId,
+                    new URL(req.url || "", "http://127.0.0.1").searchParams.get(
+                        "manual",
+                    ) === "true",
+                );
+            else if (req.method === "POST" && path === "/autocomplete") {
+                data = await setAutocomplete(
+                    dashboardId,
+                    await readJsonBody(req, 4096),
+                );
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else if (
+                req.method === "POST" &&
+                ["/estimates", "/request-fix"].includes(path || "")
+            ) {
+                data = await (
+                    path === "/estimates" ? requestEstimates : requestFix
+                )(dashboardId, await readJsonBody(req, 65536));
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else {
+                res.writeHead(404);
+                res.end();
+                return;
+            }
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(
+                JSON.stringify({
+                    ...z.parse(z.looseObject({}), data),
+                    columns,
+                    refreshing: pending.has(dashboardId),
+                }),
+            );
+        } catch (error) {
+            res.writeHead(500, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: errorMessage(error) }));
+        }
+    }
+    await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    if (!address || typeof address === "string") {
+        server.close();
+        throw new Error("Unable to determine dashboard server address.");
+    }
+    return {
+        server,
+        url: `http://127.0.0.1:${String(address.port)}/`,
+        dashboardId,
+    };
+}

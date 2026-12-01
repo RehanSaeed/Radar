@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
-import { groupWorkItems } from "../../.github/extensions/scheduling-work/model.mjs";
+import { computed, reactive, ref, useId } from "vue";
+import { groupWorkItems } from "../../provider/model.mjs";
 import type { Row, WorkItem } from "../contracts";
-import WorkLink from "./WorkLink.vue";
-import SafeLink from "./SafeLink.vue";
-import ValueBar from "./ValueBar.vue";
 const props = defineProps<{
   /** Directly linked recorded work items, preserving unknown estimates. */
   items: WorkItem[];
@@ -12,7 +9,11 @@ const props = defineProps<{
   rows: Row[];
   /** User-entered case-insensitive work-item filter. */
   query: string;
+  /** Optional public fragment for the inventory; otherwise unique per instance. */
+  listId?: string;
 }>();
+const id = useId();
+const itemsId = computed(() => props.listId || id + "-items");
 const collapsedTypes = reactive(new Set<string>());
 const workState = ref<string | null>(null);
 const counts = computed(() => {
@@ -24,9 +25,6 @@ const counts = computed(() => {
     );
   return [...values].sort((a, b) => b[1] - a[1]);
 });
-const max = computed(() =>
-  Math.max(1, ...counts.value.map(([, count]) => count)),
-);
 const groups = computed(() =>
   groupWorkItems(
     props.items.filter(
@@ -60,46 +58,42 @@ const toggleState = (label: string) => {
 };
 </script>
 <template>
-  <figure class="work-inventory__work-viz" aria-labelledby="workVizTitle">
-    <h3 id="workVizTitle">Work by recorded state</h3>
+  <div
+    v-if="items.length"
+    class="work-inventory__state-filters"
+    role="group"
+    aria-label="Filter work items by recorded state"
+  >
     <button
-      v-if="workState"
-      class="work-inventory__button"
+      class="work-inventory__state-filter"
       type="button"
+      :aria-pressed="workState === null"
+      :aria-controls="itemsId"
       @click="workState = null"
     >
-      Clear state filter
+      All states
+      <span class="work-inventory__note">{{ items.length }}</span>
     </button>
-    <div
+    <button
       v-for="[label, count] in counts"
       :key="label"
-      class="work-inventory__work-state"
+      class="work-inventory__state-filter"
+      type="button"
+      :aria-pressed="workState === label"
+      :aria-controls="itemsId"
+      @click="toggleState(label)"
     >
-      <button
-        class="work-inventory__button"
-        type="button"
-        :aria-pressed="workState === label"
-        @click="toggleState(label)"
-      >
-        {{ label }}
-      </button>
-      <ValueBar
-        class="mini-track"
-        :parts="[{ color: 'green', count }]"
-        :maximum="max"
-      />
-      <strong>{{ count }}</strong>
-    </div>
-    <p v-if="!items.length" class="radar__muted work-inventory__description">
-      No work-item records returned.
-    </p>
-    <figcaption>
-      Bar lengths count selected work items in each state. Select a state to
-      filter the linked cards below; state labels come directly from Azure
-      DevOps.
-    </figcaption>
-  </figure>
-  <section id="items" aria-label="Linked work items grouped by type and status">
+      <span class="work-inventory__state-label">{{ label }}</span>{{ " " }}
+      <span class="work-inventory__note">{{ count }}</span>
+    </button>
+  </div>
+  <p v-else class="u-muted work-inventory__description">
+    No work-item records returned.
+  </p>
+  <section
+    :id="itemsId"
+    aria-label="Linked work items grouped by type and status"
+  >
     <details
       v-for="group in groups"
       :key="group.type"
@@ -108,8 +102,10 @@ const toggleState = (label: string) => {
       @toggle="toggle(group.type, $event)"
     >
       <summary class="work-inventory__work-type-heading">
-        {{ group.type }}
-        <small class="work-inventory__note">{{ group.count }}</small>
+        <h3 class="work-inventory__work-type-title">
+          {{ group.type }}
+          <small class="work-inventory__note">{{ group.count }}</small>
+        </h3>
       </summary>
       <section v-for="status in group.states" :key="status.state">
         <h4 class="work-inventory__work-status-heading">
@@ -149,7 +145,7 @@ const toggleState = (label: string) => {
     </details>
   </section>
 </template>
-<style>
+<style scoped>
 .work-inventory__work-type-group {
   margin: 1.75rem 0 2.25rem;
 }
@@ -159,9 +155,15 @@ const toggleState = (label: string) => {
   gap: var(--space-2);
   padding-block-end: var(--space-3);
   border-block-end: 1px solid var(--line);
-  font-size: 1.1875rem;
   cursor: pointer;
   list-style: none;
+}
+.work-inventory__work-type-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 1.125rem;
+  line-height: 1.4;
 }
 .work-inventory__work-type-heading::-webkit-details-marker {
   display: none;
@@ -179,7 +181,8 @@ const toggleState = (label: string) => {
   block-size: 1.25rem;
 }
 .work-inventory__work-type-heading .work-inventory__note,
-.work-inventory__work-status-heading .work-inventory__note {
+.work-inventory__work-status-heading .work-inventory__note,
+.work-inventory__state-filter .work-inventory__note {
   border-radius: 0.75rem;
   padding: 2px var(--space-2);
   background: var(--surface);
@@ -193,20 +196,45 @@ const toggleState = (label: string) => {
   margin: 1.25rem 0 var(--space-3);
   font-size: 0.8125rem;
 }
-.work-inventory__work-viz {
+.work-inventory__state-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: 1.25rem 0;
 }
-.work-inventory__work-state {
-  display: grid;
-  grid-template-columns: minmax(5.9375rem, 9.375rem) 1fr 1.875rem;
-  gap: var(--space-3);
+.work-inventory__state-filter {
+  display: inline-flex;
   align-items: center;
-  margin: var(--space-3) 0;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 1.5rem;
   font-size: 0.75rem;
-}
-.work-inventory__work-state .work-inventory__button {
   text-align: start;
-  padding: var(--space-1) var(--space-2);
+}
+.work-inventory__state-filter:hover {
+  background: var(--surface);
+}
+.work-inventory__state-filter[aria-pressed="true"] {
+  border-color: currentColor;
+  background: var(--surface);
+  font-weight: 600;
+}
+.work-inventory__state-label {
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+.work-inventory__state-filter .work-inventory__note {
+  flex-shrink: 0;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+@media (forced-colors: active) {
+  .work-inventory__state-filter[aria-pressed="true"]:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+    outline-offset: -0.25rem;
+  }
 }
 .work-inventory__inventory {
   display: grid;

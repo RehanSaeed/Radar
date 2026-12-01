@@ -1,0 +1,23 @@
+import type { Snapshot, Group, Row, Card, Column, Color, WorkItem, GithubActivity, Day, Person } from "../../../ui/contracts";
+export const columns: Column[];
+export const refreshInterval: number;
+export function prUrl(config: { organization: string; project: string; repository: string }, id: number): string;
+export function refreshSelection(config: { organization: string; project: string; repository: string; prs: { id: number }[] }, previous: { rows?: { url: string; observedAt?: string; lastAttemptedAt?: string }[]; updatedAt?: string; workItemsAttemptedAt?: string }, manual?: boolean, now?: number): { urls: Set<string>; refreshWorkItems: boolean };
+export function dashboardGroups(snapshot: Snapshot): Group[];
+export function selectedGroupRows(groups: Group[], rows: Row[]): Row[];
+export function groupChatPrs(groups: Group[], rows: Row[]): Card[];
+export function isRemovedWorkItem(item: WorkItem): boolean;
+export function workItemRecord(record: { id: number; fields: Record<string, unknown> }, organization: string): WorkItem;
+export function visibleColumns(checks: Row["checks"], definitions?: Column[]): Column[];
+export function connectionInterrupted(error: string): boolean;
+export function reviewApprovalText(reviewers: Person[]): string;
+export function prPresentation(status: string, mergeStatus?: string): { label: string; tone: string; conflict: boolean; mergeLabel: string };
+export function readinessArcs(counts: Record<Color, number>): { color: Color; d: string; separator: string | null; fraction: number }[];
+export function workTypePresentation(type?: string): { color: string | null; iconUrl: string | null };
+export function workProgress(items: WorkItem[]): number | null;
+export function remainingWorkTotal(items: WorkItem[]): { value: number; estimated: number; unknown: number; count: number; originalEstimate: number; originalEstimated: number; originalUnknown: number };
+export interface MosaicCell { used: number; remaining: number; overrun: number; group: number; x: number; y: number; top: boolean; bottom: boolean; left: boolean; right: boolean }
+export function workMosaic(items: WorkItem[]): { columns: number; rows: number; cells: MosaicCell[]; groups: { item: WorkItem; index: number; cells: { used: number; remaining: number; overrun: number }[]; remaining: number | null; estimate: number | null; omitted: number; label: { centerX: number; centerY: number; width: number } | null }[] };
+export function groupWorkItems(items: WorkItem[]): { type: string; count: number; states: { state: string; items: WorkItem[] }[] }[];
+export function activityCalendar(rows: Row[], now?: Date): { days: Day[]; total: number; partial: boolean };
+export function githubCalendar(activity: GithubActivity | undefined, dates: Day[]): { days: Day[]; sources: GithubActivity["sources"]; partial: boolean } | null;

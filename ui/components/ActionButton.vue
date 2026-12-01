@@ -2,7 +2,6 @@
 import { computed } from "vue";
 import type { Tooltip } from "../contracts";
 import { vTooltip } from "../tooltip";
-import SignalIcon from "./SignalIcon.vue";
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
   /** Stable unique DOM identity for this control. */
@@ -54,7 +53,7 @@ const activate = (event: MouseEvent) => {
     </button>
   </span>
 </template>
-<style>
+<style scoped>
 .action-button {
   position: absolute;
   inset-block-start: 0.625rem;

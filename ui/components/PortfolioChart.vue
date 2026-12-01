@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { visibleColumns } from "../../.github/extensions/scheduling-work/model.mjs";
+import { computed, useId } from "vue";
+import { visibleColumns } from "../../provider/model.mjs";
 import { colors, statusClass } from "../presentation";
-import type { Color, Column, Row, Signal, Tooltip } from "../contracts";
+import type {
+  Color,
+  Column,
+  ReadinessFilter,
+  Row,
+  Tooltip,
+} from "../contracts";
 import { vTooltip } from "../tooltip";
 const props = defineProps<{
   /** Distinct verified pull request records in the selected scope. */
@@ -12,15 +18,9 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   /** Emitted with the signal and semantic status to filter conversations. */
-  filter: [
-    value: {
-      /** Readiness signal key selecting the recorded observation. */
-      key: Signal;
-      /** Semantic recorded status; unknown is distinct from passing. */
-      color: Color;
-    },
-  ];
+  filter: [value: ReadinessFilter];
 }>();
+const titleId = useId();
 const bars = computed(() =>
   props.columns
     .filter(([key, label]) =>
@@ -66,8 +66,8 @@ const tip = (label: string, count: number, color: Color): Tooltip => {
 };
 </script>
 <template>
-  <figure class="portfolio-chart__body" aria-labelledby="portfolioTitle">
-    <h2 id="portfolioTitle">{{ bars.length }} signals. Every selected PR.</h2>
+  <figure class="portfolio-chart__body" :aria-labelledby="titleId">
+    <h2 :id="titleId">{{ bars.length }} signals. Every selected PR.</h2>
     <div
       class="portfolio-chart__body"
       role="group"
@@ -113,7 +113,7 @@ const tip = (label: string, count: number, color: Color): Tooltip => {
     </figcaption>
   </figure>
 </template>
-<style>
+<style scoped>
 .portfolio-chart {
   padding: var(--space-5) 0;
 }

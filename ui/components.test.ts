@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
-import { ref } from "vue";
+import { defineComponent, h, ref } from "vue";
 import App from "./App.vue";
 import ReadinessRing from "./components/ReadinessRing.vue";
 import TooltipPanel from "./components/TooltipPanel.vue";
+import RefreshControls from "./components/RefreshControls.vue";
+import LinkedWorkSummary from "./components/LinkedWorkSummary.vue";
 import WorkInventory from "./components/WorkInventory.vue";
 import ChatActivity from "./components/ChatActivity.vue";
 import ChatCard from "./components/ChatCard.vue";
@@ -12,10 +14,18 @@ import EstimateButton from "./components/EstimateButton.vue";
 import ActivityCalendar from "./components/ActivityCalendar.vue";
 import PersonAvatar from "./components/PersonAvatar.vue";
 import SafeLink from "./components/SafeLink.vue";
+import GroupSelector from "./components/GroupSelector.vue";
+import ProjectActivity from "./components/ProjectActivity.vue";
+import ConversationList from "./components/ConversationList.vue";
+import PullRequestPanel from "./components/PullRequestPanel.vue";
+import AutocompleteButton from "./components/AutocompleteButton.vue";
+import SignalTile from "./components/SignalTile.vue";
+import ConfirmationDialog from "./components/ConfirmationDialog.vue";
+import { dashboardGroups, groupChatPrs } from "../provider/model.mjs";
 import { actionsKey, createActions } from "./actions";
 import { hideTooltip, tooltip } from "./tooltip";
 import { calendarTooltip, fixOwner, tint } from "./presentation";
-import { avatarFailures } from "./client";
+import { avatarFailures, retryFailedAvatars } from "./client";
 import { chat, other, row, snapshot } from "./test/fixtures";
 import type { Snapshot } from "./contracts";
 const render = mount;
@@ -104,6 +114,82 @@ it("work-type sections remain collapsed through refreshed records and new types 
       .findAll("details")
       .find((item) => item.get("summary").text().includes("Bug"))?.element.open,
   ).toBe(true);
+});
+it("state chips show scope counts and toggle independently of work-item search", async () => {
+  const inventory = render(WorkInventory, {
+    props: {
+      listId: "filtered-items",
+      items: [
+        { id: 1, title: "First task", type: "Task", state: "Active" },
+        { id: 2, title: "Second task", type: "Task", state: "Active" },
+        { id: 3, title: "New bug", type: "Bug", state: "New" },
+      ],
+      rows: [],
+      query: "",
+    },
+  });
+  const filters = inventory.get('[role="group"]');
+  const buttons = filters.findAll("button");
+  const [all, active, fresh] = buttons;
+  expect(buttons.map((button) => button.text().replace(/\s+/g, " "))).toEqual([
+    "All states 3",
+    "Active 2",
+    "New 1",
+  ]);
+  expect(
+    buttons.every(
+      (button) => button.attributes("aria-controls") === "filtered-items",
+    ),
+  ).toBe(true);
+  expect(all.attributes("aria-pressed")).toBe("true");
+  await active.trigger("click");
+  expect(active.attributes("aria-pressed")).toBe("true");
+  expect(inventory.findAll("article")).toHaveLength(2);
+  await inventory.setProps({ query: "SECOND" });
+  expect(inventory.findAll("article")).toHaveLength(1);
+  expect(inventory.get("article").text()).toContain("Second task");
+  expect(active.get(".work-inventory__note").text()).toBe("2");
+  await fresh.trigger("click");
+  expect(inventory.findAll("article")).toHaveLength(0);
+  await all.trigger("click");
+  expect(all.attributes("aria-pressed")).toBe("true");
+  expect(inventory.get("article").text()).toContain("Second task");
+  await inventory.setProps({ query: "new" });
+  expect(inventory.get("article").text()).toContain("New bug");
+  await fresh.trigger("click");
+  await fresh.trigger("click");
+  expect(fresh.attributes("aria-pressed")).toBe("false");
+  expect(all.attributes("aria-pressed")).toBe("true");
+  await inventory.setProps({ query: "2" });
+  expect(inventory.get("article").text()).toContain("Second task");
+  await inventory.setProps({ query: "task" });
+  expect(inventory.findAll("article")).toHaveLength(2);
+});
+it("state chips retain unknown states without inventing filters for empty records", async () => {
+  const inventory = render(WorkInventory, {
+    props: {
+      items: [
+        { id: 1, title: "Missing state" },
+        { id: 2, title: "Empty state", state: "" },
+        { id: 3, title: "Known state", state: "Awaiting external review" },
+      ],
+      rows: [],
+      query: "",
+    },
+  });
+  const unknown = inventory
+    .findAll("button")
+    .find(
+      (button) => button.text().replace(/\s+/g, " ") === "Unknown status 2",
+    );
+  expect(unknown).toBeDefined();
+  await unknown?.trigger("click");
+  expect(inventory.findAll("article")).toHaveLength(2);
+  expect(inventory.text()).not.toContain("Known state");
+  await inventory.setProps({ items: [] });
+  expect(inventory.find('[role="group"]').exists()).toBe(false);
+  expect(inventory.findAll("button")).toHaveLength(0);
+  expect(inventory.text()).toContain("No work-item records returned.");
 });
 it("working indicators fill two columns of four dots bottom-to-top without inventing a percentage", async () => {
   const indicator = render(ChatActivity, {
@@ -295,16 +381,74 @@ it("avatar warnings clear after failed sources subsequently load", async () => {
   });
   await flushPromises();
   expect(avatarFailures.size).toBe(1);
-  await avatar.setProps({ person: { name: "Synthetic reviewer" } });
-  await avatar.setProps({
-    person: {
-      name: "Synthetic reviewer",
-      avatarUrl: "https://dev.azure.com/example/avatar",
-    },
-  });
+  retryFailedAvatars();
   await flushPromises();
   expect(avatarFailures.size).toBe(0);
   expect(avatar.get("img").attributes("alt")).toBe("");
+});
+it("clears a broken rendered avatar from both caches and recovers on refresh", async () => {
+  const source = "https://dev.azure.com/example/broken-render-avatar";
+  const fetcher = vi.fn((_path: string, options: RequestInit) =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify(
+          options.method === "DELETE"
+            ? { invalidated: true }
+            : { image: "data:image/png;base64,test" },
+        ),
+      ),
+    ),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  Object.defineProperty(HTMLImageElement.prototype, "decode", {
+    configurable: true,
+    value: vi.fn().mockResolvedValue(undefined),
+  });
+  const avatar = render(PersonAvatar, {
+    props: { person: { name: "Synthetic reviewer", avatarUrl: source } },
+  });
+  await flushPromises();
+  await avatar.get("img").trigger("error");
+  await flushPromises();
+  expect(avatar.find("img").exists()).toBe(false);
+  expect(avatarFailures.get(source)).toBe(
+    "Avatar image could not be displayed.",
+  );
+  expect(fetcher.mock.calls.at(-1)?.[1].method).toBe("DELETE");
+  const count = fetcher.mock.calls.length;
+  retryFailedAvatars();
+  await flushPromises();
+  expect(fetcher.mock.calls.length).toBeGreaterThan(count);
+  expect(avatar.find("img").exists()).toBe(true);
+  expect(avatarFailures.has(source)).toBe(false);
+});
+it("keeps successfully loaded portraits when another avatar needs a retry", async () => {
+  const fetcher = vi.fn(() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ image: "data:image/png;base64,test" })),
+    ),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  Object.defineProperty(HTMLImageElement.prototype, "decode", {
+    configurable: true,
+    value: vi.fn().mockResolvedValue(undefined),
+  });
+  const avatar = render(PersonAvatar, {
+    props: {
+      person: {
+        name: "Synthetic reviewer",
+        avatarUrl: "https://dev.azure.com/example/healthy-avatar",
+      },
+    },
+  });
+  await flushPromises();
+  const image = avatar.get("img").element;
+  const count = fetcher.mock.calls.length;
+  avatarFailures.set("https://dev.azure.com/example/other", "Unavailable");
+  retryFailedAvatars();
+  await flushPromises();
+  expect(fetcher.mock.calls).toHaveLength(count);
+  expect(avatar.get("img").element).toBe(image);
 });
 it("keyed cards preserve open evidence, PR selection and focus on incremental refresh", async () => {
   const data = snapshot({
@@ -323,6 +467,29 @@ it("keyed cards preserve open evidence, PR selection and focus on incremental re
   await wrapper.findAll('[role="tab"]')[0].trigger("keydown", { key: "End" });
   expect(wrapper.findAll('[role="tab"]')[1].attributes("aria-selected")).toBe(
     "true",
+  );
+  const selectedTab = wrapper.findAll('[role="tab"]')[1];
+  for (const [key, index] of [
+    ["ArrowLeft", 0],
+    ["ArrowLeft", 1],
+    ["Home", 0],
+    ["ArrowRight", 1],
+    ["ArrowRight", 0],
+    ["End", 1],
+  ] as const) {
+    const current = wrapper.get('[role="tab"][aria-selected="true"]');
+    await current.trigger("keydown", { key });
+    await flushPromises();
+    const target = wrapper.findAll('[role="tab"]')[index];
+    expect(target.attributes("aria-selected")).toBe("true");
+    expect(target.attributes("tabindex")).toBe("0");
+    expect(document.activeElement).toBe(target.element);
+    expect(wrapper.findAll('[role="tab"][tabindex="0"]')).toHaveLength(1);
+  }
+  const panel = wrapper.get('[role="tabpanel"]');
+  expect(panel.attributes("id")).toBe(selectedTab.attributes("aria-controls"));
+  expect(panel.attributes("aria-labelledby")).toBe(
+    selectedTab.attributes("id"),
   );
   const evidence = wrapper.get<HTMLDetailsElement>(
     '[data-signal="build"] details',
@@ -349,7 +516,573 @@ it("keyed cards preserve open evidence, PR selection and focus on incremental re
   expect(evidence.element.open).toBe(true);
   expect(document.activeElement).toBe(focused.element);
 });
-it("project coordinators remain headings while project-owned PRs count in overview and work items", async () => {
+it("PR panels own unique evidence controls and preserve open details across row refreshes", async () => {
+  const data = snapshot();
+  const current = ref(row({ mergeStatus: "conflicts" }));
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(PullRequestPanel, { row: current.value, chat, state: data }),
+          h(PullRequestPanel, { row: data.rows[0], chat, state: data }),
+        ]),
+    ),
+    provided(data),
+  );
+  const [first, second] = host.findAllComponents(PullRequestPanel);
+  const ids = host.findAll("[id]").map((element) => element.attributes("id"));
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(first.text()).toContain("Merge conflicts");
+  expect(second.text()).not.toContain("Merge conflicts");
+  const evidence = first.get<HTMLDetailsElement>(
+    '[data-signal="build"] details',
+  );
+  evidence.element.open = true;
+  current.value = {
+    ...current.value,
+    title: "Refreshed selected PR",
+    mergeStatus: "succeeded",
+    status: "Completed",
+  };
+  await flushPromises();
+  expect(first.text()).toContain("Refreshed selected PR");
+  expect(first.text()).not.toContain("Merge conflicts");
+  expect(second.text()).not.toContain("Refreshed selected PR");
+  expect(first.get('[data-signal="build"] details').element).toBe(
+    evidence.element,
+  );
+  expect(evidence.element.open).toBe(true);
+  expect(
+    first.getComponent(AutocompleteButton).get<HTMLButtonElement>("button")
+      .element.disabled,
+  ).toBe(true);
+  expect(
+    second.getComponent(AutocompleteButton).get<HTMLButtonElement>("button")
+      .element.disabled,
+  ).toBe(false);
+});
+it("auto-complete controls open only their own confirmation and restore focus to the invoking instance", async () => {
+  const firstRow = row();
+  const secondRow = row({
+    id: 2,
+    url: "https://example.test/pr/2",
+    checks: {
+      ...firstRow.checks,
+      autocomplete: { color: "green", text: "On" },
+    },
+  });
+  const { actions, global } = provided(
+    snapshot({ rows: [firstRow, secondRow] }),
+  );
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(AutocompleteButton, { row: firstRow }),
+          h(AutocompleteButton, { row: secondRow }),
+          actions.dialog ? h(ConfirmationDialog) : null,
+        ]),
+    ),
+    { global, attachTo: document.body },
+  );
+  const [first, second] = host.findAllComponents(AutocompleteButton);
+  expect(first.attributes("id")).not.toBe(second.attributes("id"));
+  expect(first.attributes("aria-pressed")).toBe("false");
+  expect(second.attributes("aria-pressed")).toBe("true");
+  await second.trigger("click");
+  expect(actions.dialog?.body).toMatchObject({
+    url: secondRow.url,
+    enabled: false,
+    expectedEnabled: true,
+    expectedHead: secondRow.head,
+  });
+  expect(actions.dialog?.returnId).toBe(second.attributes("id"));
+  await host.getComponent(ConfirmationDialog).get("button").trigger("click");
+  await flushPromises();
+  expect(actions.dialog).toBeNull();
+  expect(document.activeElement).toBe(second.element);
+  await first.trigger("click");
+  expect(actions.dialog?.body).toMatchObject({
+    url: firstRow.url,
+    enabled: true,
+    expectedEnabled: false,
+  });
+});
+it("auto-complete controls retain freshness, revision, status and shared-busy guards when reused alone", async () => {
+  const { actions, global } = provided();
+  const button = render(AutocompleteButton, { props: { row: row() }, global });
+  const control = button.get<HTMLButtonElement>("button");
+  expect(control.element.disabled).toBe(false);
+  actions.busy = true;
+  await flushPromises();
+  expect(control.element.disabled).toBe(true);
+  actions.busy = false;
+  for (const current of [
+    row({ stale: true }),
+    row({
+      checks: {
+        ...row().checks,
+        autocomplete: { color: "red", text: "Off", stale: true },
+      },
+    }),
+    row({ head: undefined }),
+    row({ status: "Draft" }),
+    row({ status: "Completed" }),
+  ]) {
+    await button.setProps({ row: current });
+    expect(control.element.disabled).toBe(true);
+  }
+  await button.setProps({ row: row() });
+  expect(control.element.disabled).toBe(false);
+});
+it("read-only signal evidence does not require the mutation provider", () => {
+  const data = snapshot();
+  const tile = render(SignalTile, {
+    props: {
+      row: data.rows[0],
+      signal: "comments",
+      label: "Active comments",
+      chat,
+      state: data,
+      cardId: "standalone-evidence",
+    },
+  });
+  expect(tile.get("summary").text()).toContain("0 active comments");
+  expect(tile.find("button").exists()).toBe(false);
+});
+it.each(["build", "reviewers", "comments"] as const)(
+  "extracted %s evidence keeps source details, counts and live help",
+  async (signal) => {
+    const person = {
+      name: "Synthetic reviewer",
+      color: "green" as const,
+      required: true,
+      verdict: "Approved",
+      count: 2,
+    };
+    const current = row({
+      reviewers: [person],
+      commentAuthors: [person],
+      evidence: {
+        reviewers: [person],
+        threads: { active: 2, other: 3 },
+        builds: [
+          {
+            id: 8,
+            name: "Synthetic pipeline",
+            status: "Failed",
+            color: "red",
+            url: "https://example.test/build/8",
+          },
+        ],
+      },
+    });
+    const data = snapshot({ rows: [current] });
+    const tile = render(SignalTile, {
+      ...provided(data),
+      props: {
+        row: current,
+        signal,
+        label: signal,
+        chat,
+        state: data,
+        cardId: "evidence-refactor",
+      },
+    });
+    await tile.get("summary").trigger("focusin");
+    expect(tooltip.value?.content.source).toBe("PR #1");
+    const entry = tooltip.value?.content.entries?.[0];
+    if (signal === "build") {
+      expect(entry?.url).toBe("https://example.test/build/8");
+      expect(tile.get(".build-evidence__link").text()).toContain(
+        "Synthetic pipeline · Failed #8",
+      );
+      expect(tile.get('[role="img"]').attributes("aria-label")).toBe(
+        "1 unsuccessful",
+      );
+    } else {
+      expect(entry?.person?.name).toBe(person.name);
+      expect(tile.get('[tabindex="0"]').attributes("aria-label")).toContain(
+        person.name,
+      );
+      if (signal === "comments") {
+        expect(tile.get("summary").text()).toContain("2 active comments");
+        expect(tile.get("summary").text()).toContain("3 other threads");
+      } else {
+        expect(tooltip.value?.content.fields).toContainEqual(["Required", 1]);
+        expect(tile.get('[role="img"]').attributes("aria-label")).toBe(
+          "1 approved",
+        );
+      }
+    }
+    await tile.setProps({
+      row: {
+        ...current,
+        checks: {
+          ...current.checks,
+          [signal]: {
+            color: "gray",
+            text: "Unknown",
+            detail: "Read failed; showing last-known evidence.",
+          },
+        },
+      },
+    });
+    expect(tile.get("summary").text()).toContain("Unknown");
+    expect(tooltip.value?.content.note).toContain("Read failed");
+  },
+);
+it("linked-work extraction preserves partial totals, unknown estimates and action identity", async () => {
+  const data = snapshot();
+  const items = [
+    data.workItems[0],
+    {
+      id: 2,
+      url: "https://example.test/work/2",
+      title: "Unknown estimate",
+      type: "Task",
+      state: "Active",
+    },
+  ];
+  const summary = render(LinkedWorkSummary, {
+    ...provided(data),
+    props: { items, chat, cardId: "stable-card" },
+  });
+  expect(summary.get(".linked-work-summary__values").text()).toBe(
+    "≥ 2(remaining)/≥ 4(total)",
+  );
+  expect(
+    summary.get(".linked-work-summary__totals").attributes("title"),
+  ).toContain("partial estimates");
+  expect(summary.getComponent(EstimateButton).props()).toMatchObject({
+    chat,
+    items,
+    cardId: "stable-card",
+  });
+  await summary.setProps({ items: [items[1]] });
+  expect(summary.get(".linked-work-summary__values").text()).toBe(
+    "?(remaining)/?(total)",
+  );
+  await summary.setProps({ items: [] });
+  expect(summary.text()).toBe("No directly linked work items");
+  expect(summary.findComponent(EstimateButton).exists()).toBe(false);
+});
+it("removes the requested overview without hiding discovery gaps or unlinked chats", async () => {
+  const data = snapshot({
+    rows: [],
+    workItems: [],
+    errors: ["Discovery gap: no verified PR association."],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+  );
+  const app = render(App);
+  await flushPromises();
+  expect(app.find("#pr-setup").exists()).toBe(false);
+  expect(app.find(".radar__overview").exists()).toBe(false);
+  expect(app.findComponent({ name: "PortfolioChart" }).exists()).toBe(false);
+  expect(app.text()).not.toMatch(/Set up pull requests|Every selected PR/);
+  expect(app.get('[role="alert"]').text()).toContain("Discovery gap:");
+  expect(app.get("h1").text()).toBe("Radar");
+  expect(app.get("h1").classes()).toContain("u-visually-hidden");
+  expect(app.findAll("h1")).toHaveLength(1);
+  expect(app.get(".chat-card").text()).toContain("PR checks unavailable.");
+  expect(app.findComponent(ReadinessRing).exists()).toBe(false);
+  expect(app.find('a[href="#pr-setup"]').exists()).toBe(false);
+  app.unmount();
+});
+it("keeps refresh controls in navigation and group scope with Projects & Sessions", async () => {
+  const data = snapshot();
+  const fetcher = vi.fn((path: string) => {
+    const response =
+      path === "/activity"
+        ? { observedAt: new Date().toISOString(), sessions: [] }
+        : data;
+    return Promise.resolve(new Response(JSON.stringify(response)));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const app = render(App);
+  await flushPromises();
+  const nav = app.get("nav");
+  expect(nav.get('a[href="#overview"] img').attributes("alt")).toBe("");
+  expect(nav.get('a[aria-current="location"]').text()).toBe(
+    "Merged pull requests",
+  );
+  expect(app.get("#overview").attributes("aria-label")).toBe(
+    "Merged pull requests",
+  );
+  expect(app.get("#overview h2").text()).toBe("Merged pull requests");
+  const projectsLink = nav.get('a[href="#chats"]');
+  expect(projectsLink.text()).toBe("Projects & Sessions");
+  await projectsLink.trigger("click");
+  expect(projectsLink.attributes("aria-current")).toBe("location");
+  expect(nav.get('a[href="#work"]').text()).toBe("Work Items");
+  expect(app.get("#chats h2").text()).toBe("Projects & Sessions");
+  expect(app.get("#chats fieldset").text()).toContain("All groups");
+  expect(app.get("#chats legend").classes()).toContain("u-visually-hidden");
+  expect(app.get("#overview fieldset legend").text()).toBe("Repository");
+  expect(app.get("#work h2").text()).toBe("Work Items (1)");
+  expect(app.text()).not.toMatch(
+    /Work, in perspective|field guide|One workstream|The conversations|The commitments|Behind every change|Follow-up tasks remain|No synthetic scores/,
+  );
+  const toggle = nav.get('[role="switch"]');
+  expect(toggle.attributes("aria-checked")).toBe("false");
+  await toggle.trigger("click");
+  await flushPromises();
+  expect(toggle.attributes("aria-checked")).toBe("true");
+  expect(fetcher).toHaveBeenCalledWith(
+    "/preferences",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ autoRefreshEnabled: true }),
+    }),
+  );
+  await nav.get('button:not([role="switch"])').trigger("click");
+  await flushPromises();
+  expect(fetcher).toHaveBeenCalledWith(
+    "/refresh?manual=true",
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+it("offers configured GitHub repositories with their owner", async () => {
+  const data = {
+    ...snapshot(),
+    config: {
+      title: "Synthetic",
+      projects: [
+        { provider: "github", organization: "example", repository: "repo" },
+      ],
+    },
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) =>
+      Promise.resolve(
+        Response.json(
+          path === "/activity"
+            ? { observedAt: new Date().toISOString(), sessions: [] }
+            : data,
+        ),
+      ),
+    ),
+  );
+  const app = render(App);
+  await flushPromises();
+  expect(
+    app.find('input[value="https://github.com/example/repo"]').exists(),
+  ).toBe(true);
+});
+it("refresh help stays associated and updates live while the control is focused", async () => {
+  vi.useFakeTimers();
+  const controls = render(RefreshControls, {
+    attachTo: document.body,
+    props: {
+      loaded: true,
+      enabled: false,
+      refreshing: false,
+      saving: false,
+      timestamp: "Last refresh: first observation",
+      activityFreshness: "Automatic chat-activity refresh is off.",
+    },
+  });
+  const panel = render(TooltipPanel);
+  const toggle = controls.get<HTMLButtonElement>('[role="switch"]');
+  toggle.element.focus();
+  await flushPromises();
+  expect(panel.get('[role="tooltip"]').text()).toContain("first observation");
+  expect(toggle.attributes("aria-describedby")).toBe("workTooltip");
+  expect(toggle.attributes("title")).toBeUndefined();
+  await toggle.trigger("mouseleave");
+  await vi.advanceTimersByTimeAsync(250);
+  expect(panel.find('[role="tooltip"]').exists()).toBe(true);
+  await controls.setProps({
+    enabled: true,
+    timestamp: "Last refresh: newer observation",
+    activityFreshness: "Chat activity: last observed now.",
+  });
+  expect(panel.text()).toContain("newer observation");
+  expect(panel.text()).toContain("last observed now");
+  expect(panel.text()).not.toContain("first observation");
+  expect(toggle.attributes("aria-checked")).toBe("true");
+  await toggle.trigger("keydown", { key: "Escape" });
+  expect(panel.find('[role="tooltip"]').exists()).toBe(false);
+  expect(toggle.attributes("aria-describedby")).toBeUndefined();
+  toggle.element.blur();
+  await toggle.trigger("mouseenter");
+  expect(panel.find('[role="tooltip"]').exists()).toBe(true);
+  await toggle.trigger("mouseleave");
+  await vi.advanceTimersByTimeAsync(250);
+  expect(panel.find('[role="tooltip"]').exists()).toBe(false);
+});
+it("unavailable refresh controls explain loading and busy state without firing duplicate actions", async () => {
+  const controls = render(RefreshControls, {
+    props: {
+      loaded: false,
+      enabled: false,
+      refreshing: false,
+      saving: false,
+      timestamp: "Loading saved snapshot...",
+      activityFreshness: "Checking live chat activity...",
+    },
+  });
+  const toggle = controls.get('[role="switch"]');
+  const manual = controls.get('button:not([role="switch"])');
+  expect(manual.text()).toBe("Loading...");
+  await toggle.trigger("click");
+  await manual.trigger("click");
+  expect(controls.emitted()).not.toHaveProperty("toggle");
+  expect(controls.emitted()).not.toHaveProperty("refresh");
+  await controls.setProps({ loaded: true, saving: true, refreshing: true });
+  expect(toggle.attributes("aria-disabled")).toBe("true");
+  expect(toggle.attributes("aria-busy")).toBe("true");
+  expect(toggle.text()).toContain("Saving...");
+  expect(manual.text()).toBe("Refreshing...");
+  expect(manual.attributes("aria-busy")).toBe("true");
+  await manual.trigger("focusin");
+  expect(tooltip.value?.content.fields).toContainEqual([
+    "Availability",
+    "A snapshot refresh is in progress.",
+  ]);
+  await toggle.trigger("click");
+  await manual.trigger("click");
+  expect(controls.emitted()).not.toHaveProperty("toggle");
+  expect(controls.emitted()).not.toHaveProperty("refresh");
+  await controls.setProps({ saving: false, refreshing: false });
+  await toggle.trigger("click");
+  await manual.trigger("click");
+  expect(controls.emitted("toggle")).toHaveLength(1);
+  expect(controls.emitted("refresh")).toHaveLength(1);
+});
+it("refresh status stays in help while actionable activity and preference failures stay visible", async () => {
+  const data = snapshot();
+  const fetcher = vi.fn((path: string) => {
+    if (path === "/preferences" || path === "/activity")
+      return Promise.reject(Error("Permission denied"));
+    return Promise.resolve(new Response(JSON.stringify(data)));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const app = render(App);
+  await flushPromises();
+  expect(app.text()).not.toContain("Last refresh:");
+  expect(app.text()).not.toContain("Automatic chat-activity refresh is off.");
+  await app.get('[role="switch"]').trigger("click");
+  await flushPromises();
+  expect(app.get('[role="switch"]').attributes("aria-checked")).toBe("false");
+  expect(app.get('[role="alert"]').text()).toContain(
+    "Could not save refresh preference:",
+  );
+  await app.get('nav button:not([role="switch"])').trigger("click");
+  await flushPromises();
+  const errors = app.get('[role="alert"]').text();
+  expect(errors).toContain("Live chat activity unavailable:");
+  expect(errors).toContain("Permission denied");
+});
+it("group heading counts distinct visible chats rather than PR cards", async () => {
+  const data = snapshot({
+    rows: [row({ sessions: [chat, other] })],
+    groups: [
+      {
+        id: "group",
+        name: "Synthetic group",
+        kind: "Copilot coordination group",
+        url: null,
+        chats: [chat, other, other],
+      },
+    ],
+  });
+  const groups = dashboardGroups(data);
+  const list = render(ConversationList, {
+    ...provided(data),
+    props: {
+      groups,
+      cards: groupChatPrs(groups, data.rows),
+      state: data,
+      now: Date.now(),
+      query: "",
+      metricFilter: null,
+      errors: [],
+    },
+  });
+  expect(list.findAllComponents(ChatCard)).toHaveLength(1);
+  const heading = list.get("h3");
+  expect(heading.text()).toBe("Synthetic group (2)");
+  expect(heading.get("small").attributes("aria-label")).toBe("2 chats");
+  expect(list.text()).not.toContain("Copilot coordination group");
+  expect(list.text()).not.toContain("1 cards");
+  await list.setProps({ query: "no matching chat" });
+  expect(list.find("h3").exists()).toBe(false);
+  await list.setProps({ query: "" });
+  expect(list.get("h3 small").text()).toBe("(2)");
+  expect(list.find("h3 svg").exists()).toBe(false);
+  const ungrouped = {
+    ...groups[0],
+    id: "ungrouped",
+    name: "Ungrouped chats",
+    url: null,
+  };
+  await list.setProps({
+    groups: [ungrouped],
+    cards: groupChatPrs([ungrouped], data.rows),
+  });
+  expect(list.get("h3").text()).toBe("Ungrouped chats (2)");
+  expect(list.get("h3 svg").attributes("aria-hidden")).toBe("true");
+  expect(list.get("h3 svg").attributes("fill")).toBe("none");
+  expect(list.get("h3 small").attributes("aria-label")).toBe("2 chats");
+  const inventory = render(WorkInventory, {
+    props: {
+      listId: "hierarchy",
+      items: data.workItems,
+      rows: data.rows,
+      query: "",
+    },
+  });
+  expect(inventory.get("summary h3").text()).toContain("Task");
+  expect(inventory.get("h4").text()).toContain("Active");
+});
+it("no-PR cards stay compact and honest while linked PR failures retain evidence", async () => {
+  const data = snapshot();
+  const card = render(ChatCard, {
+    ...provided(data),
+    props: {
+      card: { chat, chats: [chat], prs: [], groupId: "group" },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+  });
+  expect(card.findComponent(ReadinessRing).exists()).toBe(false);
+  expect(card.get(".chat-card__empty").text()).toBe(
+    "No linked pull request. PR checks unavailable.",
+  );
+  expect(card.get(".chat-card__title a").attributes("href")).toBe(chat.url);
+  expect(card.get(".chat-card__subtitle").text()).toBe("Activity unavailable");
+  expect(card.find('a[href="#pr-setup"]').exists()).toBe(false);
+  await card.setProps({
+    card: {
+      chat,
+      chats: [chat],
+      prs: [
+        row({
+          stale: true,
+          checks: {
+            ...row().checks,
+            build: {
+              color: "gray",
+              text: "Unavailable",
+              detail: "PR fetch failed",
+            },
+          },
+        }),
+      ],
+      groupId: "group",
+    },
+  });
+  expect(card.find(".chat-card__empty").exists()).toBe(false);
+  expect(card.findComponent(ReadinessRing).exists()).toBe(true);
+  expect(card.text()).toContain("PR fetch failed");
+});
+it("project coordinators remain headings while project-owned PRs scope work items", async () => {
   const project = {
     id: "project",
     name: "Synthetic project",
@@ -365,16 +1098,209 @@ it("project coordinators remain headings while project-owned PRs count in overvi
   );
   const app = render(App);
   await flushPromises();
-  expect(app.findAll(".radar__project-heading")).toHaveLength(1);
+  expect(
+    app
+      .findAll("h3")
+      .filter((heading) => heading.text().startsWith(project.name + " ↗")),
+  ).toHaveLength(1);
   expect(app.findAll(".chat-card__title")).toHaveLength(1);
   expect(app.get(".chat-card__title").text()).toContain(chat.name);
   expect(app.get(".chat-card__title").text()).not.toContain(project.name);
-  expect(app.findAll(".radar__stat dd")[1].text()).toBe("1");
+  expect(app.get(".conversation-list__group-count").text()).toBe("(1)");
   expect(app.get("#work").text()).toContain("Synthetic work");
   await app.get('input[type="checkbox"]').setValue(false);
-  expect(app.findAll(".radar__stat dd")[1].text()).toBe("0");
-  await app.get(".radar__project-options button").trigger("click");
-  expect(app.findAll(".radar__stat dd")[1].text()).toBe("1");
+  expect(app.findAll(".conversation-list__group-count")).toHaveLength(0);
+  await app.getComponent(GroupSelector).get("button").trigger("click");
+  expect(app.get(".conversation-list__group-count").text()).toBe("(1)");
+});
+it("native ungrouped snapshots render their chats without inventing a coordinator link", async () => {
+  const data = snapshot({
+    groups: [
+      {
+        id: "ungrouped",
+        name: "Ungrouped chats",
+        url: null,
+        kind: "No exposed project association",
+        chats: [chat],
+      },
+    ],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+  );
+  const app = render(App);
+  await flushPromises();
+  const heading = app
+    .findAll("h3")
+    .find((element) => element.text() === "Ungrouped chats (1)");
+  expect(heading).toBeDefined();
+  expect(heading?.find("a").exists()).toBe(false);
+  expect(app.findAllComponents(ChatCard)).toHaveLength(1);
+  expect(app.get('[role="alert"]').text()).toBe("");
+});
+it("group selectors emit immutable selections and isolate native labels across reused instances", async () => {
+  const groups = [
+    { id: "one", name: "One" },
+    { id: "two", name: "Two" },
+  ];
+  const original = ["one", "two"];
+  const selection = ref<string[] | null>(original);
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(GroupSelector, {
+            groups,
+            modelValue: selection.value,
+            "onUpdate:modelValue": (value: string[] | null) => {
+              selection.value = value;
+            },
+          }),
+          h(GroupSelector, { groups, modelValue: null }),
+        ]),
+    ),
+  );
+  const [first, second] = host.findAllComponents(GroupSelector);
+  const ids = host.findAll("input").map((input) => input.attributes("id"));
+  expect(new Set(ids).size).toBe(4);
+  expect(first.get("label").attributes("for")).toBe(
+    first.get("input").attributes("id"),
+  );
+  await first.get('input[value="one"]').setValue(false);
+  expect(first.emitted("update:modelValue")).toEqual([[["two"]]]);
+  expect(second.emitted("update:modelValue")).toBeUndefined();
+  expect(selection.value).toEqual(["two"]);
+  expect(original).toEqual(["one", "two"]);
+  await first.get("button").trigger("click");
+  expect(first.emitted("update:modelValue")?.at(-1)).toEqual([null]);
+});
+it("activity panels own their day selection without leaking it to another instance or losing it on refresh", async () => {
+  const original = [{ date: "2026-01-02", count: 0 }];
+  const days = ref(original);
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(ProjectActivity, { days: days.value }),
+          h(ProjectActivity, { days: original }),
+        ]),
+    ),
+  );
+  const [first, second] = host.findAllComponents(ProjectActivity);
+  await first.get("button").trigger("click");
+  expect(first.get(".project-activity__details").text()).toContain(
+    "2026-01-02 · 0 recorded events",
+  );
+  expect(second.get(".project-activity__details").text()).toBe("");
+  days.value = [{ date: "2026-01-02", count: 3 }];
+  await flushPromises();
+  expect(first.get(".project-activity__details").text()).toContain(
+    "3 recorded events",
+  );
+  const ids = host.findAll("[id]").map((element) => element.attributes("id"));
+  expect(new Set(ids).size).toBe(ids.length);
+});
+it("conversation lists isolate collapse and search state while emitting the shared query contract", async () => {
+  const data = snapshot({
+    groups: [
+      {
+        id: "project",
+        name: "Synthetic project",
+        kind: "Coordinator",
+        chats: [chat],
+      },
+    ],
+  });
+  const groups = dashboardGroups(data);
+  const props = {
+    groups,
+    cards: groupChatPrs(groups, data.rows),
+    state: data,
+    now: Date.now(),
+    metricFilter: null,
+    errors: [],
+  };
+  const query = ref("");
+  const host = render(
+    defineComponent(
+      () => () =>
+        h("div", [
+          h(ConversationList, {
+            ...props,
+            query: query.value,
+            "onUpdate:query": (value: string) => {
+              query.value = value;
+            },
+          }),
+          h(ConversationList, { ...props, query: "" }),
+        ]),
+    ),
+    provided(data),
+  );
+  const [first, second] = host.findAllComponents(ConversationList);
+  const ids = host.findAll("[id]").map((element) => element.attributes("id"));
+  expect(new Set(ids).size).toBe(ids.length);
+  await first.get('button[aria-controls$="-cards"]').trigger("click");
+  expect(first.get(".chat-card__body").attributes("hidden")).toBeDefined();
+  expect(second.get(".chat-card__body").attributes("hidden")).toBeUndefined();
+  await first.get('input[type="search"]').setValue("no matching conversation");
+  expect(first.emitted("update:query")).toEqual([["no matching conversation"]]);
+  expect(first.findAll(".chat-card")).toHaveLength(0);
+  expect(second.findAll(".chat-card")).toHaveLength(1);
+  query.value = "";
+  await flushPromises();
+  expect(first.get(".chat-card__body").attributes("hidden")).toBeDefined();
+});
+it("conversation lists announce initial read failures without requiring a snapshot or action provider", () => {
+  const list = render(ConversationList, {
+    props: {
+      groups: [],
+      cards: [],
+      now: Date.now(),
+      query: "",
+      metricFilter: null,
+      errors: ["Synthetic read failed"],
+    },
+  });
+  expect(list.get('[role="alert"]').text()).toBe("Synthetic read failed");
+  expect(
+    list.get('button[aria-controls$="-cards"]').attributes("disabled"),
+  ).toBeDefined();
+});
+it("conversation search respects organization scope when work-item IDs collide", async () => {
+  const scope = {
+    organization: "synthetic-one",
+    project: "project",
+    repository: "repo",
+  };
+  const data = snapshot({
+    rows: [row({ scope })],
+    workItems: [
+      {
+        id: 1,
+        title: "Unrelated organization work",
+        scope: { ...scope, organization: "synthetic-two" },
+      },
+      { id: 1, title: "Directly linked work", scope },
+    ],
+  });
+  const groups = dashboardGroups(data);
+  const list = render(ConversationList, {
+    props: {
+      groups,
+      cards: groupChatPrs(groups, data.rows),
+      state: data,
+      now: Date.now(),
+      query: "Unrelated organization work",
+      metricFilter: null,
+      errors: [],
+    },
+    ...provided(data),
+  });
+  expect(list.findAllComponents(ChatCard)).toHaveLength(0);
+  await list.setProps({ query: "Directly linked work" });
+  expect(list.findAllComponents(ChatCard)).toHaveLength(1);
 });
 it("unsafe link protocols become inert text instead of executable anchors", () => {
   const link = render(SafeLink, {

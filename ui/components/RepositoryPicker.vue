@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, useId, watch } from "vue";
 import type { z } from "zod";
 import { errorMessage, request } from "../client";
 import { repositoryOptionSchema, repositorySearchSchema } from "../schemas";
@@ -16,6 +16,8 @@ const emit = defineEmits<{
   /** Select the repository whose merged PR history will be loaded. */
   "update:modelValue": [value: string];
 }>();
+const id = useId();
+const searchId = id + "-search";
 type Repository = z.infer<typeof repositoryOptionSchema>;
 type Cursor = z.infer<typeof repositorySearchSchema>["cursor"];
 const query = ref("");
@@ -146,10 +148,10 @@ const statuses = computed(() =>
 <template>
   <div class="repository-picker">
     <form class="repository-picker__search" @submit.prevent="search">
-      <label class="repository-picker__query" for="repositorySearch">
+      <label class="repository-picker__query" :for="searchId">
         Find a repository
         <input
-          id="repositorySearch"
+          :id="searchId"
           v-model="query"
           class="repository-picker__input"
           type="search"
@@ -159,7 +161,7 @@ const statuses = computed(() =>
       </label>
       <button type="submit" :disabled="busy">{{ searchLabel }}</button>
     </form>
-    <p class="radar__muted">
+    <p class="u-muted">
       Configured repositories are available without an account search. Search
       your GitHub account and the connected Azure DevOps organization. Leave the
       search empty to list available repositories.
@@ -170,13 +172,13 @@ const statuses = computed(() =>
         <li v-for="repo in options" :key="repo.url">
           <label
             class="repository-picker__option"
-            :for="'repository-' + encodeURIComponent(repo.url)"
+            :for="id + '-repository-' + encodeURIComponent(repo.url)"
           >
             <input
-              :id="'repository-' + encodeURIComponent(repo.url)"
+              :id="id + '-repository-' + encodeURIComponent(repo.url)"
               type="radio"
               class="repository-picker__radio"
-              name="activityRepository"
+              :name="id + '-repository'"
               :value="repo.url"
               :checked="modelValue === repo.url"
               @change="emit('update:modelValue', repo.url)"
@@ -214,7 +216,7 @@ const statuses = computed(() =>
     </div>
   </div>
 </template>
-<style>
+<style scoped>
 .repository-picker__search {
   display: flex;
   flex-wrap: wrap;

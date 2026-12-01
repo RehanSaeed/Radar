@@ -1,0 +1,158 @@
+import { z } from "zod";
+import { chatSchema, rowSchema, scopeSchema } from "../ui/schemas";
+import { columns } from "./pr-status.mjs";
+import {
+    createGithubReader,
+    githubPendingRow,
+    githubPrRow,
+    githubSessionPrs,
+    type GithubApi,
+} from "./github-pr.mjs";
+
+const sourceSchema = z.object({
+    account: z.string().min(1),
+    organization: z.string().min(1),
+    repository: z.string().min(1),
+});
+const projectSchema = sourceSchema.extend({
+    prs: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            sessions: z.array(chatSchema),
+        }),
+    ),
+});
+const cachedRowSchema = rowSchema.extend({
+    scope: scopeSchema.extend({
+        provider: z.literal("github"),
+        account: z.string(),
+    }),
+    lastAttemptedAt: z.string().optional(),
+    refreshError: z.string().nullish(),
+});
+const snapshotSchema = z.object({ rows: z.array(z.unknown()).optional() });
+
+export function discoverGithubPrs(
+    source: unknown,
+    items: unknown[],
+    sessionId: string,
+) {
+    return githubSessionPrs(sourceSchema.parse(source), items, sessionId);
+}
+
+export function createGithubProjectFetcher(
+    call: (tool: string, args: Record<string, unknown>) => Promise<unknown>,
+) {
+    return async (
+        input: unknown,
+        previous: unknown,
+        selection: { urls: Set<string> },
+        cooldowns: Record<string, number>,
+        clients: Map<string, Promise<GithubApi>>,
+    ) => {
+        const source = projectSchema.parse(input);
+        const account = source.account.toLowerCase();
+        const previousRows = snapshotSchema.parse(previous).rows || [];
+        const rows: unknown[] = [];
+        const errors: string[] = [];
+        let reader: Awaited<ReturnType<typeof createGithubReader>> | undefined;
+        let failure: Error | undefined;
+        for (const options of source.prs) {
+            const unknown = githubPendingRow(
+                source,
+                options,
+                "Awaiting first PR read",
+            );
+            const candidate = previousRows.find((row) => {
+                const match = z
+                    .object({
+                        url: z.string(),
+                        scope: z
+                            .object({
+                                provider: z.string(),
+                                account: z.string().optional(),
+                            })
+                            .optional(),
+                    })
+                    .safeParse(row);
+                return (
+                    match.success &&
+                    match.data.url.toLowerCase() ===
+                        unknown.url.toLowerCase() &&
+                    match.data.scope?.provider === "github" &&
+                    match.data.scope.account?.toLowerCase() === account
+                );
+            });
+            const last = candidate
+                ? cachedRowSchema.parse(candidate)
+                : undefined;
+            if (!selection.urls.has(unknown.url)) {
+                rows.push(
+                    last ? { ...last, sessions: options.sessions } : unknown,
+                );
+                continue;
+            }
+            try {
+                if ((cooldowns[account] || 0) > Date.now())
+                    throw new Error(
+                        `GitHub cooldown for selected account ${source.account} until ${new Date(cooldowns[account]).toISOString()}.`,
+                    );
+                if (failure) throw failure;
+                reader ??= await createGithubReader(source, {
+                    clients,
+                    call,
+                    onCooldown: (until) => {
+                        cooldowns[account] = Math.max(
+                            cooldowns[account] || 0,
+                            until,
+                        );
+                    },
+                });
+                if ((cooldowns[account] || 0) > Date.now())
+                    throw new Error(
+                        `GitHub cooldown for selected account ${source.account} until ${new Date(cooldowns[account]).toISOString()}.`,
+                    );
+                rows.push({
+                    ...githubPrRow(source, options, await reader(options.id)),
+                    lastAttemptedAt: new Date().toISOString(),
+                });
+            } catch (error) {
+                const retry = z
+                    .object({ retryAt: z.number().optional() })
+                    .safeParse(error);
+                const retryAt = retry.success ? retry.data.retryAt : undefined;
+                if (!reader || retryAt)
+                    failure =
+                        error instanceof Error
+                            ? error
+                            : new Error(String(error));
+                if (retryAt)
+                    cooldowns[account] = Math.max(
+                        cooldowns[account] || 0,
+                        retryAt,
+                    );
+                const message =
+                    error instanceof Error ? error.message : String(error);
+                errors.push(`GitHub PR #${String(options.id)}: ${message}`);
+                const pending = githubPendingRow(
+                    source,
+                    options,
+                    "Unable to read PR",
+                );
+                const checks = { ...(last?.checks || pending.checks) };
+                for (const [key] of columns)
+                    checks[key] = { ...checks[key], stale: true };
+                rows.push({
+                    ...(last || pending),
+                    sessions: options.sessions,
+                    status: last?.status || "Unavailable",
+                    stale: true,
+                    refreshError: message,
+                    lastAttemptedAt: new Date().toISOString(),
+                    checks,
+                });
+            }
+        }
+        return { rows, workItems: [], errors };
+    };
+}

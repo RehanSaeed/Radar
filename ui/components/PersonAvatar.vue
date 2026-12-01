@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { avatarFailures, avatarImage, errorMessage } from "../client";
+import {
+  avatarFailures,
+  avatarImage,
+  avatarRetry,
+  errorMessage,
+} from "../client";
 import type { Person } from "../contracts";
-import SignalIcon from "./SignalIcon.vue";
 const props = defineProps<{
   /** Recorded person identity and optional avatar from the validated snapshot. */
   person: Person;
@@ -15,8 +19,9 @@ const title = computed(
   () => props.person.name + (error.value ? " — " + error.value : ""),
 );
 watch(
-  () => props.person.avatarUrl,
-  async (source) => {
+  () => [props.person.avatarUrl, avatarRetry.value] as const,
+  async ([source], previous) => {
+    if (previous?.[0] === source && !error.value) return;
     image.value = "";
     error.value = "";
     if (!source) return;
@@ -32,6 +37,21 @@ watch(
   },
   { immediate: true },
 );
+const imageFailed = async () => {
+  const source = props.person.avatarUrl;
+  if (!source) return;
+  image.value = "";
+  const message = "Avatar image could not be displayed.";
+  error.value = message;
+  avatarFailures.set(source, message);
+  try {
+    await avatarImage.invalidate(source);
+  } catch (reason) {
+    const detail = message + " Cache removal failed: " + errorMessage(reason);
+    avatarFailures.set(source, detail);
+    if (props.person.avatarUrl === source) error.value = detail;
+  }
+};
 </script>
 <template>
   <span class="person-avatar" :class="'person-avatar--' + size" :title="title">
@@ -43,10 +63,11 @@ watch(
       alt=""
       referrerpolicy="no-referrer"
       decoding="async"
+      @error="imageFailed"
     />
   </span>
 </template>
-<style>
+<style scoped>
 .person-avatar {
   inline-size: 1.875rem;
   block-size: 1.875rem;

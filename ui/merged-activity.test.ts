@@ -31,8 +31,8 @@ it("defaults to Mine and three months, loads only on submit, and hides results w
   const panel = mount(MergedPrActivity, {
     props: { repositories: ["https://github.com/example/repo"] },
   });
-  expect(panel.get("#mergedAudience").element).toHaveProperty("value", "mine");
-  expect(panel.get("#mergedInterval").element).toHaveProperty("value", "3");
+  expect(panel.findAll("select")[0].element).toHaveProperty("value", "mine");
+  expect(panel.findAll("select")[1].element).toHaveProperty("value", "3");
   expect(fetcher).not.toHaveBeenCalled();
   await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
@@ -51,9 +51,9 @@ it("defaults to Mine and three months, loads only on submit, and hides results w
   const day = panel.get('button[aria-label="2026-11-29: 1 merged PRs (UTC)"]');
   await day.trigger("click");
   expect(panel.text()).toContain("Merged on 2026-11-29");
-  await panel.get("#mergedAudience").setValue("all");
+  await panel.findAll("select")[0].setValue("all");
   expect(panel.text()).not.toContain("1 merged PRs");
-  await panel.get("#mergedInterval").setValue("12");
+  await panel.findAll("select")[1].setValue("12");
   await panel.get(".merged-activity__filters").trigger("submit");
   await flushPromises();
   expect(fetcher).toHaveBeenNthCalledWith(

@@ -2,14 +2,13 @@
 import { computed, onMounted, onUnmounted } from "vue";
 import { hideTooltip, tooltip } from "../tooltip";
 import { tint, statusClass } from "../presentation";
-import SafeLink from "./SafeLink.vue";
-import PersonAvatar from "./PersonAvatar.vue";
 const accent = computed(() =>
   tint(
     tooltip.value?.content.accent ||
       tooltip.value?.content.fields.find((field) => field[2])?.[2],
   ),
 );
+const role = computed(() => tooltip.value?.content.role || "dialog");
 const escape = (event: KeyboardEvent) => {
   if (event.key !== "Escape" || !tooltip.value) return;
   const anchor = tooltip.value.anchor;
@@ -29,7 +28,7 @@ onUnmounted(() => {
     v-if="tooltip"
     id="workTooltip"
     class="evidence-tooltip"
-    role="dialog"
+    :role="role"
     popover="manual"
     aria-labelledby="tooltipTitle"
   >
@@ -41,7 +40,7 @@ onUnmounted(() => {
     >
       <rect width="100%" height="3" :fill="accent" />
     </svg>
-    <div class="radar__eyebrow">{{ tooltip.content.source }}</div>
+    <div class="u-eyebrow">{{ tooltip.content.source }}</div>
     <h3 id="tooltipTitle" class="evidence-tooltip__heading">
       {{ tooltip.content.title }}
     </h3>
@@ -103,11 +102,12 @@ onUnmounted(() => {
     >
   </div>
 </template>
-<style>
+<style scoped>
 .evidence-tooltip {
   position: fixed;
   z-index: 100;
   inline-size: min(22.5rem, calc(100vw - 1.5rem));
+  max-inline-size: calc(100% - 1.5rem);
   max-block-size: calc(100vh - 1.5rem);
   overflow: auto;
   padding: 1.125rem;

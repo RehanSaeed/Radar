@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import type { z } from "zod";
 import type { Day } from "../contracts";
 import { errorMessage, request } from "../client";
@@ -12,6 +12,10 @@ const props = defineProps<{
   /** Repository URLs from configured project rows, offered before account discovery. */
   repositories: string[];
 }>();
+const id = useId();
+const titleId = id + "-title";
+const audienceId = id + "-audience";
+const intervalId = id + "-interval";
 const repository = ref("");
 const audience = ref("mine");
 const months = ref(3);
@@ -103,81 +107,77 @@ const buttonLabel = computed(() =>
 );
 </script>
 <template>
-  <section class="merged-activity" aria-labelledby="mergedTitle">
-    <h2 id="mergedTitle" class="radar__heading">Merged pull requests</h2>
+  <section class="merged-activity" :aria-labelledby="titleId">
+    <h2 :id="titleId">Merged pull requests</h2>
     <RepositoryPicker v-model="repository" :repositories="props.repositories" />
     <form class="merged-activity__filters" @submit.prevent="load">
-      <label class="merged-activity__field" for="mergedAudience"
+      <label class="merged-activity__field" :for="audienceId"
         >Whose PRs
-        <select id="mergedAudience" v-model="audience" class="radar__input">
+        <select :id="audienceId" v-model="audience">
           <option value="mine">Mine</option>
           <option value="all">All</option>
         </select>
       </label>
-      <label class="merged-activity__field" for="mergedInterval"
+      <label class="merged-activity__field" :for="intervalId"
         >Time interval
-        <select id="mergedInterval" v-model="months" class="radar__input">
+        <select :id="intervalId" v-model="months">
           <option :value="3">Last 3 months</option>
           <option :value="6">Last 6 months</option>
           <option :value="12">Last 12 months</option>
         </select>
       </label>
-      <button class="radar__button" type="submit" :disabled="loading">
+      <button type="submit" :disabled="loading">
         {{ buttonLabel }}
       </button>
     </form>
-    <p class="radar__muted radar__description">
+    <p class="u-muted">
       Mine uses the selected provider's signed-in account. Change filters, then
       load activity. Results are cached for up to 5 minutes.
     </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="current" aria-live="polite">
-      <p class="radar__description">{{ summary }}</p>
+      <p>{{ summary }}</p>
       <p v-if="current.partial" role="status">
         Partial history: the 2,000-PR read limit was reached. Counts are lower
         bounds, not complete totals.
       </p>
-      <div class="radar__heatmap" aria-label="Merged pull request calendar">
+      <div
+        class="merged-activity__heatmap"
+        aria-label="Merged pull request calendar"
+      >
         <ActivityCalendar
           :days="days"
-          prefix="merged"
+          :prefix="id + '-merged'"
           unit="merged PRs"
           :selected="selected"
           selectable
           @select="selected = $event.date"
         />
       </div>
-      <h4 class="radar__heading">{{ listTitle }}</h4>
-      <button
-        v-if="selected"
-        class="radar__button"
-        type="button"
-        @click="selected = null"
-      >
+      <h3>{{ listTitle }}</h3>
+      <button v-if="selected" type="button" @click="selected = null">
         Show latest merged
       </button>
-      <ul class="radar__list">
+      <ul>
         <li v-for="pr in visiblePrs" :key="pr.url">
-          <SafeLink class="radar__link" :href="pr.url"
-            >#{{ pr.id }} {{ pr.title }}</SafeLink
-          >
+          <SafeLink :href="pr.url">#{{ pr.id }} {{ pr.title }}</SafeLink>
           · {{ pr.mergedAt }}
         </li>
       </ul>
-      <p v-if="!visiblePrs.length" class="radar__description">
+      <p v-if="!visiblePrs.length">
         No merged PRs returned for this selection.
       </p>
-      <p class="radar__muted radar__description">
+      <p class="u-muted">
         Observed {{ current.observedAt }}. UTC dates, not local dates.
       </p>
     </div>
-    <p v-else-if="!loading && !error" class="radar__muted radar__description">
+    <p v-else-if="!loading && !error" class="u-muted">
       Load a repository to see merged PR history.
     </p>
     <p v-if="loading" role="status">Loading merged PR history...</p>
   </section>
 </template>
-<style>
+<style scoped>
 .merged-activity__filters {
   display: flex;
   flex-wrap: wrap;
@@ -192,5 +192,9 @@ const buttonLabel = computed(() =>
 .merged-activity {
   min-inline-size: 0;
   margin-block: var(--space-4) var(--space-5);
+}
+.merged-activity__heatmap {
+  overflow-x: auto;
+  padding-block: var(--space-3);
 }
 </style>

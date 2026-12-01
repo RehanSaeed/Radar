@@ -29,7 +29,7 @@ export const chatSchema = z.object({
 export const groupSchema = z.object({
   id: z.string(),
   name: z.string(),
-  url: z.string().optional(),
+  url: z.string().nullish(),
   kind: z.string(),
   chats: z.array(chatSchema),
 });
@@ -169,13 +169,17 @@ export const repositorySearchSchema = z.object({
     })
     .nullable(),
 });
+const configSourceSchema = z.looseObject({
+  provider: z.string().optional(),
+  organization: z.string().optional(),
+  project: z.string().optional(),
+  repository: z.string().optional(),
+});
 export const snapshotSchema = z.object({
   config: z
     .looseObject({
-      organization: z.string().optional(),
-      project: z.string().optional(),
-      repository: z.string().optional(),
-      projects: z.array(scopeSchema).optional(),
+      ...configSourceSchema.shape,
+      projects: z.array(configSourceSchema).optional(),
       projectSession: chatSchema.optional(),
     })
     .nullable(),

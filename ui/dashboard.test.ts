@@ -2,9 +2,25 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { defineComponent } from "vue";
 import { useDashboard } from "./dashboard";
+import { avatarFailures, avatarRetry } from "./client";
 import { snapshot } from "./test/fixtures";
+import { snapshotSchema } from "./schemas";
 import type { Snapshot } from "./contracts";
 enableAutoUnmount(afterEach);
+it("accepts configured GitHub sources without an Azure DevOps project", () => {
+  const data = snapshot();
+  expect(
+    snapshotSchema.safeParse({
+      ...data,
+      config: {
+        title: "Synthetic",
+        projects: [
+          { provider: "github", organization: "example", repository: "repo" },
+        ],
+      },
+    }).success,
+  ).toBe(true);
+});
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-26T12:00:00Z"));
@@ -12,6 +28,7 @@ beforeEach(() => {
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
 });
 afterEach(() => {
+  avatarFailures.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -63,6 +80,17 @@ it("rotates automatically at one PR per minute, uses two-second activity checks,
   await vi.advanceTimersByTimeAsync(120000);
   expect(paths()).toHaveLength(count);
   expect(vi.getTimerCount()).toBe(0);
+});
+it("manual refresh retries failed avatars even when PR refresh is in cooldown", async () => {
+  const { dashboard } = setup(snapshot({ nextRefreshAt: Date.now() + 300000 }));
+  await flushPromises();
+  avatarFailures.set(
+    "https://dev.azure.com/example/avatar",
+    "Temporary failure",
+  );
+  const previous = avatarRetry.value;
+  dashboard.refreshNow();
+  expect(avatarRetry.value).toBe(previous + 1);
 });
 it("manual refresh cannot bypass the persisted organization cooldown", async () => {
   const { dashboard, paths } = setup(

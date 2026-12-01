@@ -12,12 +12,24 @@ export default ts.config(
   js.configs.recommended,
   ...ts.configs.strictTypeChecked.map((config) => ({
     ...config,
-    files: ["ui/**/*.{ts,vue}", "vite.config.ts"],
+    files: [
+      "ui/**/*.{ts,vue}",
+      "provider/**/*.mts",
+      "scripts/**/*.ts",
+      "vite.config.ts",
+      "vitest.config.ts",
+    ],
   })),
   ...vue.configs["flat/recommended"],
   ...accessibility.configs["flat/recommended"],
   {
-    files: ["ui/**/*.{ts,vue}", "vite.config.ts"],
+    files: [
+      "ui/**/*.{ts,vue}",
+      "provider/**/*.mts",
+      "scripts/**/*.ts",
+      "vite.config.ts",
+      "vitest.config.ts",
+    ],
     languageOptions: {
       parserOptions: {
         projectService: true,
@@ -30,6 +42,7 @@ export default ts.config(
     files: ["**/*.vue"],
     languageOptions: { parserOptions: { parser: ts.parser } },
     rules: {
+      "vue/enforce-style-attribute": ["error", { allow: ["scoped"] }],
       "vue/no-restricted-syntax": [
         "error",
         {
@@ -62,7 +75,13 @@ export default ts.config(
     },
   },
   {
-    files: ["ui/**/*.{ts,vue}", "scripts/**/*.mjs", "*.ts", "*.js"],
+    files: [
+      "ui/**/*.{ts,vue}",
+      "provider/**/*.mts",
+      "scripts/**/*.{mjs,ts}",
+      "*.ts",
+      "*.js",
+    ],
     plugins: { unicorn },
     rules: {
       "unicorn/prefer-node-protocol": "error",
@@ -72,7 +91,7 @@ export default ts.config(
   },
   {
     ...playwright.configs["flat/recommended"],
-    files: ["scripts/check-package.mjs"],
+    files: ["scripts/check-package.ts"],
   },
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   prettier,

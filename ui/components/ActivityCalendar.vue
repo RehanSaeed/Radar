@@ -109,7 +109,7 @@ const select = (day: Day, event: MouseEvent) => {
     </div>
   </div>
 </template>
-<style>
+<style scoped>
 .activity-calendar__grid {
   display: grid;
   grid-auto-flow: column;

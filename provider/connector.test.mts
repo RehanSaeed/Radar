@@ -1,0 +1,156 @@
+import { expect, test } from "vitest";
+import {
+    createConnectorCall,
+    createConnectorDiagnostics,
+} from "./connector.mjs";
+import { createRequestScheduler } from "./requests.mjs";
+
+test("checks live tool availability without claiming to verify authentication", async () => {
+    const servers: string[] = [];
+    const inspect = createConnectorDiagnostics(
+        (server) => {
+            servers.push(server);
+            return Promise.resolve({ tools: [{ name: "read_pr" }] });
+        },
+        { synthetic: { serverName: "synthetic", readTools: ["read_pr"] } },
+    );
+    expect(await inspect(["synthetic", "synthetic"])).toEqual([
+        {
+            serverName: "synthetic",
+            missingTools: [],
+            authentication: "unverified",
+            errors: [],
+        },
+    ]);
+    expect(servers).toEqual(["synthetic"]);
+});
+
+test("distinguishes missing MCP tools from server failures and preserves the exact reason", async () => {
+    const inspect = createConnectorDiagnostics(
+        (server) =>
+            server === "missing-tools"
+                ? Promise.resolve({ tools: [] })
+                : Promise.reject(new Error("Native sign-in required")),
+        {
+            first: { serverName: "missing-tools", readTools: ["read_pr"] },
+            second: { serverName: "disconnected", readTools: ["read_pr"] },
+        },
+    );
+    const result = await inspect(["first", "second"]);
+    expect(result[0].errors).toEqual([
+        expect.stringContaining("missing required read tools: read_pr"),
+    ]);
+    expect(result[1].errors).toEqual([
+        expect.stringContaining(
+            "disconnected MCP tool discovery failed: Native sign-in required",
+        ),
+    ]);
+    expect(result[1].authentication).toBe("unverified");
+});
+
+test.each(["repo_pull_request", "repo_repository"])(
+    "retries interrupted %s reads and preserves parsed connector results",
+    async (tool) => {
+        let attempts = 0;
+        const messages: string[] = [];
+        const pauses: number[] = [];
+        const scheduler = createRequestScheduler(new Map(), { spacing: 0 });
+        const call = createConnectorCall(
+            () => {
+                attempts++;
+                return attempts === 1
+                    ? Promise.reject(new Error("Connection closed"))
+                    : Promise.resolve({ structuredContent: { id: 1 } });
+            },
+            scheduler,
+            (message) => {
+                messages.push(message);
+            },
+            (milliseconds) => {
+                pauses.push(milliseconds);
+                return Promise.resolve();
+            },
+        );
+        expect(await call(tool, { action: "get" })).toEqual({
+            id: 1,
+        });
+        expect(attempts).toBe(2);
+        expect(messages).toEqual([
+            `Retrying interrupted Azure DevOps read ${tool}: Connection closed`,
+        ]);
+        expect(pauses).toEqual([1000]);
+    },
+);
+
+test("does not retry mutations and rejects malformed connector envelopes", async () => {
+    let attempts = 0;
+    const scheduler = createRequestScheduler(new Map(), { spacing: 0 });
+    const call = createConnectorCall(
+        () => {
+            attempts++;
+            return Promise.reject(new Error("Connection closed"));
+        },
+        scheduler,
+        () => {},
+    );
+    await expect(
+        call("repo_pull_request_write", { action: "update" }),
+    ).rejects.toThrow("Connection closed");
+    expect(attempts).toBe(1);
+    const malformed = createConnectorCall(
+        () => Promise.resolve({ content: [{ type: "text", text: 7 }] }),
+        scheduler,
+        () => {},
+    );
+    await expect(
+        malformed("wit_work_item", { action: "get_batch" }),
+    ).rejects.toThrow();
+});
+
+test("records Azure DevOps throttle signals thrown by the connector", async () => {
+    const backoff = new Map<string, number>();
+    const scheduler = createRequestScheduler(backoff, {
+        now: () => 1000,
+        spacing: 0,
+    });
+    const error = Object.assign(new Error("TF400733 throttled"), {
+        headers: { "retry-after": "9" },
+    });
+    const call = createConnectorCall(
+        () => Promise.reject(error),
+        scheduler,
+        () => {},
+    );
+
+    await expect(
+        call("repo_pull_request", {
+            orgName: "Example",
+            action: "get",
+        }),
+    ).rejects.toThrow("TF400733");
+    expect(backoff.get("example")).toBe(10000);
+});
+
+test("reads retry headers from thrown connector metadata", async () => {
+    const backoff = new Map<string, number>();
+    const scheduler = createRequestScheduler(backoff, {
+        now: () => 1000,
+        spacing: 0,
+    });
+    const error = Object.assign(new Error("Request throttled"), {
+        _meta: { headers: { "retry-after": "11" } },
+    });
+    const call = createConnectorCall(
+        () => Promise.reject(error),
+        scheduler,
+        () => {},
+    );
+
+    await expect(
+        call("repo_pull_request", {
+            orgName: "Example",
+            action: "get",
+        }),
+    ).rejects.toThrow("Request throttled");
+    expect(backoff.get("example")).toBe(12000);
+});

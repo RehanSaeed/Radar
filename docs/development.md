@@ -8,10 +8,14 @@ connections; this repository is not a shared dashboard backend.
 
 ## Install
 
+For marketplace installation, publishing and updates, see
+[the marketplace guide](marketplace.md). The repository-folder flow below
+remains supported; enable only one Radar provider in a session.
+
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/copilot-project-radar/tree/main/.github/extensions/scheduling-work
+> https://github.com/RehanSaeed/Radar/tree/main/.github/extensions/radar
 > for my user.
 
 Use the repository-folder installer, not the Gist installer.
@@ -31,38 +35,125 @@ Do not make the repository public to work around an account-access policy.
 
 ## First use
 
-1. Connect the Azure DevOps MCP server using your own account.
-2. Ask Copilot to open the `scheduling-work` canvas with `dashboardId` set
-   to `scheduling`, discover your coordination groups, and configure the
-   project and PRs you want to monitor.
-3. Merged-PR history uses your signed-in GitHub CLI account or Azure DevOps
-   MCP connection. Select a repository from the list. Each entry has a GitHub
-   or Azure DevOps icon and its qualified repository name. Configured row
-   repositories are available without an account search. Mine is the default; All includes
-   other authors. Choose the last 3, 6 or 12 calendar months, then Load activity.
-   The interval includes today and clamps month-end dates, using UTC throughout.
-   ADO history uses completed PRs and their completion dates, not creation dates.
-   The panel sits directly below the title. Search available repositories to
-   query both providers, or leave the name empty to browse them. GitHub lists
-   repositories available to the signed-in CLI account, including organization
-   and collaborator repositories, rather than global public search results.
-   ADO searches repository names across accessible projects in the connector's
-   connected organization. It does not discover other ADO organizations.
-   Each search scans up to five pages per provider. Load more continues from
-   the last page, including when a page has no matches. Provider failures are
-   shown separately, so a failed connection does not hide the other provider.
-   Search results remain in memory and are not written to the dashboard file.
+The provider declares **Radar** as its canvas discovery label and panel title,
+with a bundled `radar.png` icon resolved relative to `extension.mjs` by the SDK's
+canvas `icon` metadata. Keep that file in manual installation copies as well as
+`web/`. This does not add a custom top-level navigation item to Copilot.
+App-wide sidebar listing and host icon rendering are not verified; metadata
+registration alone does not establish that the app displays them. The extension
+folder, manifest name and canvas ID are all `radar`.
+
+When replacing the older extension, stop/remove its installed copy through
+Copilot's extension controls before installing Radar. Old open panels must be
+reopened using the `radar` canvas ID. Radar starts fresh in `radar-dashboards`
+without reading, migrating or deleting the older extension's saved state.
+Discover and configure your own projects in the new dashboard; state is not
+transferred between users or artifact workspaces.
+
+1. Install and connect the MCP servers needed for the sources you select,
+   using your own accounts. Azure DevOps sources require the `azure-devops`
+   server; GitHub PR sources require the `github` server. Authorize the tools
+   and repository access in the Copilot app. Radar's `get_dependencies` canvas
+   action lists the required tool names. The canvas installer does not
+   automatically install or connect these servers.
+2. Ask Copilot to open the `radar` canvas with `dashboardId` set
+   to `default`, discover your coordination groups, and configure the
+   sources you want to monitor.
+3. Merged PR history uses the signed-in GitHub CLI account or connected Azure
+   DevOps MCP account. Choose a configured repository or search available
+   repositories, then select Mine or All and a 3, 6 or 12 month interval.
+   Search and activity errors are shown separately for each provider. Searches
+   can be continued with Load more; they scan at most five pages per request.
+   Activity uses UTC merge or completion dates, caches selections for five
+   minutes and marks results partial when the 2,000 source-PR limit is reached.
+   The Azure DevOps search covers projects in the connector's organization.
    Team membership and approval filters are not included.
-4. Results are cached in memory for up to five minutes per repository, author
-   filter and interval. Each read is limited to 2,000 source PRs. When the limit
-   prevents a complete history, counts are explicitly marked as lower bounds.
-   GitHub scans closed PRs by most recent update; ADO scans completed PRs without
-   stopping at old creation dates. Errors do not become zero-activity results.
-5. Avatar downloads can use your own Azure CLI sign-in, with a browser
+4. Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
+
+After a temporary avatar failure, **Refresh now** retries failed portraits even
+when the PR refresh is in cooldown or automatic refresh is off. Successfully
+loaded portraits are retained. Undisplayable portraits are removed from the
+image caches and their failures stay visible until a later load succeeds.
+
+`default` is only a neutral local dashboard ID, not a project selection.
+Radar discovers each user's own coordination groups through that user's
+Copilot session; no project is preselected or embedded in the installed files.
+
+Automatic discovery is incomplete: the session list consumed by Radar does not
+expose an Azure DevOps PR identity, and the inspected Azure DevOps session
+metadata did not expose one either. A branch or repository match alone does not
+prove that a PR belongs to a conversation. Existing explicit selections remain
+supported; the `configure` canvas action replaces the entire selection, so read
+`get_snapshot` first when updating it. For each Azure DevOps repository the
+action accepts a source such as:
+
+```json
+{
+  "title": "Example",
+  "organization": "example-org",
+  "project": "example-project",
+  "repository": "example-repo",
+  "prs": [
+    {
+      "id": 123,
+      "sessions": [
+        {
+          "id": "chat-id",
+          "name": "Example chat",
+          "url": "ghapp://sessions/chat-id"
+        }
+      ]
+    }
+  ],
+  "workItemIds": []
+}
+```
+
+For multiple repositories use `{ "title": "Radar", "projects": [source1,
+source2] }`, with each source shaped as above. Session identities must come
+from the user's selection or the native session list; a shared repository,
+branch name or chat title alone does not establish a PR association. PRs
+without an associated selected chat or group will not appear in that scope.
+Connector permission and sign-in failures remain visible on refresh.
+For Azure DevOps PR reads, Radar resolves selected project/repository names
+through `repo_repository` and passes the returned GUIDs to PR, comment and
+build reads. The configured names, URLs and conversation selections are retained.
+Already selected project/repository GUIDs are used directly. A failed or
+mismatched lookup remains an explicit refresh error; Radar does not substitute
+another repository or infer a PR association.
+
+Refresh now checks the selected providers' live MCP tool lists (both providers
+on an unconfigured dashboard), and `get_dependencies` includes those diagnostics.
+An available tool is not proof of authentication or repository access. Failures
+retain the server name and native error; use that server's sign-in action in
+Copilot when requested, not another account or a credential workaround.
+Chats without a resolved PR association remain visible with unavailable PR
+checks; a missing association is not a refresh failure. Missing associations
+are unknown, not confirmation that the chat has no PRs. Actual discovery and
+connector failures remain explicit errors. Radar does not reconstruct
+them from transcripts or dashboard exports. The host must expose forge-aware
+session-to-PR identities for complete automatic discovery; neither a successful
+connector tool-list request nor a green build establishes that capability.
+
+For GitHub.com, explicitly select the connected GitHub MCP account and a repository by
+adding a source such as `{ "title": "Example", "provider": "github",
+"account": "example-user", "organization": "example-org", "repository":
+"example-repo", "prs": [], "workItemIds": [] }`. Radar verifies the selected
+MCP identity with `get_me`, then reads a session's created PR when its identity
+is present in the native session list and matches that repository. This single
+field does not establish a complete list of all PRs associated with a chat.
+Radar does not search by branch or guess associations. Sign-in
+and access errors are displayed; no other account is selected automatically.
+GitHub PR metadata is shown, but its readiness checks are not yet evaluated.
+Azure DevOps sources still require explicit PR and conversation selections.
+Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
+cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
+The session hosting Radar is excluded from chat cards, but its native identity
+remains available to resolve coordination headings and links for its children.
 PRs linked directly to a project still contribute to that project's overview
 and work items.
 
@@ -91,42 +182,184 @@ npm run format:check
 npm test
 npm run build
 npm run check:package
+npm run check:marketplace
 npx playwright install chromium
 npm run test:browser
 ```
 
-Commit updated `.github/extensions/scheduling-work/web/index.html` whenever
-UI source or build dependencies change. CI rebuilds and rejects drift. The
+Commit updated `.github/extensions/radar/web/index.html` and generated provider
+modules whenever their sources or build dependencies change. CI rebuilds and
+rejects drift. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
+
+Provider modules are bundled together by `scripts/build-provider.ts`, sharing
+dependencies in the generated `chunks/` directory rather than repeating them in
+each entry point. Commit that directory alongside the generated MJS files; it
+must remain inside every installation copy. Successful builds replace obsolete
+chunks without deleting the handwritten entry point, manifest, icon or UI assets.
+Provider entry points are discovered from non-test `provider/*.mts` files.
+The browser imports the authored provider model, letting Vite deduplicate and
+tree-shake shared schemas instead of rebundling already compiled dependencies.
+
+Type checks keep separate incremental caches for the full Vue/TypeScript project
+and provider build under ignored `node_modules/.cache/typescript/`. Both commands
+still check changed dependencies and report errors; removing that directory forces
+a cold check.
+
+GitHub Actions runs quality checks and unit coverage independently of the build,
+package, real-runtime and browser checks. The final `test` check requires both
+jobs to succeed, including on failure or cancellation. Superseded runs on the same
+branch/PR are canceled. CI caches dependency downloads and TypeScript build
+information, not compiled extension assets, and rebuilds before checking tracked
+and newly generated files for drift. Browser checks install only Chromium's
+headless shell; the normal interactive development instructions above still
+install the full browser.
+
+Vue components in `ui/components/` are auto-imported in templates by
+`unplugin-vue-components`, shared by Vite and Vitest. The production build
+regenerates `ui/components.d.ts`; commit it so type checking works before a
+build on a clean checkout. CI checks the declaration and built asset for drift.
+Keep explicit imports for components used as script values and for other
+modules and types.
 
 `ui/` contains typed Vue components, the HTTP client, polling lifecycle,
 confirmation actions and Zod-validated snapshot contracts. Behavior-focused Vitest
 tests mount the real components rather than extracting functions from HTML.
-The existing pure `.mjs` model, validation, pacing, avatar and provider regression
-tests still run with Node. ESLint and Prettier cover the new frontend/tooling;
-the existing provider/helper files retain their formatting to keep this migration
-focused. TypeScript uses strict checking plus unused/override/fallthrough checks.
+One root Vitest configuration shares the Vite/Vue transforms and runs three
+isolated projects: `provider` and `tooling` use Node, while `ui` uses jsdom and
+Vue Test Utils. Provider regression tests retain their native Node assertions;
+mocks use Vitest and are restored between tests. ESLint and Prettier cover
+the frontend, tooling and TypeScript provider source; the remaining MJS
+provider/helper files retain their existing formatting. TypeScript uses strict
+checking plus unused/override/fallthrough checks.
 ESLint uses the type-aware `strictTypeChecked` rules for TypeScript/Vue and
 rejects warnings, alongside Vue accessibility, Playwright, public-property JSDoc
 and selected Unicorn checks; Prettier owns formatting. Run `npm run format` to format
 authored files.
 
-The SDK entry point remains
-`.github/extensions/scheduling-work/extension.mjs`. It serves the compiled
+`npm test` runs every Vitest project once. Use `npm run test:provider`,
+`npm run test:lint` (the tooling project), or `npm run test:ui` for focused runs.
+`npm run test:watch` reruns affected tests during development; `npm run test:explore`
+opens Vitest's local UI. Append `-- --project ui` to either interactive command to
+focus on components. Neither command starts an installed canvas or uses real
+dashboard data.
+
+`npm run test:coverage` runs the same full suite with V8 coverage and writes
+text, HTML and LCOV reports to ignored `coverage/`. CI runs this command and
+uploads the report. Coverage includes UI and shared provider/helper modules;
+the bootstrapping `ui/main.ts` and host-SDK `extension.mjs` entry points are
+instead exercised by the separate compiled-package/browser checks below, which
+are not included in Vitest coverage. No coverage percentage gate is claimed.
+
+## Component boundaries
+
+`App.vue` owns polling, selected coordination scope and the shared mutation
+provider. `RadarNavigation` owns section-link presentation and delegates polling
+controls and live help to `RefreshControls`; the app retains the intersection
+observer and polling actions. `GroupSelector` exposes an immutable selection model, `ProjectActivity`
+owns calendar selection, and `ConversationList` owns readiness filtering and
+collapse state while emitting the shared inventory query. `SectionHeading`
+provides their common chapter presentation.
+
+The app navigation contains the bundled Radar icon, section links and both
+refresh controls. Group selection lives in Projects & Sessions and still scopes
+Contributions and Work Items. The refresh controls expose rich help on hover
+and keyboard focus, including live freshness, cache and cooldown details rather
+than a separate status disclosure. Escape dismisses help; unavailable controls
+remain focusable to explain their state. The navigation retains the Radar brand;
+the page has a visually hidden Radar h1, peer section headings and subordinate
+group, card and work-status headings. The group selector retains its accessible
+legend without a visible subtitle or divider. Ungrouped chats have a decorative
+outlined chat bubble; configured Project icons are not exposed by supported
+metadata and are not inferred.
+Work-item state filters wrap as compact, single-selection toggle buttons with
+neutral count badges and an All states reset. Counts describe the selected scope
+independently of the shared text query; unrecorded states remain Unknown status.
+A fresh Working indicator animates independently of automatic polling,
+including after Refresh now while polling is off; reduced-motion mode keeps its
+dots visible and stationary. Activity still expires through the existing
+freshness checks.
+
+`ChatCard` owns conversation presentation, selected-PR identity and collapse
+requests to `ConversationList`. `PullRequestTabs` owns roving focus and keyboard
+navigation while emitting selection changes; stable tab IDs still identify the
+card-owned PR panel. `LinkedWorkSummary` owns the linked-work mosaic, partial
+estimate totals and existing estimate action. No-PR cards omit readiness rings
+and show a compact unavailable-checks message without a nonfunctional setup link.
+`SignalTile` owns its evidence disclosure and actions. `signal-evidence.ts`
+constructs status, tooltip and recorded counts; `SignalBreakdown` renders
+reviewer/comment portraits and signal-specific summaries, and `BuildEvidence`
+renders recorded pipeline/source links.
+`PullRequestPanel` renders the selected PR's status, conflict action and signal
+grid without owning its caller's tab selection. Its native root accepts the
+caller's tab-panel attributes, while evidence/action IDs are generated internally.
+Its grid layout uses its own public root class on each signal, never a private
+`SignalTile` selector. `AutocompleteButton` owns its confirmation trigger,
+revision/freshness guards and focus-return identity; read-only signal evidence
+does not require a mutation provider. Its parent positions the otherwise inline
+button through a public root layout class.
+
+Conversation searches use the same scoped work-item associations as card
+summaries and estimate requests. A numeric work-item ID is not a cross-organization
+identity; do not rebuild that relationship with an ID-only filter.
+Native ungrouped/coordinator-without-link records use a nullable group URL.
+Validate that representation without inventing a destination or dropping chats;
+`SafeLink` renders the heading as text when no link is exposed.
+
+Components use explicit typed props, models and events. Their BEM styles are
+scoped; lint rejects unscoped SFC styles. Internal accessible labels use
+per-instance IDs so repeated components do not collide. Keep native DOM defaults,
+theme tokens and the documented `.u-muted`, `.u-eyebrow` and `radar-status` text/status
+utilities in `ui/style.css`, not a parent component. Public root layout classes
+and custom properties such as `--signal-icon-size` are intentional styling hooks;
+parents must not target a child's private classes. The application mounts one
+shared evidence-popover host and mutation-dialog host per document.
+
+The model, PR evidence, HTTP server and body parser, snapshot persistence,
+refresh coordinator, request scheduler, avatar cache, activity calendars,
+native discovery, conversation grouping, PR status, auto-complete, project
+and work-item fetching, fix and estimate helpers are authored in `provider/`. The build
+typechecks and emits their committed MJS modules into the extension folder;
+CI checks that those modules match their TypeScript source. The SDK entry point remains
+`.github/extensions/radar/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown
-and confirmation boundaries. **The SDK is supplied by Copilot, never bundled
-or installed by npm.** Declaration files type the shared model's UI-facing
-contracts without converting the runtime entry point to TypeScript.
+and confirmation boundaries. This JavaScript entry point adapts the host SDK
+and remains discoverable by Copilot; ESLint's JavaScript config remains native
+to its loader. **The SDK is supplied by Copilot, never bundled or installed by
+npm.** A declaration file provides the generated model's UI-facing contracts.
 
 `npm run check:package` copies the extension into an isolated temporary
 installation, substitutes only the SDK connection, and opens the real provider.
-It checks self-contained assets, loopback/token/CSP behavior and API responses
+It checks Radar discovery/panel metadata, the packaged PNG, preserved dashboard
+labels, self-contained assets, loopback/token/CSP behavior and API responses
 without reading user state or connecting to Azure DevOps. `npm run test:browser`
 also drives that built page in Chromium with synthetic data. This does not claim
 to exercise the Copilot app's installer, real SDK routing or authenticated ADO
 mutations. Those require a separate explicitly approved installation and account.
 Do not install/reload a live session-scoped dashboard just to test repository code.
+
+`npm run check:marketplace` additionally requires Copilot CLI 1.0.115-7 for the
+full canvas lifecycle check. Set `COPILOT_TEST_CLI` to an absolute CLI executable
+or official package `index.js` path when `copilot` on PATH is older. Set
+`COPILOT_TEST_SDK` to that runtime's `copilot-sdk/index.js` to include real SDK
+registration/open/action checks; without it, only catalog/installation checks
+run. For example, with the complete official CLI package extracted at
+`C:\tools\copilot\package`:
+
+```powershell
+$env:COPILOT_TEST_CLI = "C:\tools\copilot\package\index.js"
+$env:COPILOT_TEST_SDK = "C:\tools\copilot\package\copilot-sdk\index.js"
+npm run check:marketplace
+```
+
+CI downloads the pinned official platform package, verifies its release checksum
+and runs both checks with its matching SDK. Neither the CLI package nor SDK is
+a Radar dependency or distribution asset. Older runtimes can accept the catalog
+yet fail to resolve Radar's current `@microsoft/copilot-sdk` import: metadata-only
+installation is not a compatibility test. The checks use synthetic temporary
+installation state, never the active app profile; see
+[marketplace.md](marketplace.md).
 
 `npm run preview` opens the same compiled provider against an isolated synthetic
 snapshot and prints its loopback URL. Leave that process running while reviewing

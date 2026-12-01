@@ -15,6 +15,7 @@
   --space-6: 2rem;
   --canvas-background: var(--background-color-default, #fff);
   --canvas-text: var(--text-color-default, #1f2328);
+  --refresh-accent: var(--true-color-blue, #0969da);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -23,6 +24,7 @@
     --gray: var(--text-color-muted, #9198a1);
     --line: var(--border-color-default, #3d444d);
     --surface: var(--background-color-muted, #151b23);
+    --refresh-accent: var(--true-color-blue, #58a6ff);
   }
 }
 html {
@@ -59,12 +61,15 @@ h1 {
   letter-spacing: -0.045em;
 }
 h2 {
-  font-size: 1.25rem;
+  font-size: clamp(1.125rem, 2vw, 1.375rem);
   line-height: 1.35;
+  font-weight: 600;
   margin: 0;
 }
 h3 {
-  font-size: 1rem;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  font-weight: 600;
   margin: 0;
 }
 p {
@@ -113,6 +118,26 @@ input {
   border-radius: 50%;
   background: var(--gray);
   margin-inline-end: var(--space-2);
+}
+.u-muted {
+  color: var(--gray);
+}
+.u-visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.u-eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 .radar-status--green {
   --status: var(--green);

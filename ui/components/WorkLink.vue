@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { workTypePresentation } from "../../.github/extensions/scheduling-work/model.mjs";
+import { workTypePresentation } from "../../provider/model.mjs";
 import type { WorkItem } from "../contracts";
 import { formatWork, safeUrl, workTooltip, tint } from "../presentation";
 import { vTooltip } from "../tooltip";
-import SafeLink from "./SafeLink.vue";
-import ProgressMark from "./ProgressMark.vue";
 const props = defineProps<{
   /** Recorded work item, including estimate provenance and missing values. */
   item: WorkItem;
@@ -93,7 +91,7 @@ const fullTitle = computed(() =>
     </slot>
   </SafeLink>
 </template>
-<style>
+<style scoped>
 .work-link__work-icon {
   inline-size: 1rem;
   block-size: 1rem;

@@ -3,13 +3,21 @@ name: Tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
-  test:
+  quality:
+    name: Quality and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,14 +25,91 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/typescript
+          key: typecheck-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: |
+            typecheck-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'tsconfig*.json') }}-
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
-      - run: npm test
-      - run: node --check .github/extensions/scheduling-work/extension.mjs
-      - run: npm run build
-      - name: Ensure installable assets match source
-        run: git diff --exit-code -- .github/extensions/scheduling-work/web
+      - run: npm run test:coverage
+      - name: Validate release draft configuration
+        uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        with:
+          config-name: file:release-drafter.yml
+          dry-run: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vitest-coverage
+          path: coverage/
+          if-no-files-found: ignore
+
+  package:
+    name: Build and runtime tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/typescript
+          key: provider-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: |
+            provider-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'tsconfig*.json') }}-
+      - run: node --check .github/extensions/radar/extension.mjs
+      - run: npm run build:distribution
+      - name: Archive and extract the distribution
+        run: |
+          (cd dist/radar && zip -qr "$RUNNER_TEMP/radar.zip" .github)
+          mkdir "$RUNNER_TEMP/radar-extracted"
+          unzip -q "$RUNNER_TEMP/radar.zip" -d "$RUNNER_TEMP/radar-extracted"
+      - name: Ensure generated assets match source
+        run: |
+          git diff --exit-code -- .github/extensions/radar ui/components.d.ts
+          test -z "$(git ls-files --others --exclude-standard -- .github/extensions/radar ui/components.d.ts)"
       - run: npm run check:package
-      - run: npx playwright install --with-deps chromium
+        env:
+          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
+      - name: Verify isolated marketplace and real runtime canvas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
+        run: |
+          mkdir -p "$RUNNER_TEMP/radar-cli"
+          gh release download v1.0.115-7 --repo github/copilot-cli \
+            --pattern github-copilot-1.0.115-7-linux-x64.tgz \
+            --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP/radar-cli"
+          (
+            cd "$RUNNER_TEMP/radar-cli"
+            grep ' github-copilot-1.0.115-7-linux-x64.tgz$' SHA256SUMS.txt | sha256sum --check
+            tar -xzf github-copilot-1.0.115-7-linux-x64.tgz
+          )
+          export COPILOT_TEST_CLI="$RUNNER_TEMP/radar-cli/package/index.js"
+          export COPILOT_TEST_SDK="$RUNNER_TEMP/radar-cli/package/copilot-sdk/index.js"
+          npm run check:marketplace
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:browser
+        env:
+          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
+
+  test:
+    if: always()
+    needs: [quality, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Require every validation job
+        env:
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+        run: |
+          test "$QUALITY_RESULT" = success
+          test "$PACKAGE_RESULT" = success
