@@ -34,7 +34,7 @@ const notice = computed(
 <template>
   <figure class="project-activity" :aria-labelledby="titleId">
     <div class="project-activity__heading">
-      <h2 :id="titleId">Project activity</h2>
+      <h2 :id="titleId">Contributions</h2>
     </div>
     <h3>Azure DevOps</h3>
     <div
@@ -86,6 +86,9 @@ const notice = computed(
   </figure>
 </template>
 <style scoped>
+.project-activity {
+  margin-block-start: 0;
+}
 .project-activity__heading {
   display: flex;
   align-items: baseline;

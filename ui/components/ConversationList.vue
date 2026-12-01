@@ -92,6 +92,7 @@ const groups = computed(() =>
         count,
         countLabel: String(count) + (count === 1 ? " chat" : " chats"),
         suffix: group.url ? " ↗" : "",
+        ungrouped: group.id === "ungrouped",
       };
     })
     .filter((group) => group.cards.length),
@@ -183,6 +184,23 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
             :id="id + '-group-' + group.id"
             class="conversation-list__group-title"
           >
+            <svg
+              v-if="group.ungrouped"
+              class="conversation-list__group-icon"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M21 11.5a9 9 0 0 1-9 9 9.5 9.5 0 0 1-4-.9L3 21l1.4-5a9.5 9.5 0 0 1-.9-4 9 9 0 0 1 9-9 9 9 0 0 1 8.5 8.5Z"
+              />
+            </svg>
             <SafeLink class="conversation-list__group-link" :href="group.url"
               >{{ group.name }}{{ group.suffix }}</SafeLink
             >
@@ -258,10 +276,16 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   flex-wrap: wrap;
 }
 .conversation-list__group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   font: 600 1.125rem/1.4 var(--font-sans, system-ui);
 }
-.conversation-list__group-count {
-  margin-inline-start: var(--space-1);
+.conversation-list__group-icon {
+  flex-shrink: 0;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin-inline-end: var(--space-1);
 }
 .conversation-list__group-link {
   color: inherit;

@@ -251,11 +251,18 @@ provides their common chapter presentation.
 
 The app navigation contains the bundled Radar icon, section links and both
 refresh controls. Group selection lives in Projects & Sessions and still scopes
-Project activity and Work Items. The refresh controls expose rich help on hover
+Contributions and Work Items. The refresh controls expose rich help on hover
 and keyboard focus, including live freshness, cache and cooldown details rather
 than a separate status disclosure. Escape dismisses help; unavailable controls
-remain focusable to explain their state. The page uses a compact Radar heading,
-peer section headings and subordinate group, card and work-status headings.
+remain focusable to explain their state. The navigation retains the Radar brand;
+the page has a visually hidden Radar h1, peer section headings and subordinate
+group, card and work-status headings. The group selector retains its accessible
+legend without a visible subtitle or divider. Ungrouped chats have a decorative
+outlined chat bubble; configured Project icons are not exposed by supported
+metadata and are not inferred.
+Work-item state filters wrap as compact, single-selection toggle buttons with
+neutral count badges and an All states reset. Counts describe the selected scope
+independently of the shared text query; unrecorded states remain Unknown status.
 A fresh Working indicator animates independently of automatic polling,
 including after Refresh now while polling is off; reduced-motion mode keeps its
 dots visible and stationary. Activity still expires through the existing
