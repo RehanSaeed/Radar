@@ -53,6 +53,15 @@ const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
 let fetchAvatar;
 
+function fetchAvatarSource(source, options) {
+    fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
+    return avatarRequest(source, async organization => {
+        const response = await fetchAvatar(source, options);
+        if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
+        return response;
+    });
+}
+
 function filePath(id) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) throw new CanvasError("invalid_dashboard_id", "Invalid dashboard ID.");
     if (!session.workspacePath) throw new CanvasError("workspace_unavailable", "The runtime did not provide an artifact workspace.");
@@ -80,15 +89,6 @@ async function requestFix(dashboardId, input) {
         const request = prepareFixRequest(snapshot, requestInput);
         markAttempted();
         return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
-    });
-}
-
-function fetchAvatarSource(source, options) {
-    fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
-    return avatarRequest(source, async organization => {
-        const response = await fetchAvatar(source, options);
-        if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
-        return response;
     });
 }
 
