@@ -198,9 +198,9 @@ test("does not mutate when capability, account, repository access or PR head is 
     ]) {
         const calls: string[] = [];
         const requester = createGithubReviewRequester(
-            (tool, args) => {
+            (tool) => {
                 calls.push(tool);
-                return scenario.call(tool, args);
+                return scenario.call(tool);
             },
             () => Promise.resolve({ tools }),
         );

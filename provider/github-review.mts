@@ -158,7 +158,10 @@ export function createGithubReviewRequester(
         );
     };
     const request: GithubReviewRequester = Object.assign(
-        async (source: GithubReviewSource, input: GithubReviewRequest) => {
+        async (
+            source: GithubReviewSource,
+            input: GithubReviewRequest,
+        ): Promise<{ status: "submitted" }> => {
             const parsed = z.safeParse(requestSchema, input);
             if (!parsed.success)
                 throw new Error("Invalid GitHub review request.");
