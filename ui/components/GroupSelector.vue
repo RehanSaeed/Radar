@@ -21,9 +21,7 @@ const toggle = (groupId: string, event: Event) => {
 </script>
 <template>
   <fieldset class="group-selector">
-    <legend class="group-selector__legend">
-      Projects / coordination groups
-    </legend>
+    <legend class="u-visually-hidden">Projects / coordination groups</legend>
     <div class="group-selector__options">
       <button
         type="button"
@@ -54,18 +52,8 @@ const toggle = (groupId: string, event: Event) => {
 <style scoped>
 .group-selector {
   border: 0;
-  border-block-start: 1px solid var(--line);
-  padding: 1.125rem 0 0;
+  padding: 0;
   margin: 1.375rem 0 0;
-}
-.group-selector__legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.9375rem;
-  margin: var(--space-3) 0 var(--space-5);
-  padding: 0 var(--space-2) 0 0;
-  font-size: 0.75rem;
-  font-weight: 600;
 }
 .group-selector__options {
   display: flex;

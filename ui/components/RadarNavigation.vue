@@ -27,7 +27,7 @@ const emit = defineEmits<{
 }>();
 const navigation = computed(() =>
   [
-    ["overview", "Overview"],
+    ["overview", "Contributions"],
     ["chats", "Projects & Sessions"],
     ["work", "Work Items"],
   ].map(([id, label]) => ({
