@@ -137,6 +137,9 @@ let githubPanel: z.infer<typeof openedSchema> | undefined;
 let avatarPanel: z.infer<typeof openedSchema> | undefined;
 let hooks: ReturnType<typeof registerHooks> | undefined;
 try {
+  const root =
+    process.env.RADAR_PACKAGE_ROOT ??
+    fileURLToPath(new URL("../", import.meta.url));
   const version = z.string().regex(/^\d+\.\d+\.\d+$/);
   const catalog = z
     .object({
@@ -154,12 +157,11 @@ try {
     .parse(
       JSON.parse(
         await readFile(
-          new URL("../.github/plugin/marketplace.json", import.meta.url),
+          join(root, ".github", "plugin", "marketplace.json"),
           "utf8",
         ),
       ),
     );
-  const root = fileURLToPath(new URL("../", import.meta.url));
   const source = resolve(root, catalog.plugins[0].source);
   assert.equal(
     relative(root, source),
