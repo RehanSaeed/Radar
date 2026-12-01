@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { remainingWorkTotal } from "../../.github/extensions/radar/model.mjs";
+import { remainingWorkTotal } from "../../provider/model.mjs";
 import type { Chat, WorkItem } from "../contracts";
 import { formatWork } from "../presentation";
 const props = defineProps<{

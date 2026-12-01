@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { workTypePresentation } from "../../.github/extensions/radar/model.mjs";
+import { workTypePresentation } from "../../provider/model.mjs";
 import type { WorkItem } from "../contracts";
 import { formatWork, safeUrl, workTooltip, tint } from "../presentation";
 import { vTooltip } from "../tooltip";

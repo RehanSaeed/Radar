@@ -1,7 +1,4 @@
-import {
-  visibleColumns,
-  workTypePresentation,
-} from "../.github/extensions/radar/model.mjs";
+import { visibleColumns, workTypePresentation } from "../provider/model.mjs";
 import type {
   Color,
   Day,

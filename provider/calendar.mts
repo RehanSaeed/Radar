@@ -37,7 +37,7 @@ export function githubCalendar(
     return {
         days: dates.map((day) => ({
             date: day.date,
-            count: counts.has(day.date) ? counts.get(day.date) : null,
+            count: counts.get(day.date) ?? null,
         })),
         sources,
         partial:

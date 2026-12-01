@@ -103,6 +103,12 @@ from the user's selection or the native session list; a shared repository,
 branch name or chat title alone does not establish a PR association. PRs
 without an associated selected chat or group will not appear in that scope.
 Connector permission and sign-in failures remain visible on refresh.
+For Azure DevOps PR reads, Radar resolves selected project/repository names
+through `repo_repository` and passes the returned GUIDs to PR, comment and
+build reads. The configured names, URLs and conversation selections are retained.
+Already selected project/repository GUIDs are used directly. A failed or
+mismatched lookup remains an explicit refresh error; Radar does not substitute
+another repository or infer a PR association.
 
 Refresh now checks the selected providers' live MCP tool lists (both providers
 on an unconfigured dashboard), and `get_dependencies` includes those diagnostics.
@@ -132,6 +138,8 @@ cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
+The session hosting Radar is excluded from chat cards, but its native identity
+remains available to resolve coordination headings and links for its children.
 PRs linked directly to a project still contribute to that project's overview
 and work items.
 
@@ -170,6 +178,29 @@ modules whenever their sources or build dependencies change. CI rebuilds and
 rejects drift. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
+
+Provider modules are bundled together by `scripts/build-provider.ts`, sharing
+dependencies in the generated `chunks/` directory rather than repeating them in
+each entry point. Commit that directory alongside the generated MJS files; it
+must remain inside every installation copy. Successful builds replace obsolete
+chunks without deleting the handwritten entry point, manifest, icon or UI assets.
+Provider entry points are discovered from non-test `provider/*.mts` files.
+The browser imports the authored provider model, letting Vite deduplicate and
+tree-shake shared schemas instead of rebundling already compiled dependencies.
+
+Type checks keep separate incremental caches for the full Vue/TypeScript project
+and provider build under ignored `node_modules/.cache/typescript/`. Both commands
+still check changed dependencies and report errors; removing that directory forces
+a cold check.
+
+GitHub Actions runs quality checks and unit coverage independently of the build,
+package, real-runtime and browser checks. The final `test` check requires both
+jobs to succeed, including on failure or cancellation. Superseded runs on the same
+branch/PR are canceled. CI caches dependency downloads and TypeScript build
+information, not compiled extension assets, and rebuilds before checking tracked
+and newly generated files for drift. Browser checks install only Chromium's
+headless shell; the normal interactive development instructions above still
+install the full browser.
 
 Vue components in `ui/components/` are auto-imported in templates by
 `unplugin-vue-components`, shared by Vite and Vitest. The production build

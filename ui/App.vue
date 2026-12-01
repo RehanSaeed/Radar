@@ -6,7 +6,7 @@ import {
   groupChatPrs,
   isRemovedWorkItem,
   selectedGroupRows,
-} from "../.github/extensions/radar/model.mjs";
+} from "../provider/model.mjs";
 import { useDashboard } from "./dashboard";
 import { actionsKey, createActions } from "./actions";
 import { avatarFailures } from "./client";

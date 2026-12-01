@@ -1,4 +1,4 @@
-import { reviewApprovalText } from "../.github/extensions/radar/model.mjs";
+import { reviewApprovalText } from "../provider/model.mjs";
 import type { Color, Row, Signal, Tooltip } from "./contracts";
 
 export interface SignalPart {

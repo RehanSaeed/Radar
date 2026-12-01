@@ -377,15 +377,24 @@ test("refreshes and persists a configured synthetic PR through the typed provide
         const fetchProject = createProjectFetcher(
             (name) =>
                 Promise.resolve(
-                    name === "repo_pull_request"
+                    name === "repo_repository"
                         ? {
-                              pullRequestId: 1,
-                              title: "Synthetic PR",
-                              status: "Active",
+                              id: "11111111-1111-4111-8111-111111111111",
+                              name: "repo",
+                              projectReference: {
+                                  id: "22222222-2222-4222-8222-222222222222",
+                                  name: "project",
+                              },
                           }
-                        : name === "pipelines_build"
-                          ? { items: [] }
-                          : [],
+                        : name === "repo_pull_request"
+                          ? {
+                                pullRequestId: 1,
+                                title: "Synthetic PR",
+                                status: "Active",
+                            }
+                          : name === "pipelines_build"
+                            ? { items: [] }
+                            : [],
                 ),
             () => Promise.resolve([]),
         );
