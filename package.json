@@ -6,7 +6,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.provider.json && esbuild provider/model.mts provider/http.mts provider/requests.mts provider/fixes.mts provider/pr-status.mts provider/work.mts provider/groups.mts provider/calendar.mts provider/persistence.mts provider/avatar-request.mts --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && esbuild provider/estimates.mts provider/avatars.mts provider/github.mts provider/github-cache.mts provider/github-pr.mts provider/github-fetch.mts provider/discovery.mts provider/autocomplete.mts provider/autocomplete-controller.mts provider/work-record.mts provider/work-fetch.mts provider/project-fetch.mts provider/snapshot-store.mts provider/refresh-controller.mts provider/server.mts provider/presence.mts provider/config.mts provider/evidence.mts provider/connector.mts provider/activity.mts provider/chat-requests.mts --bundle --minify --external:./model.mjs --external:./persistence.mjs --external:./avatars.mjs --external:./http.mjs --external:./discovery.mjs --external:./github-pr.mjs --external:./work.mjs --external:./work-record.mjs --outdir=.github/extensions/radar --out-extension:.js=.mjs --format=esm --platform=node && vite build",
+    "build": "tsc -p tsconfig.provider.json && node scripts/build-provider.ts && vite build",
     "dev": "vite",
     "preview": "node scripts/check-package.ts --preview",
     "test": "vitest run",
@@ -16,7 +16,7 @@
     "test:watch": "vitest --watch",
     "test:explore": "vitest --ui --watch",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "vue-tsc --noEmit",
+    "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typescript/typecheck.tsbuildinfo",
     "lint": "eslint ui provider scripts vite.config.ts vitest.config.ts eslint.config.js --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

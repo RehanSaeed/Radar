@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from "vue";
 import { linkedChatWorkItems } from "../../provider/estimates.mjs";
-import { remainingWorkTotal } from "../../.github/extensions/radar/model.mjs";
+import { remainingWorkTotal } from "../../provider/model.mjs";
 import type { Activity, Card, Row, Snapshot } from "../contracts";
 import { distribution, formatWork, statusClass } from "../presentation";
 import { hideTooltip } from "../tooltip";

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from "vue";
-import { groupWorkItems } from "../../.github/extensions/radar/model.mjs";
+import { groupWorkItems } from "../../provider/model.mjs";
 import type { Row, WorkItem } from "../contracts";
 const props = defineProps<{
   /** Directly linked recorded work items, preserving unknown estimates. */

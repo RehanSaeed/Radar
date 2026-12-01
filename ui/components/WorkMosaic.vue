@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import {
-  workMosaic,
-  workTypePresentation,
-} from "../../.github/extensions/radar/model.mjs";
+import { workMosaic, workTypePresentation } from "../../provider/model.mjs";
 import { formatWork, tint } from "../presentation";
 import type { WorkItem } from "../contracts";
 const props = defineProps<{

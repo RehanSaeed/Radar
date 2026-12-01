@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
-import {
-  prPresentation,
-  visibleColumns,
-} from "../../.github/extensions/radar/model.mjs";
+import { prPresentation, visibleColumns } from "../../provider/model.mjs";
 import type { Chat, Row, Snapshot } from "../contracts";
 import { colors, distribution } from "../presentation";
 const props = defineProps<{
