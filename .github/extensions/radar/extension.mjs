@@ -110,18 +110,6 @@ async function requestEstimates(dashboardId, input) {
     });
 }
 
-async function requestFix(dashboardId, input) {
-    return guardFixRequest(input, async (requestInput, markAttempted) => {
-        const metadata = await session.rpc.tools.getCurrentMetadata();
-        if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
-        const snapshot = await load(dashboardId);
-        snapshot.groups = await discoverProjects();
-        const request = prepareFixRequest(snapshot, requestInput);
-        markAttempted();
-        return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
-    });
-}
-
 async function requestGithubReview(dashboardId, input) {
     if (pending.has(dashboardId) || mutatingDashboards.has(dashboardId))
         throw new Error(
@@ -135,6 +123,18 @@ async function requestGithubReview(dashboardId, input) {
     } finally {
         mutatingDashboards.delete(dashboardId);
     }
+}
+
+async function requestFix(dashboardId, input) {
+    return guardFixRequest(input, async (requestInput, markAttempted) => {
+        const metadata = await session.rpc.tools.getCurrentMetadata();
+        if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
+        const snapshot = await load(dashboardId);
+        snapshot.groups = await discoverProjects();
+        const request = prepareFixRequest(snapshot, requestInput);
+        markAttempted();
+        return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
+    });
 }
 
 async function startServer(dashboardId) {
