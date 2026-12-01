@@ -168,6 +168,90 @@ test("authenticated comment photo metadata rejects sign-in pages, invalid JSON s
     assert.equal(cancel.mock.calls.length, 1);
 });
 
+test("oversized thread history is cancelled before reading only the requested author comments", async () => {
+    const source =
+        "https://dev.azure.com/example/project/_apis/git/repositories/repo/pullRequests/1/threads?api-version=7.1";
+    const cancel = vi.fn();
+    const requests: string[] = [];
+    const author = {
+        imageUrl: "https://dev.azure.com/example/avatar",
+    };
+    const threads = await readAvatarThreads(
+        source,
+        (url) => {
+            requests.push(url);
+            if (url === source)
+                return Promise.resolve(
+                    new Response(
+                        new ReadableStream<Uint8Array>({
+                            start(controller) {
+                                controller.enqueue(new Uint8Array(2097153));
+                            },
+                            cancel,
+                        }),
+                        { headers: { "content-type": "application/json" } },
+                    ),
+                );
+            assert.equal(cancel.mock.calls.length, 1);
+            return Promise.resolve(Response.json({ id: 2, author }));
+        },
+        [
+            { threadId: "7", commentId: "2" },
+            { threadId: "8", commentId: "2" },
+        ],
+    );
+    assert.deepEqual(requests, [
+        source,
+        source.replace("/threads?", "/threads/7/comments/2?"),
+        source.replace("/threads?", "/threads/8/comments/2?"),
+    ]);
+    assert.deepEqual(threads, [
+        { id: "7", comments: [{ id: 2, author }] },
+        { id: "8", comments: [{ id: 2, author }] },
+    ]);
+});
+
+test.each(["unauthorized", "mismatched", "oversized", "invalid-reference"])(
+    "targeted comment metadata fails explicitly for %s responses",
+    async (failure) => {
+        let requests = 0;
+        const source = "https://dev.azure.com/example/threads?api-version=7.1";
+        const oversized = () =>
+            new Response(new Uint8Array(2097153), {
+                headers: { "content-type": "application/json" },
+            });
+        await assert.rejects(
+            readAvatarThreads(source, () => {
+                if (++requests === 1) return Promise.resolve(oversized());
+                return Promise.resolve(
+                    failure === "unauthorized"
+                        ? new Response(null, { status: 401 })
+                        : failure === "oversized"
+                          ? oversized()
+                          : Response.json({ id: 99, author: {} }),
+                );
+            }, [
+                {
+                    threadId: failure === "invalid-reference" ? ".." : "7",
+                    commentId: "2",
+                },
+            ]),
+            failure === "unauthorized"
+                ? /authenticated Azure DevOps connection/
+                : failure === "oversized"
+                  ? /exceeds 2 MiB/
+                  : failure === "invalid-reference"
+                    ? /numeric thread\/comment identifiers/
+                    : /unexpected comment/,
+        );
+        assert.equal(
+            requests,
+            failure === "invalid-reference" ? 1 : 2,
+            "A failed targeted read must not retry or continue reading comments.",
+        );
+    },
+);
+
 test("photo download timeouts start after request pacing and token acquisition", async () => {
     const directory = await mkdtemp(join(tmpdir(), "copilot-avatar-test-"));
     let downloadTimers = 0;

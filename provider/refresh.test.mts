@@ -159,8 +159,11 @@ test.each(["missing", "present", "failed"])(
                 ]);
             },
             () => Promise.resolve([]),
-            (source) => {
+            (source, references) => {
                 metadataReads++;
+                assert.deepEqual(references, [
+                    { threadId: "7", commentId: "9" },
+                ]);
                 assert.equal(
                     source,
                     `https://dev.azure.com/example/${repository.projectReference.id}/_apis/git/repositories/${repository.id}/pullRequests/1/threads?api-version=7.1`,

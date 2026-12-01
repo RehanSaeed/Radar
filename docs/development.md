@@ -88,6 +88,11 @@ thread and comment IDs, not inferred from names. Metadata failures appear in
 refresh errors without discarding connector comment evidence. Downloads advertise
 all supported image formats, including Azure DevOps SVG portraits. Identities
 without a supplied source retain the generic person icon; no photo URL is guessed.
+Metadata responses remain limited to 2 MiB. If a PR's complete thread history
+exceeds that limit, Radar cancels it and reads one representative comment per
+missing author instead, using exact thread/comment IDs and the same authenticated
+request pacing. Each targeted response retains the same limit and validation;
+authentication, rate-limit and malformed-response failures are not bypassed.
 
 `default` is only a neutral local dashboard ID, not a project selection.
 Radar discovers each user's own coordination groups through that user's

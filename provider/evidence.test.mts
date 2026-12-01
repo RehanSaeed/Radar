@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
     classify,
     commentAuthors,
+    missingCommentAvatarReferences,
     evidenceDetails,
     reviewParticipants,
 } from "./evidence.mjs";
@@ -398,6 +399,59 @@ test("trimmed connector authors receive photo metadata only from matching thread
         { name: "Unmatched author", count: 1, avatarUrl: null },
     ]);
     expect(() => commentAuthors({}, [], [{ comments: "invalid" }])).toThrow();
+});
+
+test("targeted avatar references include one identifiable comment per missing author", () => {
+    const author = { displayName: "Shared name", uniqueName: "first" };
+    const other = { displayName: author.displayName, uniqueName: "second" };
+    const known = {
+        id: "known",
+        displayName: "Known",
+        imageUrl: "https://dev.azure.com/example/avatar",
+    };
+    assert.deepEqual(
+        missingCommentAvatarReferences({ reviewers: [known] }, [
+            {
+                id: 7,
+                status: "Active",
+                comments: [
+                    { author, content: "Comment without an ID" },
+                    { id: 2, author, content: "Representative" },
+                    { id: 3, author, content: "Same author" },
+                    { id: 4, author: other, content: "Distinct author" },
+                    {
+                        id: 5,
+                        author: {
+                            id: known.id,
+                            displayName: known.displayName,
+                        },
+                        content: "Existing portrait",
+                    },
+                    {
+                        id: 6,
+                        author: { displayName: "Deleted" },
+                        content: "Deleted",
+                        isDeleted: true,
+                    },
+                    {
+                        id: 7,
+                        author: { displayName: "System" },
+                        content: "System",
+                        commentType: "System",
+                    },
+                ],
+            },
+            {
+                id: 8,
+                status: "Closed",
+                comments: [{ id: 1, author: other, content: "Inactive" }],
+            },
+        ]),
+        [
+            { threadId: "7", commentId: "2" },
+            { threadId: "7", commentId: "4" },
+        ],
+    );
 });
 
 test("reviewer details are summarized without raw votes or long group names", () => {
