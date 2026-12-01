@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import { linkedChatWorkItems } from "../../provider/estimates.mjs";
-import type { Activity, Card, Row, Snapshot } from "../contracts";
+import type { Activity, Card, Row, Snapshot, Tooltip } from "../contracts";
+import { useActions } from "../actions";
 import { distribution, prTabId } from "../presentation";
 import { hideTooltip } from "../tooltip";
 const props = defineProps<{
@@ -16,6 +17,7 @@ const props = defineProps<{
   /** Whether the card body is hidden while retaining its state. */
   collapsed: boolean;
 }>();
+const actions = useActions();
 const emit = defineEmits<{
   /** Requests a change to this card's expanded state. */
   collapse: [];
@@ -30,6 +32,41 @@ const instanceId = useId();
 const id = computed(
   () => instanceId + "-card-" + encodeURIComponent(props.card.chat.url),
 );
+const summaryTargetVerified = computed(() =>
+  props.state.groups
+    ?.flatMap((group) => group.chats)
+    .some(
+      (item) =>
+        !!props.card.chat.id &&
+        item.id === props.card.chat.id &&
+        item.url === props.card.chat.url,
+    ),
+);
+const summaryReason = computed(() => {
+  return !actions.messaging
+    ? "This Copilot host does not expose chat messaging."
+    : !summaryTargetVerified.value
+      ? "No verified chat target is available. Refresh the dashboard."
+      : actions.busy
+        ? "A request is being submitted."
+        : "";
+});
+const summaryMessage = computed(() =>
+  !actions.messaging
+    ? "This Copilot host does not expose chat messaging. A summary request is unavailable."
+    : !summaryTargetVerified.value
+      ? "No verified chat target is available; refresh before requesting a summary."
+      : "Agent replies are not available in Radar yet; no summary can be displayed.",
+);
+const summaryTip = computed<Tooltip>(() => ({
+  source: "Agent action",
+  title: "Ask agent for a status and blocker summary",
+  fields: [
+    ["Chat", props.card.chat.name],
+    ["Request availability", summaryReason.value || "Available"],
+  ],
+  note: "Radar can submit this report-only request but does not currently receive the agent's reply. Host acceptance does not mean the summary is complete.",
+}));
 const bodyId = computed(() => id.value + "-body");
 const items = computed(() =>
   linkedChatWorkItems(props.card.prs, props.state.workItems),
@@ -111,6 +148,9 @@ const collapse = () => {
   hideTooltip();
   emit("collapse");
 };
+const requestSummary = (button: HTMLButtonElement) => {
+  actions.summary(props.card.chat, button);
+};
 </script>
 <template>
   <article :id="id" class="chat-card">
@@ -134,6 +174,19 @@ const collapse = () => {
         <p class="chat-card__subtitle" :title="activityDetail">
           {{ activityLabel }}
         </p>
+        <div class="chat-card__summary">
+          <p class="chat-card__summary-text">{{ summaryMessage }}</p>
+          <ActionButton
+            :id="id + '-summary'"
+            class="chat-card__summary-action"
+            label="Ask agent for a status and blocker summary"
+            kind="comments"
+            :reason="summaryReason"
+            :tip="summaryTip"
+            inline
+            @activate="requestSummary"
+          />
+        </div>
         <div v-if="card.chats.length > 1" class="chat-card__related-chats">
           <span>Other chat linked to this PR:</span
           ><template v-for="other in card.chats" :key="other.url"
@@ -234,6 +287,21 @@ const collapse = () => {
   font-size: var(--card-detail-size);
   color: var(--gray);
   line-height: var(--card-line-height);
+}
+.chat-card__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0 2.25rem;
+}
+.chat-card__summary-text {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--gray);
+  font-size: var(--card-detail-size);
+  line-height: var(--card-line-height);
+  overflow-wrap: anywhere;
 }
 .chat-card__pr {
   padding: 0 1.375rem;

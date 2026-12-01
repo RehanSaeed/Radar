@@ -4,6 +4,7 @@ import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/e
 import { createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
 import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } from "./estimates.mjs";
 import { prepareFixRequest } from "./fixes.mjs";
+import { prepareSummaryRequest, verifySummaryPrompt } from "./summaries.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
 import { dependencies } from "./dependencies.mjs";
@@ -51,6 +52,7 @@ const refresh = createRefreshController(load, save, fetchProject, discoverProjec
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
+const guardSummaryRequest = createChatRequestGuard("summary");
 let fetchAvatar;
 
 function filePath(id) {
@@ -68,6 +70,19 @@ async function requestEstimates(dashboardId, input) {
         const request = prepareEstimateRequest(snapshot, requestInput.chatUrl, requestInput.expectedItems);
         markAttempted();
         return await deliverEstimateRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
+    });
+}
+
+async function requestSummary(dashboardId, input) {
+    return guardSummaryRequest(input, async (requestInput, markAttempted) => {
+        const metadata = await session.rpc.tools.getCurrentMetadata();
+        if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
+        const snapshot = await load(dashboardId);
+        snapshot.groups = await discoverProjects();
+        const request = prepareSummaryRequest(snapshot, requestInput.chatUrl);
+        verifySummaryPrompt(request.message, requestInput.expectedPrompt);
+        markAttempted();
+        return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
     });
 }
 
@@ -99,7 +114,7 @@ async function startServer(dashboardId) {
         dashboardId, html, estimateMessagingAvailable, filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
         load, refresh, githubActivity, readActivity, setAutocomplete,
-        requestEstimates, requestFix,
+        requestEstimates, requestFix, requestSummary,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
     });
