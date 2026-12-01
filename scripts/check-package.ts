@@ -355,12 +355,19 @@ try {
         head: "synthetic-revision",
         sessions: [chat],
         workItemIds: [1],
+        commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+        evidence: { threads: { active: 1, other: 0 } },
         checks: Object.fromEntries(
           columns.map(([key]) => [
             key,
             {
-              color: key === "build" ? "red" : "green",
-              text: key === "build" ? "1 failed" : "Verified",
+              color: key === "build" || key === "comments" ? "red" : "green",
+              text:
+                key === "build"
+                  ? "1 failed"
+                  : key === "comments"
+                    ? "2 active comments"
+                    : "Verified",
               detail: "Synthetic evidence",
             },
           ]),
@@ -1014,6 +1021,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       assert.match(await page.getByRole("dialog").innerText(), /not merge it/);
       await page.keyboard.press("Escape");
       await assertCount(page.locator("dialog"), 0);
+      const reviewAction = page.getByRole("button", {
+        name: "Ask agent to address review feedback for PR #1",
+      });
+      await reviewAction.click();
+      assert.match(
+        await page.getByRole("dialog").innerText(),
+        /include replies/,
+      );
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await assertCount(page.locator("dialog"), 0);
+      assert.equal(
+        await reviewAction.evaluate(
+          (element) => element === document.activeElement,
+        ),
+        true,
+        "Cancelling review feedback restores focus",
+      );
       await page
         .getByRole("button", { name: "Turn on auto-complete for PR #1" })
         .click();
@@ -1323,11 +1347,24 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         route.fulfill({ json: portraitSnapshot }),
       );
       let avatarUnavailable = true;
+      let browserAuthentication = false;
       await avatarPage.route("**/avatar?**", async (route) => {
         if (avatarUnavailable)
           await route.fulfill({
             status: 503,
             json: { error: "Synthetic temporary avatar failure" },
+          });
+        else if (
+          browserAuthentication &&
+          !new URL(route.request().url()).searchParams.has("cacheOnly") &&
+          route.request().method() === "GET"
+        )
+          await route.fulfill({
+            status: 500,
+            json: {
+              error:
+                "Azure CLI token acquisition failed (exit 1). Please run 'az login'. Existing sign-in was not changed; no failed photo is cached.",
+            },
           });
         else await route.continue();
       });
@@ -1354,6 +1391,37 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           .count(),
         0,
       );
+      browserAuthentication = true;
+      const browserSource =
+        "https://dev.azure.com/example/_api/_common/identityImage?id=synthetic";
+      for (const row of portraitSnapshot.rows)
+        row.reviewers[0].avatarUrl = browserSource;
+      await writeFile(
+        join(workspace, "radar-dashboards", "synthetic-avatar.json"),
+        JSON.stringify(portraitSnapshot),
+      );
+      await avatarPage.route(browserSource, (route) =>
+        route.fulfill({ contentType: "image/png", body: image }),
+      );
+      const authorization = avatarPage.waitForResponse(
+        (response) =>
+          response.url().includes("browser=true") &&
+          response.request().method() === "POST",
+      );
+      await avatarPage.reload();
+      assert.equal((await authorization).status(), 200);
+      const browserAvatar = avatarPage.locator(".person-avatar__image").first();
+      await browserAvatar.waitFor();
+      await browserAvatar.evaluate(async (element) => {
+        if (!(element instanceof HTMLImageElement))
+          throw new Error(
+            "The browser-authenticated portrait must be an image.",
+          );
+        await element.decode();
+        if (element.naturalWidth !== 1 || element.naturalHeight !== 1)
+          throw new Error("The browser-authenticated portrait did not decode.");
+      });
+      assert.equal(await browserAvatar.getAttribute("src"), browserSource);
       assert.deepEqual(avatarErrors, []);
       await avatarPage.close();
     } finally {

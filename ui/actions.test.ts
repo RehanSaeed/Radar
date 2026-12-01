@@ -83,6 +83,37 @@ it("unconfirmed delivery status is not reported as a successful fix", async () =
   await actions.confirm();
   expect(actions.dialog?.result).toContain("did not confirm");
 });
+it("review feedback requires confirmation and reports submission rather than completion", async () => {
+  const review = row({
+    checks: {
+      ...row().checks,
+      comments: { color: "red", text: "2 active comments" },
+    },
+    evidence: { threads: { active: 1, other: 0 } },
+    commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+  });
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(JSON.stringify({ status: "submitted" })));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, state, button } = setup();
+  state.value = snapshot({ rows: [review] });
+  actions.fix(review, chat, button, "review");
+  expect(actions.dialog?.description).toContain("may include replies");
+  expect(actions.dialog?.prompt).toContain("active review threads");
+  actions.close();
+  expect(fetcher).not.toHaveBeenCalled();
+  actions.fix(review, chat, button, "review");
+  await actions.confirm();
+  expect(requestBody(fetcher.mock.calls[0])).toMatchObject({
+    kind: "review",
+    chatUrl: chat.url,
+    prUrl: review.url,
+    expectedHead: "revision",
+  });
+  expect(actions.dialog?.result).toContain("Request submitted");
+  expect(actions.dialog?.result).toContain("agent will report");
+});
 it("auto-complete explicitly warns about merging and reads the confirmed state after the guarded POST", async () => {
   const data = snapshot();
   data.rows[0].checks.autocomplete.text = "On";

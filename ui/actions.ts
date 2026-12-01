@@ -85,11 +85,19 @@ export const createActions = (
           expectedHead: row.head || "",
         };
         const prepared = prepareFixRequest(state.value, input);
-        const issue = kind === "build" ? "broken builds" : "merge conflicts";
+        const issue =
+          kind === "build"
+            ? "broken builds"
+            : kind === "conflicts"
+              ? "merge conflicts"
+              : "review feedback";
         open({
           kind: "fix",
-          title: `Ask agent to fix ${issue}?`,
-          description: `Send a request to ${chat.name} to check and fix ${issue} for PR #${String(row.id)}. The agent will validate its changes and update the existing PR, not merge it.`,
+          title: `Ask agent to ${kind === "review" ? "address" : "fix"} ${issue}?`,
+          description:
+            kind === "review"
+              ? `Send a request to ${chat.name} to inspect active review threads for PR #${String(row.id)} and address actionable feedback. Comments may include replies and are not necessarily distinct findings. The agent may update the PR and reply to or resolve threads, but will not merge it. The recorded PR head and feedback may change; the agent must recheck them.`
+              : `Send a request to ${chat.name} to check and fix ${issue} for PR #${String(row.id)}. The agent will validate its changes and update the existing PR, not merge it.`,
           prompt: prepared.message,
           result:
             "This submits a request; it does not confirm the issue is resolved.",

@@ -19,7 +19,7 @@ const cacheSchema = z.object({
 const processErrorSchema = z.object({
     killed: z.boolean().optional(),
     code: z.union([z.string(), z.number()]).optional(),
-    signal: z.string().optional(),
+    signal: z.string().nullish(),
     stderr: z.string().optional(),
 });
 type Token = z.infer<typeof tokenSchema>;
