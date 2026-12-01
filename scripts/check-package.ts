@@ -139,7 +139,7 @@ let hooks: ReturnType<typeof registerHooks> | undefined;
 try {
   const root =
     process.env.RADAR_PACKAGE_ROOT ??
-    fileURLToPath(new URL("../", import.meta.url));
+    fileURLToPath(new URL("../dist/radar/", import.meta.url));
   const version = z.string().regex(/^\d+\.\d+\.\d+$/);
   const catalog = z
     .object({
@@ -340,8 +340,14 @@ try {
     name: "Synthetic conversation",
     url: "ghapp://session/chat",
   };
-  const { columns, workItemRecord } =
-    await import("../.github/extensions/radar/model.mjs");
+  const { columns, workItemRecord } = z
+    .object({
+      columns: z.array(z.tuple([z.string(), z.string()])),
+      workItemRecord: z.custom<
+        typeof import("../provider/model.mjs").workItemRecord
+      >((value) => typeof value === "function"),
+    })
+    .parse(await import(pathToFileURL(join(installed, "model.mjs")).href));
   const syntheticSnapshot = {
     config: null,
     columns,
@@ -672,7 +678,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           ) => { chat: ChatIdentity; prs: RowIdentity[] }[]
         >((value) => typeof value === "function"),
       })
-      .parse(await import("../.github/extensions/radar/model.mjs"));
+      .parse(await import(pathToFileURL(join(installed, "model.mjs")).href));
     const cards = model.groupChatPrs(freshSnapshot.groups, freshSnapshot.rows);
     assert.equal(cards.find((card) => card.chat.id === "chat")?.prs.length, 1);
     assert.equal(cards.find((card) => card.chat.id === "other")?.prs.length, 0);

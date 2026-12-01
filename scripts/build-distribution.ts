@@ -1,12 +1,4 @@
-import {
-  cp,
-  lstat,
-  mkdir,
-  readFile,
-  readdir,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
@@ -32,16 +24,6 @@ export const buildDistribution = async (
   const source = join(sourceRoot, ".github");
   const output = join(outputRoot, ".github");
   const extension = join(source, "extensions", "radar");
-  const modules = new Set(
-    (await readdir(join(sourceRoot, "provider")))
-      .filter(
-        (name) =>
-          name.endsWith(".mts") &&
-          !name.endsWith(".test.mts") &&
-          !name.endsWith(".d.mts"),
-      )
-      .map((name) => name.replace(/\.mts$/, ".mjs")),
-  );
   const plugin = pluginSchema.parse(
     JSON.parse(await readFile(join(source, "plugin.json"), "utf8")),
   );
@@ -79,20 +61,13 @@ export const buildDistribution = async (
         included =
           parts[0] === "" ||
           [
-            "chunks",
-            "web",
             "extension.mjs",
             "dependencies.mjs",
             "copilot-extension.json",
             "radar.png",
-          ].includes(parts[0] ?? "") ||
-          modules.has(parts[0] ?? "");
+          ].includes(parts[0] ?? "");
       } else {
-        included =
-          parts.length === 2 &&
-          ((parts[0] === "chunks" &&
-            /^chunk-[A-Z0-9]+\.mjs$/.test(parts[1] ?? "")) ||
-            (parts[0] === "web" && parts[1] === "index.html"));
+        included = false;
       }
       if (included && (await lstat(path)).isSymbolicLink()) {
         throw new Error(`Distribution cannot include a symbolic link: ${path}`);
@@ -110,6 +85,6 @@ if (
   await buildDistribution(
     source,
     join(source, "dist", "radar"),
-    process.argv[2],
+    process.env.RADAR_RELEASE_VERSION ?? process.argv[2],
   );
 }
