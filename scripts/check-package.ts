@@ -1703,6 +1703,63 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       } finally {
         await layoutPage.close();
       }
+      const publishPage = await browser.newPage();
+      try {
+        await publishPage.route("**/state", (route) =>
+          route.fulfill({
+            json: {
+              ...syntheticSnapshot,
+              rows: syntheticSnapshot.rows.slice(0, 1).map((row) => ({
+                ...row,
+                status: "Draft",
+                mergeStatus: "succeeded",
+                head: "a".repeat(40),
+                scope: {
+                  organization: "synthetic",
+                  project: "project",
+                  repository: "repo",
+                },
+              })),
+            },
+          }),
+        );
+        await publishPage.goto(opened.url);
+        const publish = publishPage.getByRole("button", {
+          name: "Publish PR #1",
+        });
+        await publish.waitFor();
+        for (const width of [1280, 640, 360]) {
+          await publishPage.setViewportSize({ width, height: 900 });
+          const layout = await publish.evaluate((button) => {
+            const title = button.closest(".pull-request-panel__title");
+            const link = title?.querySelector(".pull-request-panel__link");
+            if (!title || !link) throw new Error("Missing PR title or link");
+            const titleBox = title.getBoundingClientRect();
+            const linkBox = link.getBoundingClientRect();
+            const buttonBox = button.getBoundingClientRect();
+            return {
+              rightGap:
+                titleBox.right -
+                Number.parseFloat(getComputedStyle(title).paddingInlineEnd) -
+                buttonBox.right,
+              separate:
+                buttonBox.top >= linkBox.bottom ||
+                buttonBox.left >= linkBox.right,
+            };
+          });
+          assert.ok(
+            Math.abs(layout.rightGap) < 1,
+            `Publish is right aligned at ${String(width)}px`,
+          );
+          assert.equal(
+            layout.separate,
+            true,
+            `Publish does not overlap the PR title at ${String(width)}px`,
+          );
+        }
+      } finally {
+        await publishPage.close();
+      }
       await page.route("**/state", (route) =>
         route.fulfill({
           json: { ...syntheticSnapshot, rows: [], workItems: [] },
