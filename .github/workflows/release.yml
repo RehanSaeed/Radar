@@ -5,16 +5,18 @@ on:
     types: [published]
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
   package:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,17 +28,49 @@ jobs:
         run: |
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           echo "value=${TAG#v}" >> "$GITHUB_OUTPUT"
-      - run: npm ci
-      - run: npm run build
-      - run: node scripts/build-distribution.ts "$VERSION"
+      - name: Require a successful main test run for the tagged commit
         env:
-          VERSION: ${{ steps.version.outputs.value }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          sha="$(git rev-parse HEAD)"
+          git fetch origin main
+          git merge-base --is-ancestor "$sha" FETCH_HEAD
+          result="$(gh api "repos/$GH_REPO/actions/workflows/tests.yml/runs?event=push&head_sha=$sha&per_page=100" --jq '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success")] | length')"
+          test "$result" -gt 0
+      - run: npm ci
+      - run: npm run build:distribution
+        env:
+          RADAR_RELEASE_VERSION: ${{ steps.version.outputs.value }}
       - name: Archive and extract the release
         run: |
-          (cd dist/radar && zip -qr "$RUNNER_TEMP/radar.zip" .github)
+          git rev-parse HEAD > dist/radar/source-revision.txt
+          (cd dist/radar && zip -qr "$RUNNER_TEMP/radar.zip" .github source-revision.txt)
           mkdir "$RUNNER_TEMP/radar-extracted"
           unzip -q "$RUNNER_TEMP/radar.zip" -d "$RUNNER_TEMP/radar-extracted"
       - run: npm run check:package
+        env:
+          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
+      - name: Verify isolated marketplace and runtime canvas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
+        run: |
+          mkdir -p "$RUNNER_TEMP/radar-cli"
+          gh release download v1.0.115-7 --repo github/copilot-cli \
+            --pattern github-copilot-1.0.115-7-linux-x64.tgz \
+            --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP/radar-cli"
+          (
+            cd "$RUNNER_TEMP/radar-cli"
+            grep ' github-copilot-1.0.115-7-linux-x64.tgz$' SHA256SUMS.txt | sha256sum --check
+            tar -xzf github-copilot-1.0.115-7-linux-x64.tgz
+          )
+          export COPILOT_TEST_CLI="$RUNNER_TEMP/radar-cli/package/index.js"
+          export COPILOT_TEST_SDK="$RUNNER_TEMP/radar-cli/package/copilot-sdk/index.js"
+          npm run check:marketplace
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:browser
         env:
           RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
       - name: Upload release package and checksum
@@ -45,6 +79,8 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
           VERSION: ${{ steps.version.outputs.value }}
         run: |
+          set -eu
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$(cat "$RUNNER_TEMP/radar-extracted/source-revision.txt")"
           mv "$RUNNER_TEMP/radar.zip" "radar-$VERSION.zip"
           sha256sum "radar-$VERSION.zip" > "radar-$VERSION.zip.sha256"
           gh release upload "$TAG" "radar-$VERSION.zip" "radar-$VERSION.zip.sha256"

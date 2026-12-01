@@ -7,6 +7,7 @@ on:
     branches: [main]
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -19,18 +20,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build:distribution
-      - run: npm run check:package
+      - name: Download the exact archive validated by Tests
         env:
-          RADAR_PACKAGE_ROOT: ${{ github.workspace }}/dist/radar
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -eu
+          gh run download "$RUN_ID" --repo "$GH_REPO" --name tested-radar-distribution --dir "$RUNNER_TEMP/archive"
+          mkdir "$RUNNER_TEMP/payload"
+          unzip -q "$RUNNER_TEMP/archive/radar.zip" -d "$RUNNER_TEMP/payload"
+          test "$(cat "$RUNNER_TEMP/payload/source-revision.txt")" = "$SOURCE_SHA"
       - name: Publish latest tested main revision
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,8 +53,7 @@ jobs:
             git -C "$target" switch -q -C radar-distribution FETCH_HEAD
             git -C "$target" rm -qr --ignore-unmatch .github source-revision.txt
           fi
-          cp -a dist/radar/. "$target/"
-          printf '%s\n' "$SOURCE_SHA" > "$target/source-revision.txt"
+          cp -a "$RUNNER_TEMP/payload/." "$target/"
           git -C "$target" add .github source-revision.txt
           git -C "$target" -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \

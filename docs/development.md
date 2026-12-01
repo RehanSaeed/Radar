@@ -15,18 +15,22 @@ remains supported; enable only one Radar provider in a session.
 In GitHub Copilot, ask:
 
 > Install the canvas extension from
-> https://github.com/RehanSaeed/Radar/tree/main/.github/extensions/radar
+> https://github.com/RehanSaeed/Radar/tree/radar-distribution/.github/extensions/radar
 > for my user.
 
 Use the repository-folder installer, not the Gist installer.
 Review and approve the app's installation and trust prompts yourself.
 This is an install-by-URL flow, not a verified one-click deep link.
 
-The installed folder includes `web/index.html`, a committed production build
+The installed folder includes `web/index.html`, a published production build
 containing Vue, JavaScript and CSS. **End users do not run npm, Vite or a
 development server.** Keep the entire extension folder, including `web/`,
-when installing manually. Build output deliberately does not use a `dist/`
-or `build/` directory, which extension sharing/install flows can skip.
+when installing manually. The published extension is not under a `dist/`
+or `build/` ancestor, which extension sharing/install flows can skip.
+Before installing or updating, verify the distribution commit and its
+`source-revision.txt` against the intended, checked `main` commit; if absent or
+stale, leave the current installation untouched. See the marketplace guide for
+the migration and verification procedure.
 
 You need a GitHub account with read access to this private repository.
 Enterprise Managed User accounts cannot collaborate outside their enterprise;
@@ -187,16 +191,16 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Commit updated `.github/extensions/radar/web/index.html` and generated provider
-modules whenever their sources or build dependencies change. CI rebuilds and
-rejects drift. The
+`npm run build` stages the handwritten manifest and entry points and builds the
+provider and UI under ignored `dist/radar/.github/extensions/radar`. Do not
+commit generated assets. The
 single HTML file stays below the installer's 1 MB per-file limit and needs no
 relative assets, source tree, npm modules or external CDN at runtime.
 
 Provider modules are bundled together by `scripts/build-provider.ts`, sharing
 dependencies in the generated `chunks/` directory rather than repeating them in
-each entry point. Commit that directory alongside the generated MJS files; it
-must remain inside every installation copy. Successful builds replace obsolete
+each entry point. The generated directory must remain inside every installation
+copy. Successful builds replace obsolete
 chunks without deleting the handwritten entry point, manifest, icon or UI assets.
 Provider entry points are discovered from non-test `provider/*.mts` files.
 The browser imports the authored provider model, letting Vite deduplicate and
@@ -211,8 +215,9 @@ GitHub Actions runs quality checks and unit coverage independently of the build,
 package, real-runtime and browser checks. The final `test` check requires both
 jobs to succeed, including on failure or cancellation. Superseded runs on the same
 branch/PR are canceled. CI caches dependency downloads and TypeScript build
-information, not compiled extension assets, and rebuilds before checking tracked
-and newly generated files for drift. Browser checks install only Chromium's
+information, not compiled extension assets. CI archives, extracts and tests the
+actual compiled payload before publishing that same archive as an artifact.
+Browser checks install only Chromium's
 headless shell; the normal interactive development instructions above still
 install the full browser.
 
@@ -325,14 +330,13 @@ The model, PR evidence, HTTP server and body parser, snapshot persistence,
 refresh coordinator, request scheduler, avatar cache, activity calendars,
 native discovery, conversation grouping, PR status, auto-complete, project
 and work-item fetching, fix and estimate helpers are authored in `provider/`. The build
-typechecks and emits their committed MJS modules into the extension folder;
-CI checks that those modules match their TypeScript source. The SDK entry point remains
+typechecks and emits MJS modules into the staged distribution. The SDK entry point remains
 `.github/extensions/radar/extension.mjs`. It serves the compiled
 page on loopback with the existing token, CSP, request validation, cooldown
 and confirmation boundaries. This JavaScript entry point adapts the host SDK
 and remains discoverable by Copilot; ESLint's JavaScript config remains native
 to its loader. **The SDK is supplied by Copilot, never bundled or installed by
-npm.** A declaration file provides the generated model's UI-facing contracts.
+npm.** The UI imports the authored model contracts directly.
 
 `npm run check:package` copies the extension into an isolated temporary
 installation, substitutes only the SDK connection, and opens the real provider.

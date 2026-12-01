@@ -28,7 +28,7 @@ export const buildProvider = async (outdir: string) => {
     write: false,
   });
 
-  // Keep the installed entry point and assets; remove only obsolete build chunks.
+  // Keep the staged entry point and assets; remove only obsolete build chunks.
   await rm(join(outdir, "chunks"), { recursive: true, force: true });
   for (const file of result.outputFiles) {
     await mkdir(dirname(file.path), { recursive: true });
@@ -41,6 +41,8 @@ if (
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
   await buildProvider(
-    fileURLToPath(new URL("../.github/extensions/radar/", import.meta.url)),
+    fileURLToPath(
+      new URL("../dist/radar/.github/extensions/radar/", import.meta.url),
+    ),
   );
 }
