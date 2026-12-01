@@ -132,6 +132,11 @@ on an unconfigured dashboard), and `get_dependencies` includes those diagnostics
 An available tool is not proof of authentication or repository access. Failures
 retain the server name and native error; use that server's sign-in action in
 Copilot when requested, not another account or a credential workaround.
+Sign-in guidance is added only when the native failure indicates an authentication
+problem. Other discovery failures retain their native reason and server-settings
+guidance without turning a temporary failure into a permission-paused poller.
+The next successful refresh replaces the previous refresh errors; the diagnostic
+action alone does not update the persisted dashboard or establish account access.
 Chats without a resolved PR association remain visible with unavailable PR
 checks; a missing association is not a refresh failure. Missing associations
 are unknown, not confirmation that the chat has no PRs. Actual discovery and
@@ -158,6 +163,19 @@ The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
 The session hosting Radar is excluded from chat cards, but its native identity
 remains available to resolve coordination headings and links for its children.
+Live activity comes from `get_sessions_status`, whose response can be scoped to
+the hosting Project's coordinated sessions rather than every discovered chat.
+Radar preserves that scope and labels chats omitted from a fresh scoped response
+as "Not in live status". The detail distinguishes omitted chats, returned unknown
+status and stale responses; none is treated as idle or inferred from process
+liveness. Opening an omitted chat is the supported way to check it when this host
+does not provide its live activity. A session-detail read may also have no activity;
+Radar does not promise that it can fill gaps in the host's status coverage.
+If native metadata omits `list_sessions_and_chats`, Radar does not attempt that
+unavailable tool. Automatic groups and GitHub PR associations cannot refresh, but
+explicit Azure DevOps selections can still refresh. This host capability is
+separate from MCP connector authentication; availability in the assistant's tool
+catalog does not prove availability to an extension's native tools RPC.
 PRs linked directly to a project still contribute to that project's overview
 and work items.
 

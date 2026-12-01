@@ -39,22 +39,32 @@ const counts = computed(() =>
     ? distribution(active.value)
     : { green: 0, amber: 0, red: 0, gray: 8 },
 );
-const chat = computed(() => {
-  const entry =
-    props.activity && props.now - Date.parse(props.activity.observedAt) < 10000
-      ? props.activity.sessions.find(
-          (item) =>
-            item.id ===
-            (props.card.chat.id || props.card.chat.url.split("/").at(-1)),
-        )
-      : undefined;
-  return {
-    ...props.card.chat,
-    activity: "unknown" as const,
-    needsInput: false,
-    ...entry,
-  };
-});
+const activityFresh = computed(
+  () =>
+    !!props.activity &&
+    props.now - Date.parse(props.activity.observedAt) < 10000,
+);
+const activityEntry = computed(() =>
+  activityFresh.value
+    ? props.activity?.sessions.find(
+        (item) =>
+          item.id ===
+          (props.card.chat.id || props.card.chat.url.split("/").at(-1)),
+      )
+    : undefined,
+);
+const omittedFromScopedActivity = computed(
+  () =>
+    activityFresh.value &&
+    !activityEntry.value &&
+    props.activity?.scope === "coordinated_sessions",
+);
+const chat = computed(() => ({
+  ...props.card.chat,
+  activity: "unknown" as const,
+  needsInput: false,
+  ...activityEntry.value,
+}));
 const collapseLabel = computed(
   () => (props.collapsed ? "Expand " : "Collapse ") + props.card.chat.name,
 );
@@ -66,8 +76,23 @@ const activityLabel = computed(() =>
       ? "Working"
       : chat.value.activity === "idle"
         ? "Idle"
-        : "Activity unavailable",
+        : omittedFromScopedActivity.value
+          ? "Not in live status"
+          : "Activity unavailable",
 );
+const activityDetail = computed(() => {
+  if (!activityFresh.value)
+    return props.activity
+      ? "The last live activity response is stale. Working indicators are paused until a fresh response arrives."
+      : "No recent live activity response is available. This does not mean the chat is idle.";
+  if (!activityEntry.value)
+    return omittedFromScopedActivity.value
+      ? "The host reports only this project's coordinated sessions and did not include this chat. Open the chat to check its activity; missing status does not mean idle."
+      : "The host's latest activity response did not include this chat. Missing status does not mean idle.";
+  if (chat.value.activity === "unknown" && !chat.value.needsInput)
+    return "The host included this chat but did not report whether it is busy or idle. No activity is inferred from process liveness.";
+  return "Live activity reported by Copilot. Internal step counts and task subtitles are not exposed.";
+});
 const panelAttrs = computed(() =>
   props.card.prs.length > 1 && active.value
     ? {
@@ -101,10 +126,7 @@ const collapse = () => {
             >{{ card.chat.name }}</SafeLink
           >
         </h4>
-        <p
-          class="chat-card__subtitle"
-          title="Copilot exposes live activity, but not its internal step counts or task subtitle through the current session API."
-        >
+        <p class="chat-card__subtitle" :title="activityDetail">
           {{ activityLabel }}
         </p>
         <div v-if="card.chats.length > 1" class="chat-card__related-chats">

@@ -5,6 +5,7 @@ import { useDashboard } from "./dashboard";
 import { avatarFailures, avatarRetry } from "./client";
 import { snapshot } from "./test/fixtures";
 import type { Snapshot } from "./contracts";
+import { createConnectorDiagnostics } from "../provider/connector.mjs";
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.useFakeTimers();
@@ -121,6 +122,30 @@ it("permission failures stop automatic PR and activity retries until a manual re
   expect(paths()).toContain("/refresh?manual=true");
   expect(dashboard.errors.value).toEqual([]);
 });
+it.each([
+  ["Connection closed", false],
+  ['MCP server "synthetic" requires authentication', true],
+])(
+  "pauses MCP discovery retries only for an actual access failure: %s",
+  async (reason, paused) => {
+    const inspect = createConnectorDiagnostics(
+      () => Promise.reject(new Error(reason)),
+      { synthetic: { serverName: "synthetic", readTools: ["read_pr"] } },
+    );
+    const [diagnostic] = await inspect(["synthetic"]);
+    const { dashboard, paths } = setup(
+      snapshot({ autoRefreshEnabled: true, errors: diagnostic.errors }),
+    );
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(paths().filter((path) => path === "/refresh")).toHaveLength(1);
+    expect(dashboard.timestamp.value.includes("Polling paused")).toBe(paused);
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(paths().filter((path) => path === "/refresh")).toHaveLength(
+      paused ? 1 : 2,
+    );
+  },
+);
 it("hidden pages stop reads and discard stale activity, and resume when visible", async () => {
   const { dashboard, paths } = setup(snapshot({ autoRefreshEnabled: true }));
   await flushPromises();

@@ -1123,6 +1123,53 @@ it("group heading counts distinct visible chats rather than PR cards", async () 
   expect(inventory.get("summary h3").text()).toContain("Task");
   expect(inventory.get("h4").text()).toContain("Active");
 });
+it("distinguishes scoped omissions, unknown host activity and expired observations", async () => {
+  const data = snapshot();
+  const now = Date.now();
+  const observedAt = new Date(now).toISOString();
+  const card = render(ChatCard, {
+    ...provided(data),
+    props: {
+      card: { chat, chats: [chat], prs: [], groupId: "group" },
+      state: data,
+      now,
+      collapsed: false,
+      activity: {
+        observedAt,
+        scope: "coordinated_sessions",
+        sessions: [],
+      },
+    },
+  });
+  const subtitle = () => card.get(".chat-card__subtitle");
+  expect(subtitle().text()).toBe("Not in live status");
+  expect(subtitle().attributes("title")).toContain(
+    "only this project's coordinated sessions",
+  );
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
+  await card.setProps({ activity: { observedAt, sessions: [] } });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not include this chat");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "unknown" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("did not report whether");
+  await card.setProps({
+    activity: {
+      observedAt,
+      sessions: [{ id: chat.id || "", activity: "busy" }],
+    },
+  });
+  expect(subtitle().text()).toBe("Working");
+  await card.setProps({ now: now + 10000 });
+  expect(subtitle().text()).toBe("Activity unavailable");
+  expect(subtitle().attributes("title")).toContain("stale");
+  expect(card.find('[role="progressbar"]').exists()).toBe(false);
+});
 it("no-PR cards stay compact and honest while linked PR failures retain evidence", async () => {
   const data = snapshot();
   const card = render(ChatCard, {

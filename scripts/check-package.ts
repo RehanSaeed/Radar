@@ -450,7 +450,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
   return denied();
 } }, tools: { execute: async ({name}) => {
-  if(name === "get_sessions_status") return JSON.stringify({sessions:[{id:"chat", activity:{status:"busy"}}]});
+  if(name === "get_sessions_status") return JSON.stringify({scope:"coordinated_sessions",sessions:[{id:"chat", activity:{status:"busy"}}]});
   if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
   return denied();
 }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
@@ -638,6 +638,18 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           0,
         );
         assert.equal(await page.locator("#pr-setup").count(), 0);
+        const omittedActivity = page.getByText("Not in live status", {
+          exact: true,
+        });
+        await omittedActivity.waitFor();
+        assert.match(
+          (await omittedActivity.getAttribute("title")) || "",
+          /only this project's coordinated sessions/,
+        );
+        assert.equal(
+          await page.getByText("Working", { exact: true }).count(),
+          1,
+        );
       } finally {
         await browser.close();
       }
