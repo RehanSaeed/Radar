@@ -1321,7 +1321,6 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
         true,
         "200% zoom must reflow without horizontal page overflow",
       );
-      await assertPickerFits(640, 450);
       await autoRefresh.focus();
       await refreshHelp.waitFor();
       const zoomHelpBounds = await refreshHelp.boundingBox();
@@ -1333,6 +1332,7 @@ execFile[Symbol.for("nodejs.util.promisify.custom")] = async (command, args) => 
           JSON.stringify(zoomHelpBounds),
       );
       await page.keyboard.press("Escape");
+      await assertPickerFits(640, 450);
       await page.evaluate(() => {
         document.documentElement.style.zoom = "100%";
       });
