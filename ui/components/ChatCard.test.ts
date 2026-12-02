@@ -142,6 +142,9 @@ it("offers a compact report action below the title without an unavailable-reply 
   });
   expect(card.find(".chat-card__summary-text").exists()).toBe(false);
   const action = card.get(".chat-card__summary-action");
+  expect(action.element.parentElement).toBe(
+    card.get(".chat-card__subtitle").element.parentElement,
+  );
   const button = action.get("button");
   expect(button.attributes("aria-label")).toBe(
     "Ask agent for a status and blocker summary",
