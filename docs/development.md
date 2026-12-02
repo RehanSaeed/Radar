@@ -215,6 +215,19 @@ status and stale responses; none is treated as idle or inferred from process
 liveness. Opening an omitted chat is the supported way to check it when this host
 does not provide its live activity. A session-detail read may also have no activity;
 Radar does not promise that it can fill gaps in the host's status coverage.
+
+The renderer reads snapshots and activity through an authenticated loopback
+listener. The extension session owns one listener per dashboard and coalesces
+concurrent opens; closing a view only removes its canvas association. A close
+notification can overlap a reopen or another view of the same dashboard, so it
+must not stop that shared endpoint. Listeners remain available until the
+extension process exits and do not keep that process alive. After an extension
+reload, reopen the canvas to obtain the new process's URL and token.
+
+A local connection error invalidates live activity and pauses working indicators;
+it does not establish a GitHub/Azure DevOps MCP failure. A successful native
+`get_snapshot` action reads saved state, not the renderer's HTTP connection.
+
 If native metadata omits `list_sessions_and_chats`, Radar does not attempt that
 unavailable tool. Automatic groups and GitHub PR associations cannot refresh, but
 explicit Azure DevOps selections can still refresh. This host capability is

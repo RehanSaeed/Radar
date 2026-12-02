@@ -331,6 +331,7 @@ export async function startDashboardServer({
         server.close();
         throw new Error("Unable to determine dashboard server address.");
     }
+    server.unref();
     return {
         server,
         url: `http://127.0.0.1:${String(address.port)}/`,

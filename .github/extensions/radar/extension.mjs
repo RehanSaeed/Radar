@@ -31,6 +31,7 @@ import { createPresenceRecorder } from "./presence.mjs";
 import { validateConfig } from "./model.mjs";
 
 const servers = new Map();
+const dashboardServers = new Map();
 const pending = new Map();
 const typeIcons = new Map();
 const mutatingDashboards = new Set();
@@ -191,6 +192,19 @@ async function startServer(dashboardId) {
     });
 }
 
+function dashboardServer(dashboardId) {
+    let starting = dashboardServers.get(dashboardId);
+    if (!starting) {
+        starting = startServer(dashboardId);
+        dashboardServers.set(dashboardId, starting);
+        starting.catch(() => {
+            if (dashboardServers.get(dashboardId) === starting)
+                dashboardServers.delete(dashboardId);
+        });
+    }
+    return starting;
+}
+
 session = await joinSession({
     canvases: { definitions: [
         createCanvas({
@@ -257,18 +271,15 @@ session = await joinSession({
                 let entry = servers.get(ctx.instanceId);
                 if (entry && entry.dashboardId !== ctx.input.dashboardId) throw new CanvasError("dashboard_mismatch", "Use a new panel for a different dashboard.");
                 if (!entry) {
-                    entry = await startServer(ctx.input.dashboardId);
+                    entry = await dashboardServer(ctx.input.dashboardId);
                     servers.set(ctx.instanceId, entry);
                 }
                 return { title: "Radar", url: entry.url };
             },
             onClose: async (ctx) => {
-                const entry = servers.get(ctx.instanceId);
-                if (entry) {
-                    servers.delete(ctx.instanceId);
-                    entry.server.closeIdleConnections();
-                    await new Promise((resolve) => entry.server.close(() => resolve()));
-                }
+                // A renderer close may overlap a reopen using the same URL.
+                // The session owns one listener per dashboard, not per view.
+                servers.delete(ctx.instanceId);
             },
         }),
     ] },

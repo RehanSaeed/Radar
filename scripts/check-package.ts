@@ -686,10 +686,19 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   assert.equal(icon.toString("ascii", 12, 16), "IHDR");
   assert.equal(icon.readUInt32BE(16), 64);
   assert.equal(icon.readUInt32BE(20), 64);
-  await canvas.open({
+  const freshInstallInput = {
     instanceId: "fresh-install",
     input: { dashboardId: "fresh-install" },
-  });
+  };
+  const firstOpens = await Promise.all([
+    canvas.open(freshInstallInput),
+    canvas.open(freshInstallInput),
+  ]);
+  assert.equal(
+    openedSchema.parse(firstOpens[0]).url,
+    openedSchema.parse(firstOpens[1]).url,
+    "Concurrent cold opens share one listener",
+  );
   try {
     const snapshotAction = canvas.actions.find(
       (action) => action.name === "get_snapshot",
@@ -728,6 +737,37 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   const token = served.match(/name="dashboard-token"\s+content="([^"]+)"/)?.[1];
   assert.ok(token);
+  const lifecycleInput = {
+    instanceId: "lifecycle-test",
+    input: { dashboardId: "synthetic" },
+  };
+  const concurrentPanels = await Promise.all([
+    canvas.open(lifecycleInput),
+    canvas.open(lifecycleInput),
+  ]);
+  for (const panel of concurrentPanels)
+    assert.equal(openedSchema.parse(panel).url, opened.url);
+  await canvas.onClose({ instanceId: "lifecycle-test" });
+  assert.equal(
+    openedSchema.parse(await canvas.open(lifecycleInput)).url,
+    opened.url,
+    "Reopening retains the authenticated endpoint used by existing views",
+  );
+  await canvas.onClose({ instanceId: "lifecycle-test" });
+  const activityResponse = await fetch(opened.url + "activity", {
+    headers: { "X-Dashboard-Token": token },
+  });
+  assert.equal(
+    activityResponse.status,
+    200,
+    "Closing an old view must not disconnect another view of the dashboard",
+  );
+  assert.equal(
+    z
+      .object({ sessions: z.array(z.object({ activity: z.string() })) })
+      .parse(await activityResponse.json()).sessions[0].activity,
+    "busy",
+  );
   assert.equal((await fetch(opened.url + "state")).status, 403);
   const state = snapshotSchema.parse(
     (await (
@@ -1155,6 +1195,35 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const autoRefresh = nav.getByRole("switch", {
         name: "Automatic refresh",
       });
+      assert.equal(
+        openedSchema.parse(
+          await canvas.open({
+            instanceId: "browser-lifecycle",
+            input: { dashboardId: "synthetic" },
+          }),
+        ).url,
+        opened.url,
+      );
+      await canvas.onClose({ instanceId: "browser-lifecycle" });
+      const liveResponse = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/activity",
+      );
+      await nav
+        .getByRole("button", { name: "Refresh now", exact: true })
+        .click();
+      assert.equal((await liveResponse).status(), 200);
+      await page
+        .locator(".chat-card__subtitle")
+        .filter({ hasText: /^Working$/ })
+        .first()
+        .waitFor();
+      assert.equal(
+        await page
+          .getByRole("alert")
+          .filter({ hasText: "local dashboard connection" })
+          .count(),
+        0,
+      );
       await autoRefresh.focus();
       const refreshHelp = page.getByRole("tooltip");
       await refreshHelp.waitFor();
@@ -2200,8 +2269,14 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       `Synthetic compiled-provider preview: ${opened.url}\nGitHub review requests use a synthetic local mock; no GitHub account or remote request is used. Press Ctrl+C to stop.\n`,
     );
     await new Promise<void>((resolve) => {
-      process.once("SIGINT", resolve);
-      process.once("SIGTERM", resolve);
+      // The mock SDK has no host RPC connection to keep this preview alive.
+      const keepAlive = setInterval(() => undefined, 60000);
+      const stop = () => {
+        clearInterval(keepAlive);
+        resolve();
+      };
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
     });
   }
 } finally {
