@@ -50,7 +50,6 @@ const original = computed(() =>
       >
         <WorkLink :item="group.story" full><span /></WorkLink>
         <div class="linked-work-summary__tasks">
-          <span class="linked-work-summary__task-label">Linked tasks</span>
           <ul class="linked-work-summary__task-list">
             <li
               v-for="task in group.tasks"
@@ -110,10 +109,6 @@ const original = computed(() =>
   margin-inline-start: var(--space-3);
   padding-inline-start: var(--space-3);
   border-inline-start: 2px solid var(--line);
-}
-.linked-work-summary__task-label {
-  font-size: 0.6875rem;
-  color: var(--gray);
 }
 .linked-work-summary__task-list,
 .linked-work-summary__task {

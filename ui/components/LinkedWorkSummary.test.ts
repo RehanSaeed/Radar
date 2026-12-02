@@ -81,6 +81,8 @@ it("nests confirmed tasks under their story without counting the parent estimate
     props: { items, chat, cardId: "stable-card" },
   });
   const story = summary.get(".linked-work-summary__story");
+  expect(story.attributes("aria-label")).toBe("User story and linked tasks");
+  expect(story.text()).not.toContain("Linked tasks");
   expect(story.text()).toContain("Synthetic story");
   expect(story.text()).toContain("#2");
   expect(story.text()).toContain("Synthetic child");
