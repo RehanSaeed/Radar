@@ -280,6 +280,15 @@ test("review dispatch reads uncached ADO evidence and rejects changed or unavail
         ),
     );
     await assert.rejects(
+        prepareFreshReviewRequest(data, review, () =>
+            Promise.resolve({
+                rows: [{ ...reviewRow, stale: true }],
+                errors: ["ADO requested a cooldown."],
+            }),
+        ),
+        /Unable to verify current Azure DevOps review feedback.*cooldown/,
+    );
+    await assert.rejects(
         prepareFreshReviewRequest(
             { ...data, config: { ...data.config, prs: [] } },
             review,

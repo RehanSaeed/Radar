@@ -393,7 +393,7 @@ try {
     config: {
       title: "Synthetic feedback preview",
       provider: "azure-devops",
-      organization: "synthetic",
+      organization: "feedback",
       project: "project",
       repository: "repo",
       prs: [{ id: 1, sessions: [chat] }],
@@ -404,13 +404,13 @@ try {
       {
         id: 1,
         title: "Synthetic change",
-        url: "https://dev.azure.com/synthetic/project/_git/repo/pullrequest/1",
+        url: "https://dev.azure.com/feedback/project/_git/repo/pullrequest/1",
         status: "Active",
         mergeStatus: preview ? "succeeded" : "conflicts",
         head: "a".repeat(40),
         scope: {
           provider: "azure-devops",
-          organization: "synthetic",
+          organization: "feedback",
           project: "project",
           repository: "repo",
         },
@@ -644,7 +644,7 @@ const denied = async () => { throw new Error("Synthetic package: account operati
 const preview = ${JSON.stringify(preview)};
 let syntheticDraft = true;
 export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
-  if (serverName === "azure-devops" && args.orgName === "synthetic") {
+  if (serverName === "azure-devops" && args.orgName === "feedback") {
     if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
     if (args.project === "22222222-2222-4222-8222-222222222222" && args.repositoryId === "11111111-1111-4111-8111-111111111111" && args.pullRequestId === 1) {
       if (toolName === "repo_pull_request" && args.action === "get") return {structuredContent:{pullRequestId:1,title:"Synthetic feedback PR",status:"Active",lastMergeSourceCommit:{commitId:globalThis.__radarFeedbackMock.head},workItemRefs:[]}};
@@ -824,7 +824,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         ),
       ) as unknown,
     );
-  saved.config = { title: "Synthetic portfolio", prs: [], workItemIds: [] };
+  saved.config = { ...syntheticSnapshot.config, title: "Synthetic portfolio" };
   await writeFile(
     join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify(saved),
@@ -1679,7 +1679,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page
         .getByRole("button", { name: "Send request", exact: true })
         .click();
-      await page.getByText(/The PR revision changed/).waitFor();
+      await page.getByRole("button", { name: "Close", exact: true }).waitFor();
+      assert.match(
+        await page.getByRole("dialog").innerText(),
+        /The PR revision changed/,
+      );
       assert.equal(globalThis.__radarFeedbackMock.sent, feedbackSent);
       await page.getByRole("button", { name: "Close", exact: true }).click();
       globalThis.__radarFeedbackMock.head = "a".repeat(40);
@@ -1687,11 +1691,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page
         .getByRole("button", { name: "Send request", exact: true })
         .click();
-      await page
-        .getByText(
-          /does not mean feedback was addressed or threads were resolved/,
-        )
-        .waitFor();
+      await page.getByRole("button", { name: "Close", exact: true }).waitFor();
+      assert.match(
+        await page.getByRole("dialog").innerText(),
+        /does not mean feedback was addressed or threads were resolved/,
+      );
       assert.equal(globalThis.__radarFeedbackMock.sent, feedbackSent + 1);
       await page.getByRole("button", { name: "Close", exact: true }).click();
       await page

@@ -190,16 +190,28 @@ export async function prepareFreshReviewRequest(
             "This PR/chat association is no longer configured. Refresh the dashboard.",
         );
     // No previous evidence is supplied: a failed read cannot retain cached feedback.
-    const fresh = z.object({ rows: z.array(rowSchema) }).parse(
-        await fetchProject(
-            {
-                ...scope,
-                prs: [{ id: row.id, sessions: row.sessions }],
-                workItemIds: [],
-            },
-            {},
-            { urls: new Set([row.url]), refreshWorkItems: false },
-        ),
-    );
+    const fresh = z
+        .object({
+            rows: z.array(rowSchema),
+            errors: z.array(z.string()).optional(),
+        })
+        .parse(
+            await fetchProject(
+                {
+                    ...scope,
+                    prs: [{ id: row.id, sessions: row.sessions }],
+                    workItemIds: [],
+                },
+                {},
+                { urls: new Set([row.url]), refreshWorkItems: false },
+            ),
+        );
+    const current = fresh.rows.find((item) => item.url === row.url);
+    if (!current || current.stale || current.checks.comments.stale)
+        throw new Error(
+            "Unable to verify current Azure DevOps review feedback. " +
+                (fresh.errors?.join(" ") ||
+                    "Refresh the dashboard before sending a request."),
+        );
     return prepareFixRequest({ ...snapshot, rows: fresh.rows }, request);
 }
