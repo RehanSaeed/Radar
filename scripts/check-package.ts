@@ -1800,7 +1800,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await tabsPage.goto(opened.url);
         const tabs = tabsPage.getByRole("tablist");
         await tabs.waitFor();
-        const card = tabsPage.locator(".chat-card").filter({ has: tabs });
+        const card = tabsPage
+          .locator(".chat-card")
+          .filter({ has: tabsPage.locator(".pull-request-tabs") });
         const collapse = card.locator(".chat-card__collapse");
         for (const expanded of [true, false]) {
           assert.equal(
@@ -1810,9 +1812,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           for (const hovered of [false, true]) {
             if (hovered) await collapse.hover();
             else
-              await card
-                .locator(".chat-card__top")
-                .hover({ position: { x: 1, y: 1 } });
+              await card.locator(".chat-card__title .chat-card__link").hover();
+            assert.equal(
+              await collapse.evaluate((element) => element.matches(":hover")),
+              hovered,
+            );
             const alignment = await card.evaluate((element) => {
               const triangle = element.querySelector(
                 ".chat-card__collapse-icon path",
