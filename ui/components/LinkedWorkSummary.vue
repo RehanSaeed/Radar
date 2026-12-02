@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { remainingWorkTotal } from "../../provider/model.mjs";
+import { remainingWorkTotal, storyTaskGroups } from "../../provider/model.mjs";
 import type { Chat, WorkItem } from "../contracts";
 import { formatWork } from "../presentation";
 const props = defineProps<{
@@ -13,10 +13,16 @@ const props = defineProps<{
   /** Explains unavailable provider link evidence instead of asserting no links. */
   emptyLabel?: string;
 }>();
-const total = computed(() => remainingWorkTotal(props.items));
+const grouped = computed(() => storyTaskGroups(props.items));
+const total = computed(() => remainingWorkTotal(grouped.value.estimateItems));
+const totalsLabel = computed(() =>
+  grouped.value.other.length
+    ? "Task and other work estimates"
+    : "Task estimates",
+);
 const summary = computed(
   () =>
-    `${String(total.value.count)} work items · project work units${total.value.unknown || total.value.originalUnknown ? " · partial estimates" : ""}. ≥ indicates a partial total; ? means no estimate was returned. Missing estimates are never counted as zero.`,
+    `${String(props.items.length)} work items · project work units${total.value.unknown || total.value.originalUnknown ? " · partial estimates" : ""}. Parent stories with linked tasks are excluded from totals. ≥ indicates a partial total; ? means no estimate was returned. Missing estimates are never counted as zero.`,
 );
 const remaining = computed(() =>
   total.value.estimated
@@ -36,15 +42,37 @@ const original = computed(() =>
     :class="{ 'linked-work-summary--populated': items.length }"
   >
     <template v-if="items.length">
-      <WorkMosaic :items="items" />
+      <section
+        v-for="group in grouped.groups"
+        :key="group.story.url || group.story.id"
+        class="linked-work-summary__story"
+        aria-label="User story and linked tasks"
+      >
+        <WorkLink :item="group.story" full><span /></WorkLink>
+        <div class="linked-work-summary__tasks">
+          <span class="linked-work-summary__task-label">Linked tasks</span>
+          <ul class="linked-work-summary__task-list">
+            <li
+              v-for="task in group.tasks"
+              :key="task.url || task.id"
+              class="linked-work-summary__task"
+            >
+              <WorkLink :item="task" full><span /></WorkLink>
+              <WorkMosaic :items="[task]" />
+            </li>
+          </ul>
+        </div>
+      </section>
+      <WorkMosaic v-if="grouped.other.length" :items="grouped.other" />
       <div class="linked-work-summary__totals" :title="summary">
+        <span v-if="grouped.groups.length">{{ totalsLabel }}</span>
         <span class="linked-work-summary__values"
           ><strong class="linked-work-summary__value">{{ remaining }}</strong
           ><span>(remaining)</span><span>/</span
           ><strong class="linked-work-summary__value">{{ original }}</strong
           ><span>(total)</span></span
         >
-        <ProgressMark :items="items" inline /><EstimateButton
+        <ProgressMark :items="grouped.estimateItems" inline /><EstimateButton
           :chat="chat"
           :items="items"
           :card-id="cardId"
@@ -71,6 +99,31 @@ const original = computed(() =>
   gap: 0.375rem;
   font-size: 0.6875rem;
   color: var(--gray);
+}
+.linked-work-summary__story {
+  display: grid;
+  gap: var(--space-2);
+}
+.linked-work-summary__tasks {
+  display: grid;
+  gap: var(--space-2);
+  margin-inline-start: var(--space-3);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--line);
+}
+.linked-work-summary__task-label {
+  font-size: 0.6875rem;
+  color: var(--gray);
+}
+.linked-work-summary__task-list,
+.linked-work-summary__task {
+  display: grid;
+  gap: var(--space-2);
+}
+.linked-work-summary__task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 .linked-work-summary__values {
   display: inline-flex;

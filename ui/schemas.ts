@@ -97,6 +97,8 @@ export const rowSchema = z.object({
 export const workItemSchema = z.object({
   ...freshness,
   id: z.number(),
+  /** Confirmed parent work item ID returned by the source relationship metadata. */
+  parentId: z.number().int().positive().optional(),
   url: z.string().optional(),
   title: z.string().optional(),
   type: z.string().optional(),

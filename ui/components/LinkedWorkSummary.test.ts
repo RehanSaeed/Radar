@@ -40,3 +40,71 @@ it("linked-work extraction preserves partial totals, unknown estimates and actio
   expect(summary.text()).toBe("No directly linked work items");
   expect(summary.findComponent(EstimateButton).exists()).toBe(false);
 });
+
+it("nests confirmed tasks under their story without counting the parent estimate", () => {
+  const data = snapshot();
+  const items = [
+    { id: 1, type: "User Story", title: "Synthetic story" },
+    {
+      id: 2,
+      type: "Task",
+      title: "Synthetic child",
+      parentId: 1,
+      remainingWork: 20,
+      originalEstimate: 38,
+      completedWork: 18,
+    },
+    {
+      id: 3,
+      type: "Task",
+      title: "Unrelated task",
+      remainingWork: 2,
+      originalEstimate: 4,
+      completedWork: 2,
+    },
+    {
+      id: 4,
+      type: "Task",
+      title: "Different organization",
+      parentId: 1,
+      scope: { organization: "other", project: "p", repository: "r" },
+    },
+  ];
+  const summary = mount(LinkedWorkSummary, {
+    ...provided(data),
+    props: { items, chat, cardId: "stable-card" },
+  });
+  const story = summary.get(".linked-work-summary__story");
+  expect(story.text()).toContain("Synthetic story");
+  expect(story.text()).toContain("#2");
+  expect(story.text()).toContain("Synthetic child");
+  expect(story.text()).not.toContain("#3");
+  expect(story.text()).not.toContain("#4");
+  expect(summary.get(".linked-work-summary__values").text()).toBe(
+    "≥ 22(remaining)/≥ 42(total)",
+  );
+  expect(summary.getComponent(EstimateButton).props("items")).toEqual(items);
+});
+
+it("counts a child estimate without treating an unestimated parent as missing", () => {
+  const summary = mount(LinkedWorkSummary, {
+    ...provided(snapshot()),
+    props: {
+      items: [
+        { id: 1, type: "User Story", title: "Story" },
+        {
+          id: 2,
+          type: "Task",
+          parentId: 1,
+          remainingWork: 20,
+          originalEstimate: 38,
+        },
+      ],
+      chat,
+      cardId: "card",
+    },
+  });
+  expect(summary.get(".linked-work-summary__values").text()).toBe(
+    "20(remaining)/38(total)",
+  );
+});

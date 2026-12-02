@@ -461,12 +461,18 @@ try {
             workItemRecord(
               {
                 id: 3,
+                relations: [
+                  {
+                    rel: "System.LinkTypes.Hierarchy-Reverse",
+                    url: "https://dev.azure.com/synthetic/_apis/wit/workItems/2",
+                  },
+                ],
                 fields: {
-                  "System.Title": "Synthetic zero-estimate task",
+                  "System.Title": "Synthetic child task",
                   "System.WorkItemType": "Task",
-                  "Microsoft.VSTS.Scheduling.OriginalEstimate": 0,
-                  "Microsoft.VSTS.Scheduling.CompletedWork": 0,
-                  "Microsoft.VSTS.Scheduling.RemainingWork": 0,
+                  "Microsoft.VSTS.Scheduling.OriginalEstimate": 38,
+                  "Microsoft.VSTS.Scheduling.CompletedWork": 18,
+                  "Microsoft.VSTS.Scheduling.RemainingWork": 20,
                 },
               },
               "synthetic",
