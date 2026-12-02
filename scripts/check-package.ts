@@ -1312,10 +1312,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await completionPage
           .getByRole("button", { name: "Complete PR", exact: true })
           .click();
-        assert.match(
-          await completionPage.getByRole("dialog").innerText(),
-          /reports this PR completed/,
-        );
+        await completionPage
+          .getByText("Azure DevOps now reports this PR completed.", {
+            exact: true,
+          })
+          .waitFor();
         assert.deepEqual(writes, ["prepare", "complete"]);
         await completionPage
           .getByRole("button", { name: "Close", exact: true })
