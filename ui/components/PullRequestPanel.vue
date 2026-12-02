@@ -169,8 +169,8 @@ const canPublish = computed(
   text-decoration: underline;
 }
 .pull-request-panel__provider-icon {
-  inline-size: 1rem;
-  block-size: 1rem;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
   flex: none;
   color: var(--canvas-text);
   align-self: center;
