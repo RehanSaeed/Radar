@@ -398,6 +398,26 @@ try {
     },
     [{ threadId: "1", commentId: "1" }],
   );
+  const previewReviewers = [
+    {
+      name: "Optional reviewer",
+      required: false,
+      color: "amber",
+      verdict: "Pending",
+    },
+    {
+      name: "Required reviewer",
+      required: true,
+      color: "green",
+      verdict: "Approved",
+    },
+    {
+      name: "Another optional reviewer",
+      required: false,
+      color: "green",
+      verdict: "Approved",
+    },
+  ];
   const syntheticSnapshot = {
     config: {
       title: "Synthetic feedback preview",
@@ -542,6 +562,8 @@ try {
               },
               sessions: [chat],
               workItemIds: [],
+              reviewers: previewReviewers,
+              evidence: { reviewers: previewReviewers },
               checks: Object.fromEntries(
                 columns.map(([key]) => [
                   key,
@@ -664,6 +686,7 @@ try {
         repository: "synthetic",
       },
       commentAuthors: [],
+      reviewers: undefined,
       evidence: { threads: { active: 0, other: 0 } },
       workItemIds: [],
     });
