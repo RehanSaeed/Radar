@@ -1,3 +1,110 @@
+<template>
+  <section class="conversation-list" :aria-labelledby="headingId">
+    <h2 :id="headingId" class="conversation-list__title">
+      Projects &amp; Sessions
+    </h2>
+    <slot />
+    <div class="conversation-list__toolbar">
+      <input
+        v-model="query"
+        type="search"
+        aria-label="Filter chats and work items"
+        placeholder="Find a chat, PR or work item"
+      />
+      <select v-model="mode" aria-label="Filter chat readiness">
+        <option value="all">All chats</option>
+        <option value="attention">Needs attention</option>
+        <option value="draft">Draft PRs</option>
+      </select>
+      <span class="u-muted">{{ visible.length }} workstreams shown</span>
+      <button v-if="metricFilter" type="button" @click="emit('clearFilter')">
+        Clear chart filter
+      </button>
+      <button
+        type="button"
+        :aria-controls="cardsId"
+        :aria-expanded="allExpanded"
+        :disabled="!visible.length"
+        @click="toggleAll"
+      >
+        {{ expandLabel }}
+      </button>
+    </div>
+    <div class="conversation-list__legend">
+      <span
+        v-for="[color, label] in legend"
+        :key="color"
+        :class="statusClass(color)"
+        ><i class="radar-status__dot" aria-hidden="true"></i>{{ label }}</span
+      >
+    </div>
+    <div role="alert">
+      <div
+        v-for="error in errors"
+        :key="error"
+        class="conversation-list__error"
+      >
+        {{ error }}
+      </div>
+    </div>
+    <section :id="cardsId" aria-label="Chat cards grouped by Copilot project">
+      <section
+        v-for="group in groups"
+        :key="group.id"
+        class="conversation-list__group"
+        :aria-labelledby="id + '-group-' + group.id"
+      >
+        <div class="conversation-list__group-heading">
+          <h3
+            :id="id + '-group-' + group.id"
+            class="conversation-list__group-title"
+          >
+            <svg
+              v-if="group.ungrouped"
+              class="conversation-list__group-icon"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M21 11.5a9 9 0 0 1-9 9 9.5 9.5 0 0 1-4-.9L3 21l1.4-5a9.5 9.5 0 0 1-.9-4 9 9 0 0 1 9-9 9 9 0 0 1 8.5 8.5Z"
+              />
+            </svg>
+            <SafeLink class="conversation-list__group-link" :href="group.url">{{
+              group.name
+            }}</SafeLink>
+            <small
+              class="conversation-list__group-count"
+              :aria-label="group.countLabel"
+              >{{ " (" + group.count + ")" }}</small
+            >
+          </h3>
+        </div>
+        <div v-if="state" class="conversation-list__cards">
+          <ChatCard
+            v-for="card in group.cards"
+            :key="card.chat.id || card.chat.url"
+            :card="card"
+            :state="state"
+            :activity="activity"
+            :now="now"
+            :collapsed="collapsed.has(card.chat.url)"
+            @collapse="toggle(card.chat.url)"
+          />
+        </div>
+      </section>
+      <div v-if="state && !visible.length" class="conversation-list__empty">
+        No matching chats. Select a group or refresh Copilot discovery.
+      </div>
+    </section>
+  </section>
+</template>
 <script setup lang="ts">
 import { computed, reactive, ref, useId, watch } from "vue";
 import { linkedChatWorkItems } from "../../provider/estimates.mjs";
@@ -124,113 +231,6 @@ const legend = [
 ] as const;
 watch([query, mode, () => props.metricFilter], hideTooltip);
 </script>
-<template>
-  <section class="conversation-list" :aria-labelledby="headingId">
-    <h2 :id="headingId" class="conversation-list__title">
-      Projects &amp; Sessions
-    </h2>
-    <slot />
-    <div class="conversation-list__toolbar">
-      <input
-        v-model="query"
-        type="search"
-        aria-label="Filter chats and work items"
-        placeholder="Find a chat, PR or work item"
-      />
-      <select v-model="mode" aria-label="Filter chat readiness">
-        <option value="all">All chats</option>
-        <option value="attention">Needs attention</option>
-        <option value="draft">Draft PRs</option>
-      </select>
-      <span class="u-muted">{{ visible.length }} workstreams shown</span>
-      <button v-if="metricFilter" type="button" @click="emit('clearFilter')">
-        Clear chart filter
-      </button>
-      <button
-        type="button"
-        :aria-controls="cardsId"
-        :aria-expanded="allExpanded"
-        :disabled="!visible.length"
-        @click="toggleAll"
-      >
-        {{ expandLabel }}
-      </button>
-    </div>
-    <div class="conversation-list__legend">
-      <span
-        v-for="[color, label] in legend"
-        :key="color"
-        :class="statusClass(color)"
-        ><i class="radar-status__dot" aria-hidden="true"></i>{{ label }}</span
-      >
-    </div>
-    <div role="alert">
-      <div
-        v-for="error in errors"
-        :key="error"
-        class="conversation-list__error"
-      >
-        {{ error }}
-      </div>
-    </div>
-    <section :id="cardsId" aria-label="Chat cards grouped by Copilot project">
-      <section
-        v-for="group in groups"
-        :key="group.id"
-        class="conversation-list__group"
-        :aria-labelledby="id + '-group-' + group.id"
-      >
-        <div class="conversation-list__group-heading">
-          <h3
-            :id="id + '-group-' + group.id"
-            class="conversation-list__group-title"
-          >
-            <svg
-              v-if="group.ungrouped"
-              class="conversation-list__group-icon"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path
-                d="M21 11.5a9 9 0 0 1-9 9 9.5 9.5 0 0 1-4-.9L3 21l1.4-5a9.5 9.5 0 0 1-.9-4 9 9 0 0 1 9-9 9 9 0 0 1 8.5 8.5Z"
-              />
-            </svg>
-            <SafeLink class="conversation-list__group-link" :href="group.url">{{
-              group.name
-            }}</SafeLink>
-            <small
-              class="conversation-list__group-count"
-              :aria-label="group.countLabel"
-              >{{ " (" + group.count + ")" }}</small
-            >
-          </h3>
-        </div>
-        <div v-if="state" class="conversation-list__cards">
-          <ChatCard
-            v-for="card in group.cards"
-            :key="card.chat.id || card.chat.url"
-            :card="card"
-            :state="state"
-            :activity="activity"
-            :now="now"
-            :collapsed="collapsed.has(card.chat.url)"
-            @collapse="toggle(card.chat.url)"
-          />
-        </div>
-      </section>
-      <div v-if="state && !visible.length" class="conversation-list__empty">
-        No matching chats. Select a group or refresh Copilot discovery.
-      </div>
-    </section>
-  </section>
-</template>
 <style scoped>
 .conversation-list__title {
   margin-block: var(--space-6) var(--space-4);

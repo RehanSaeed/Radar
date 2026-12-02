@@ -87,6 +87,28 @@ After a temporary avatar failure, **Refresh now** retries failed portraits even
 when the PR refresh is in cooldown or automatic refresh is off. Successfully
 loaded portraits are retained. Undisplayable portraits are removed from the
 image caches and their failures stay visible until a later load succeeds.
+Comment and reviewer portraits use Azure DevOps identity `imageUrl` or
+`_links.avatar.href` metadata, including matching PR identities when a comment
+omits its photo. A later comment can supply a missing author portrait. Identities
+still missing a photo trigger an authenticated, paced Azure DevOps thread-metadata
+read using the same isolated Azure connection. Photos are associated by exact
+thread and comment IDs, not inferred from names. Metadata failures appear in
+refresh errors without discarding connector comment evidence. Downloads advertise
+all supported image formats, including Azure DevOps SVG portraits. Identities
+without a supplied source retain the generic person icon; no photo URL is guessed.
+Metadata responses remain limited to 2 MiB. If a PR's complete thread history
+exceeds that limit, Radar cancels it and reads one representative comment per
+missing author instead, using exact thread/comment IDs and the same authenticated
+request pacing. Each targeted response retains the same limit and validation;
+authentication, rate-limit and malformed-response failures are not bypassed.
+
+The compact **Copy PR link** action beside a PR title copies that selected PR's
+recorded URL, not its associated Copilot conversation or local dashboard URL.
+It uses the canvas/browser Clipboard API only after activation; clipboard
+permission is not assumed. A missing URL, insecure context or unavailable API
+disables the action with an explanation. A denied or failed write shows an
+explicit error and permits retry; users can instead copy the title link
+manually. Pending and success feedback describe the clipboard write only.
 
 `default` is only a neutral local dashboard ID, not a project selection.
 Radar discovers each user's own coordination groups through that user's

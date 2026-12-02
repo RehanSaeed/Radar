@@ -4,6 +4,7 @@ import {
   workItemIdentity,
 } from "../provider/estimates.mjs";
 import { prepareFixRequest } from "../provider/fixes.mjs";
+import { prepareSummaryRequest } from "../provider/summaries.mjs";
 import { errorMessage, request } from "./client";
 import type {
   Chat,
@@ -19,6 +20,7 @@ import {
   autocompleteSchema,
   completionPlanSchema,
   completionResultSchema,
+  publishSchema,
   receiptSchema,
   snapshotSchema,
 } from "./schemas";
@@ -47,7 +49,10 @@ export type Confirmation = ConfirmationBase & {
   /** Reviewed request payload, including expected revision or item scope. */
   body: object;
   /** Supported control, icon or issue kind selecting its behavior. */
-  kind: "estimates" | "fix" | "autocomplete" | "completion";
+  kind:
+    "estimates" | "fix" | "summary" | "autocomplete" | "publish" | "completion";
+  /** Indicates the Azure DevOps publish confirmation. */
+  provider?: "azure-devops";
 };
 /** Creates dashboard actions with reviewed confirmations for writes. */
 export const createActions = (
@@ -129,6 +134,30 @@ export const createActions = (
         actions.error = errorMessage(error);
       }
     },
+    summary(chat: Chat, button: HTMLButtonElement) {
+      try {
+        if (!state.value) throw Error("The dashboard has not loaded.");
+        const prepared = prepareSummaryRequest(state.value, chat.url);
+        open({
+          kind: "summary",
+          title: "Ask agent for a status and blocker summary?",
+          description: `Send a report-only request to ${prepared.chat.name}. It will ask for completed work, remaining work, blockers and next steps; it will not ask the agent to make changes.`,
+          prompt: prepared.message,
+          result: "",
+          confirmLabel: "Send report request",
+          finished: false,
+          returnId: button.id,
+          path: "/request-summary",
+          body: {
+            chatUrl: prepared.chat.url,
+            expectedPrompt: prepared.message,
+            requestId: crypto.randomUUID(),
+          },
+        });
+      } catch (error) {
+        actions.error = errorMessage(error);
+      }
+    },
     autocomplete(row: Row, button: HTMLButtonElement) {
       const enabled = row.checks.autocomplete.text !== "On";
       open({
@@ -194,6 +223,23 @@ export const createActions = (
         actions.busy = false;
       }
     },
+    publish(row: Row, button: HTMLButtonElement) {
+      open({
+        kind: "publish",
+        provider: "azure-devops",
+        title: "Publish pull request?",
+        description:
+          `PR #${String(row.id)} — ${row.title}. ` +
+          "Azure DevOps will publish this existing draft, assign required reviewers, evaluate policies and start voting." +
+          " This does not change repository visibility. Reviewers may be notified, and an existing auto-merge setting may merge the PR. The provider checks permissions. The PR head and draft state are rechecked before the update, but may change between the check and the write.",
+        result: "",
+        confirmLabel: "Publish",
+        finished: false,
+        returnId: button.id,
+        path: "/publish",
+        body: { url: row.url, expectedHead: row.head },
+      });
+    },
     async confirm() {
       const dialog = actions.dialog;
       if (!dialog || actions.busy || dialog.finished) return;
@@ -201,9 +247,11 @@ export const createActions = (
       dialog.result =
         dialog.kind === "completion"
           ? "Requesting completion from Azure DevOps..."
-          : dialog.kind === "autocomplete"
-            ? "Requesting the update through your Azure DevOps connection..."
-            : "Submitting the request to Copilot...";
+          : dialog.kind === "publish"
+            ? "Requesting the update through the PR provider..."
+            : dialog.kind === "autocomplete"
+              ? "Requesting the update through your Azure DevOps connection..."
+              : "Submitting the request to Copilot...";
       try {
         if (dialog.kind === "completion") {
           await request(
@@ -218,6 +266,15 @@ export const createActions = (
           // Read the confirmed setting rather than guessing from the request.
           state.value = await request("/state", snapshotSchema);
           dialog.result = "Azure DevOps confirmed the auto-complete update.";
+        } else if (dialog.kind === "publish") {
+          await request(dialog.path, publishSchema, "POST", dialog.body);
+          dialog.result =
+            "Azure DevOps confirmed the PR is published. Refresh to update its evidence.";
+          try {
+            state.value = await request("/state", snapshotSchema);
+          } catch (error) {
+            dialog.result += ` Dashboard state could not be reloaded: ${errorMessage(error)}.`;
+          }
         } else {
           const receipt = await request(
             dialog.path,
@@ -234,15 +291,17 @@ export const createActions = (
           dialog.result =
             dialog.kind === "estimates"
               ? `Request submitted for ${String(receipt.count)} work items. This does not confirm estimate updates. The chat will report its results; updated work-item values appear after a dashboard refresh.`
-              : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
+              : dialog.kind === "summary"
+                ? "The host accepted the request. This does not mean the agent completed the summary; check the target chat for its report."
+                : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
         }
       } catch (error) {
         dialog.result =
           errorMessage(error) +
           (dialog.kind === "completion"
             ? " No automatic retry will be made. Check the PR in Azure DevOps before trying again."
-            : dialog.kind === "autocomplete"
-              ? " No automatic retry will be made. Verify the setting in Azure DevOps before another attempt."
+            : dialog.kind === "autocomplete" || dialog.kind === "publish"
+              ? " No automatic retry will be made. Verify the PR in its provider before another attempt."
               : " No automatic retry will be made. Check the target chat before sending another request.");
       } finally {
         actions.busy = false;

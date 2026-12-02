@@ -114,6 +114,30 @@ it("review feedback requires confirmation and reports submission rather than com
   expect(actions.dialog?.result).toContain("Request submitted");
   expect(actions.dialog?.result).toContain("agent will report");
 });
+it("summary requests preview exact report-only text and distinguish acceptance from completion", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(JSON.stringify({ status: "submitted" })));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, button } = setup();
+  actions.summary(chat, button);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(actions.dialog?.prompt).toContain("report-only");
+  expect(actions.dialog?.prompt).toContain(
+    "Do not modify code, files, branches",
+  );
+  expect(actions.dialog?.description).toContain(
+    "will not ask the agent to make changes",
+  );
+  await actions.confirm();
+  expect(requestBody(fetcher.mock.calls[0])).toMatchObject({
+    chatUrl: chat.url,
+    expectedPrompt: actions.dialog?.prompt,
+  });
+  expect(fetcher.mock.calls[0][0]).toBe("/request-summary");
+  expect(actions.dialog?.result).toContain("host accepted");
+  expect(actions.dialog?.result).toContain("does not mean the agent completed");
+});
 it("auto-complete explicitly warns about merging and reads the confirmed state after the guarded POST", async () => {
   const data = snapshot();
   data.rows[0].checks.autocomplete.text = "On";
@@ -200,4 +224,36 @@ it("does not prepare completion when PR checks are not green and current", async
   await actions.complete(row(), button);
   expect(actions.dialog).toBeNull();
   expect(actions.error).toContain("must be green and current");
+});
+it("requires confirmation and discloses notification and revision risks before publishing", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ verified: true })))
+    .mockResolvedValueOnce(new Response(JSON.stringify(snapshot())));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, button } = setup();
+  actions.publish(
+    row({
+      status: "Draft",
+      scope: {
+        organization: "synthetic",
+        project: "project",
+        repository: "repo",
+      },
+    }),
+    button,
+  );
+  expect(actions.dialog?.confirmLabel).toBe("Publish");
+  expect(actions.dialog?.description).toContain("Reviewers may be notified");
+  expect(actions.dialog?.description).toContain(
+    "between the check and the write",
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+  await actions.confirm();
+  await actions.confirm();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[0][0]).toBe("/publish");
+  expect(actions.dialog?.result).toContain(
+    "Azure DevOps confirmed the PR is published",
+  );
 });

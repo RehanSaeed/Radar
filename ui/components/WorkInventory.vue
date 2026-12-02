@@ -1,62 +1,3 @@
-<script setup lang="ts">
-import { computed, reactive, ref, useId } from "vue";
-import { groupWorkItems } from "../../provider/model.mjs";
-import type { Row, WorkItem } from "../contracts";
-const props = defineProps<{
-  /** Directly linked recorded work items, preserving unknown estimates. */
-  items: WorkItem[];
-  /** Distinct verified pull request records in the selected scope. */
-  rows: Row[];
-  /** User-entered case-insensitive work-item filter. */
-  query: string;
-  /** Optional public fragment for the inventory; otherwise unique per instance. */
-  listId?: string;
-}>();
-const id = useId();
-const itemsId = computed(() => props.listId || id + "-items");
-const collapsedTypes = reactive(new Set<string>());
-const workState = ref<string | null>(null);
-const counts = computed(() => {
-  const values = new Map<string, number>();
-  for (const item of props.items)
-    values.set(
-      item.state || "Unknown status",
-      (values.get(item.state || "Unknown status") || 0) + 1,
-    );
-  return [...values].sort((a, b) => b[1] - a[1]);
-});
-const groups = computed(() =>
-  groupWorkItems(
-    props.items.filter(
-      (item) =>
-        (!workState.value ||
-          (item.state || "Unknown status") === workState.value) &&
-        [item.id, item.title, item.type, item.state]
-          .join(" ")
-          .toLowerCase()
-          .includes(props.query.toLowerCase()),
-    ),
-  ),
-);
-const toggle = (type: string, event: Event) => {
-  if (!(event.currentTarget instanceof HTMLDetailsElement)) return;
-  if (event.currentTarget.open) collapsedTypes.delete(type);
-  else collapsedTypes.add(type);
-};
-const linkedRows = (item: WorkItem) => {
-  return props.rows.filter(
-    (row) =>
-      row.workItemIds.includes(item.id) &&
-      (!item.scope ||
-        !row.scope ||
-        item.scope.organization.toLowerCase() ===
-          row.scope.organization.toLowerCase()),
-  );
-};
-const toggleState = (label: string) => {
-  workState.value = workState.value === label ? null : label;
-};
-</script>
 <template>
   <div
     v-if="items.length"
@@ -145,6 +86,65 @@ const toggleState = (label: string) => {
     </details>
   </section>
 </template>
+<script setup lang="ts">
+import { computed, reactive, ref, useId } from "vue";
+import { groupWorkItems } from "../../provider/model.mjs";
+import type { Row, WorkItem } from "../contracts";
+const props = defineProps<{
+  /** Directly linked recorded work items, preserving unknown estimates. */
+  items: WorkItem[];
+  /** Distinct verified pull request records in the selected scope. */
+  rows: Row[];
+  /** User-entered case-insensitive work-item filter. */
+  query: string;
+  /** Optional public fragment for the inventory; otherwise unique per instance. */
+  listId?: string;
+}>();
+const id = useId();
+const itemsId = computed(() => props.listId || id + "-items");
+const collapsedTypes = reactive(new Set<string>());
+const workState = ref<string | null>(null);
+const counts = computed(() => {
+  const values = new Map<string, number>();
+  for (const item of props.items)
+    values.set(
+      item.state || "Unknown status",
+      (values.get(item.state || "Unknown status") || 0) + 1,
+    );
+  return [...values].sort((a, b) => b[1] - a[1]);
+});
+const groups = computed(() =>
+  groupWorkItems(
+    props.items.filter(
+      (item) =>
+        (!workState.value ||
+          (item.state || "Unknown status") === workState.value) &&
+        [item.id, item.title, item.type, item.state]
+          .join(" ")
+          .toLowerCase()
+          .includes(props.query.toLowerCase()),
+    ),
+  ),
+);
+const toggle = (type: string, event: Event) => {
+  if (!(event.currentTarget instanceof HTMLDetailsElement)) return;
+  if (event.currentTarget.open) collapsedTypes.delete(type);
+  else collapsedTypes.add(type);
+};
+const linkedRows = (item: WorkItem) => {
+  return props.rows.filter(
+    (row) =>
+      row.workItemIds.includes(item.id) &&
+      (!item.scope ||
+        !row.scope ||
+        item.scope.organization.toLowerCase() ===
+          row.scope.organization.toLowerCase()),
+  );
+};
+const toggleState = (label: string) => {
+  workState.value = workState.value === label ? null : label;
+};
+</script>
 <style scoped>
 .work-inventory__work-type-group {
   margin: 1.75rem 0 2.25rem;

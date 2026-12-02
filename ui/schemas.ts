@@ -182,6 +182,7 @@ export const completionPlanSchema = z.object({
 export const completionResultSchema = z.object({
   status: z.literal("completed"),
 });
+export const publishSchema = z.object({ verified: z.literal(true) });
 export const receiptSchema = z.object({
   status: z.string(),
   count: z.number().optional(),

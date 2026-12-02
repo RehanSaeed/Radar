@@ -1,11 +1,3 @@
-<script setup lang="ts">
-import type { Row } from "../contracts";
-import { statusClass } from "../presentation";
-defineProps<{
-  /** Verified PR with recorded builds and its source policies URL. */
-  row: Row;
-}>();
-</script>
 <template>
   <div class="build-evidence">
     <ul v-if="row.evidence?.builds?.length" class="build-evidence__pipelines">
@@ -26,6 +18,14 @@ defineProps<{
     >
   </div>
 </template>
+<script setup lang="ts">
+import type { Row } from "../contracts";
+import { statusClass } from "../presentation";
+defineProps<{
+  /** Verified PR with recorded builds and its source policies URL. */
+  row: Row;
+}>();
+</script>
 <style scoped>
 .build-evidence__pipelines {
   display: grid;

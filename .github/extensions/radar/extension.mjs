@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/extension";
-import { azureAccessToken, createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
+import { azureAccessToken, createAvatarCache, createAzureAvatarFetch, readAvatarThreads } from "./avatars.mjs";
 import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } from "./estimates.mjs";
 import { prepareFixRequest } from "./fixes.mjs";
+import { prepareSummaryRequest, verifySummaryPrompt } from "./summaries.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
 import { dependencies } from "./dependencies.mjs";
@@ -16,6 +17,7 @@ import { createChatRequestGuard } from "./chat-requests.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
 import { createCompletionController } from "./completion.mjs";
+import { createPublishController } from "./publish-controller.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { startDashboardServer } from "./server.mjs";
@@ -38,9 +40,10 @@ const avatarRequest = createAvatarRequest(remoteRequests);
 const recordPresence = createPresenceRecorder(filePath, load, () => new CanvasError("unknown_pr", "This PR is not configured in the dashboard."));
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
-const fetchProject = createProjectFetcher(call, fetchWorkItems);
+const fetchProject = createProjectFetcher(call, fetchWorkItems, (source, references) => readAvatarThreads(source, fetchAvatarSource, references));
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
 const completion = createCompletionController(load, () => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth")), pending, mutatingDashboards);
+const publish = createPublishController(async (_serverName, toolName, args) => ({ structuredContent: await call(toolName, args) }), serverName => session.rpc.mcp.listTools({ serverName }), load, save, pending, mutatingDashboards);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.mcp.listTools({ serverName }), dependencies);
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
@@ -53,7 +56,17 @@ const refresh = createRefreshController(load, save, fetchProject, discoverProjec
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
+const guardSummaryRequest = createChatRequestGuard("summary");
 let fetchAvatar;
+
+function fetchAvatarSource(source, options) {
+    fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
+    return avatarRequest(source, async organization => {
+        const response = await fetchAvatar(source, options);
+        if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
+        return response;
+    });
+}
 
 function filePath(id) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) throw new CanvasError("invalid_dashboard_id", "Invalid dashboard ID.");
@@ -73,6 +86,19 @@ async function requestEstimates(dashboardId, input) {
     });
 }
 
+async function requestSummary(dashboardId, input) {
+    return guardSummaryRequest(input, async (requestInput, markAttempted) => {
+        const metadata = await session.rpc.tools.getCurrentMetadata();
+        if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
+        const snapshot = await load(dashboardId);
+        snapshot.groups = await discoverProjects();
+        const request = prepareSummaryRequest(snapshot, requestInput.chatUrl);
+        verifySummaryPrompt(request.message, requestInput.expectedPrompt);
+        markAttempted();
+        return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
+    });
+}
+
 async function requestFix(dashboardId, input) {
     return guardFixRequest(input, async (requestInput, markAttempted) => {
         const metadata = await session.rpc.tools.getCurrentMetadata();
@@ -86,22 +112,15 @@ async function requestFix(dashboardId, input) {
 }
 
 async function startServer(dashboardId) {
-    fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
-    cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"), (source, options) => {
-        return avatarRequest(source, async organization => {
-            const response = await fetchAvatar(source, options);
-            if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
-            return response;
-        });
-    });
+    cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"), fetchAvatarSource);
     const html = await readFile(new URL("./web/index.html", import.meta.url), "utf8");
     const metadata = await session.rpc.tools.getCurrentMetadata();
     const estimateMessagingAvailable = metadata.tools?.some(tool => tool.name === "send_session_message") === true;
     return startDashboardServer({
         dashboardId, html, estimateMessagingAvailable, filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
-        load, refresh, githubActivity, readActivity, setAutocomplete, completion,
-        requestEstimates, requestFix,
+        load, refresh, githubActivity, readActivity, setAutocomplete, completion, publish,
+        requestEstimates, requestFix, requestSummary,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
     });

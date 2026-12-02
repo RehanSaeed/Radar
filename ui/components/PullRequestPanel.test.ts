@@ -4,6 +4,7 @@ import { row, snapshot, chat } from "../test/fixtures";
 import { defineComponent, h, ref } from "vue";
 import AutocompleteButton from "./AutocompleteButton.vue";
 import PullRequestPanel from "./PullRequestPanel.vue";
+import PublishButton from "./PublishButton.vue";
 import { provided } from "../test/component-test-setup";
 import type { Row } from "../contracts";
 afterEach(() => vi.unstubAllGlobals());
@@ -125,4 +126,25 @@ it("keeps the unavailable reason accessible without displaying extra text", () =
   expect(control.get("span.u-visually-hidden").text()).toContain(
     "must be green and current",
   );
+});
+it("shows Publish only for Azure DevOps drafts", async () => {
+  const scope = {
+    organization: "synthetic",
+    project: "project",
+    repository: "repo",
+  };
+  const panel = mount(PullRequestPanel, {
+    props: { row: row({ status: "Draft", scope }), chat, state: snapshot() },
+    ...provided(),
+  });
+  expect(panel.getComponent(PublishButton).text()).toContain("Publish");
+  expect(panel.getComponent(PublishButton).classes()).toContain(
+    "pull-request-panel__publish",
+  );
+  await panel.setProps({
+    row: row({ status: "Draft", scope: { ...scope, provider: "github" } }),
+  });
+  expect(panel.findComponent(PublishButton).exists()).toBe(false);
+  await panel.setProps({ row: row({ status: "Active", scope }) });
+  expect(panel.findComponent(PublishButton).exists()).toBe(false);
 });

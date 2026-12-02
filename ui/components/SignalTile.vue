@@ -1,38 +1,3 @@
-<script setup lang="ts">
-import { computed } from "vue";
-import { fixAvailable } from "../../provider/fixes.mjs";
-import type { Chat, Row, Signal, Snapshot } from "../contracts";
-import { evidenceSource, statusClass } from "../presentation";
-import { signalEvidence } from "../signal-evidence";
-import { vTooltip } from "../tooltip";
-const props = defineProps<{
-  /** Verified pull request record being rendered. */
-  row: Row;
-  /** Readiness check key from the validated API contract. */
-  signal: Signal;
-  /** Human-readable accessible label for the control or observation. */
-  label: string;
-  /** Discovered conversation associated with this work. */
-  chat: Chat;
-  /** Stable parent identifier used to keep control IDs unique. */
-  cardId: string;
-  /** Latest validated dashboard snapshot. */
-  state: Snapshot;
-}>();
-const evidence = computed(() =>
-  signalEvidence(props.row, props.signal, props.label),
-);
-const reviewActionAvailable = computed(
-  () => props.signal === "comments" && fixAvailable(props.row, "review"),
-);
-const hasControl = computed(
-  () =>
-    (props.signal === "build" && fixAvailable(props.row, "build")) ||
-    (props.signal === "autocomplete" &&
-      props.row.scope?.provider !== "github") ||
-    reviewActionAvailable.value,
-);
-</script>
 <template>
   <section
     class="signal-tile"
@@ -109,6 +74,41 @@ const hasControl = computed(
     />
   </section>
 </template>
+<script setup lang="ts">
+import { computed } from "vue";
+import { fixAvailable } from "../../provider/fixes.mjs";
+import type { Chat, Row, Signal, Snapshot } from "../contracts";
+import { evidenceSource, statusClass } from "../presentation";
+import { signalEvidence } from "../signal-evidence";
+import { vTooltip } from "../tooltip";
+const props = defineProps<{
+  /** Verified pull request record being rendered. */
+  row: Row;
+  /** Readiness check key from the validated API contract. */
+  signal: Signal;
+  /** Human-readable accessible label for the control or observation. */
+  label: string;
+  /** Discovered conversation associated with this work. */
+  chat: Chat;
+  /** Stable parent identifier used to keep control IDs unique. */
+  cardId: string;
+  /** Latest validated dashboard snapshot. */
+  state: Snapshot;
+}>();
+const evidence = computed(() =>
+  signalEvidence(props.row, props.signal, props.label),
+);
+const reviewActionAvailable = computed(
+  () => props.signal === "comments" && fixAvailable(props.row, "review"),
+);
+const hasControl = computed(
+  () =>
+    (props.signal === "build" && fixAvailable(props.row, "build")) ||
+    (props.signal === "autocomplete" &&
+      props.row.scope?.provider !== "github") ||
+    reviewActionAvailable.value,
+);
+</script>
 <style scoped>
 .signal-tile {
   padding: var(--space-4);

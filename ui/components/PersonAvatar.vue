@@ -1,3 +1,17 @@
+<template>
+  <span class="person-avatar" :class="'person-avatar--' + size" :title="title">
+    <SignalIcon kind="person" />
+    <img
+      v-if="image"
+      class="person-avatar__image"
+      :src="image"
+      alt=""
+      referrerpolicy="no-referrer"
+      decoding="async"
+      @error="imageFailed"
+    />
+  </span>
+</template>
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import {
@@ -53,20 +67,6 @@ const imageFailed = async () => {
   }
 };
 </script>
-<template>
-  <span class="person-avatar" :class="'person-avatar--' + size" :title="title">
-    <SignalIcon kind="person" />
-    <img
-      v-if="image"
-      class="person-avatar__image"
-      :src="image"
-      alt=""
-      referrerpolicy="no-referrer"
-      decoding="async"
-      @error="imageFailed"
-    />
-  </span>
-</template>
 <style scoped>
 .person-avatar {
   inline-size: 1.875rem;

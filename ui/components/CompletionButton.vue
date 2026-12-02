@@ -1,3 +1,29 @@
+<template>
+  <div
+    v-if="row.scope?.provider !== 'github'"
+    class="completion-button"
+    v-bind="unavailableAttributes"
+  >
+    <button
+      :id="id"
+      class="completion-button__control"
+      type="button"
+      :aria-label="label"
+      :aria-describedby="id + '-note'"
+      :disabled="!!reason"
+      :title="reason || 'Review completion details.'"
+      @click="activate"
+    >
+      Complete
+    </button>
+    <span :id="id + '-note'" class="u-visually-hidden">
+      {{
+        reason ||
+        "Review the account, target and revision before completing this PR."
+      }}
+    </span>
+  </div>
+</template>
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import { completionReason } from "../presentation";
@@ -28,32 +54,6 @@ const activate = (event: MouseEvent) => {
     void actions.complete(props.row, event.currentTarget, props.columns);
 };
 </script>
-<template>
-  <div
-    v-if="row.scope?.provider !== 'github'"
-    class="completion-button"
-    v-bind="unavailableAttributes"
-  >
-    <button
-      :id="id"
-      class="completion-button__control"
-      type="button"
-      :aria-label="label"
-      :aria-describedby="id + '-note'"
-      :disabled="!!reason"
-      :title="reason || 'Review completion details.'"
-      @click="activate"
-    >
-      Complete
-    </button>
-    <span :id="id + '-note'" class="u-visually-hidden">
-      {{
-        reason ||
-        "Review the account, target and revision before completing this PR."
-      }}
-    </span>
-  </div>
-</template>
 <style scoped>
 .completion-button {
   display: grid;

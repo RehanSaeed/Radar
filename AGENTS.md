@@ -30,6 +30,9 @@ dashboard service.
 
 - Use semantic HTML, native accessible controls, accessible names and keyboard
   support. Use ARIA only when native semantics are insufficient.
+- Order Vue single-file component blocks as `<template>` (HTML), `<script>`
+  (TypeScript), then `<style>` (CSS); preserve the relative order of multiple
+  script or style blocks.
 - Use Composition API with `<script setup lang="ts">` and explicit Vite imports.
   Keep shared state at module scope when its lifetime is shared.
 - Keep JavaScript branching and ternary expressions out of templates; compute
