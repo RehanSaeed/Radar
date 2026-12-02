@@ -1686,6 +1686,61 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await assertCount(page.locator("dialog"), 0);
+      const headerPage = await browser.newPage({
+        viewport: { width: 1280, height: 900 },
+      });
+      try {
+        for (const provider of ["azure-devops", "github"]) {
+          for (const titleText of [
+            "Short PR title",
+            "A wrapped pull request title that keeps its provider icon, status badge and copy control at the top of the header ".repeat(
+              3,
+            ),
+          ]) {
+            await headerPage.route("**/state", (route) =>
+              route.fulfill({
+                json: {
+                  ...syntheticSnapshot,
+                  rows: syntheticSnapshot.rows.slice(0, 1).map((row) => ({
+                    ...row,
+                    title: titleText,
+                    status: "Active",
+                    scope: { ...row.scope, provider },
+                  })),
+                },
+              }),
+            );
+            await headerPage.goto(opened.url);
+            const title = headerPage.locator(".pull-request-panel__title");
+            await title.waitFor();
+            const titleBounds = await title.boundingBox();
+            const linkBounds = await title
+              .locator(".pull-request-panel__link")
+              .boundingBox();
+            assert.ok(titleBounds && linkBounds);
+            if (titleText !== "Short PR title")
+              assert.ok(
+                linkBounds.height > 40,
+                `${provider} regression fixture has a multiline title`,
+              );
+            for (const selector of [
+              ".pull-request-panel__provider-icon",
+              ".pull-request-panel__badge",
+              ".copy-pr-link",
+            ]) {
+              const bounds = await title.locator(selector).boundingBox();
+              assert.ok(bounds);
+              assert.ok(
+                Math.abs(bounds.y - titleBounds.y) <= 1,
+                `${provider} ${selector} is top-aligned with the header`,
+              );
+            }
+            await headerPage.unroute("**/state");
+          }
+        }
+      } finally {
+        await headerPage.close();
+      }
       const completionPage = await browser.newPage({
         viewport: { width: 1280, height: 900 },
       });
@@ -1755,12 +1810,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           const bounds = await title.locator(selector).boundingBox();
           assert.ok(bounds);
           assert.ok(
-            Math.abs(
-              bounds.y +
-                bounds.height / 2 -
-                (buttonBounds.y + buttonBounds.height / 2),
-            ) <= 1,
-            `${selector} is vertically aligned with Complete`,
+            Math.abs(bounds.y - buttonBounds.y) <= 1,
+            `${selector} is top-aligned with Complete`,
           );
         }
         assert.ok(
@@ -2286,12 +2337,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const publishBounds = await publish.boundingBox();
         assert.ok(draftIconBounds && publishBounds);
         assert.ok(
-          Math.abs(
-            draftIconBounds.y +
-              draftIconBounds.height / 2 -
-              (publishBounds.y + publishBounds.height / 2),
-          ) <= 1,
-          "Draft provider icon is vertically aligned with Publish",
+          Math.abs(draftIconBounds.y - publishBounds.y) <= 1,
+          "Draft provider icon is top-aligned with Publish",
         );
         for (const width of [1280, 640, 360]) {
           await publishPage.setViewportSize({ width, height: 900 });
