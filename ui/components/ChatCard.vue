@@ -11,7 +11,15 @@
             :aria-label="collapseLabel"
             @click="collapse"
           >
-            {{ collapseSymbol }}</button><ChatActivity :chat="chat" /><SafeLink
+            <svg
+              class="chat-card__collapse-icon"
+              viewBox="0 0 8 8"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path :d="collapsePath" />
+            </svg></button
+          ><ChatActivity :chat="chat" /><SafeLink
             class="chat-card__link"
             :href="card.chat.url"
             >{{ card.chat.name }}</SafeLink
@@ -62,7 +70,7 @@
           :card-id="id"
           :empty-label="emptyWorkLabel"
         />
-        <hr class="chat-card__pr-divider" />
+        <hr class="chat-card__pr-divider chat-card__pr-divider--header" />
         <PullRequestTabs
           v-if="card.prs.length > 1"
           :rows="card.prs"
@@ -197,7 +205,9 @@ const chat = computed(() => ({
 const collapseLabel = computed(
   () => (props.collapsed ? "Expand " : "Collapse ") + props.card.chat.name,
 );
-const collapseSymbol = computed(() => (props.collapsed ? "▸" : "▾"));
+const collapsePath = computed(() =>
+  props.collapsed ? "M0 0 8 4 0 8z" : "M0 2h8L4 6z",
+);
 const activityLabel = computed(() =>
   chat.value.needsInput
     ? "Needs your input"
@@ -265,6 +275,7 @@ const requestSummary = (button: HTMLButtonElement) => {
   flex: none;
   display: grid;
   place-items: center;
+  margin-inline: -0.625rem 0.625rem;
   padding: 0;
   border: 0;
   border-radius: 0.25rem;
@@ -275,6 +286,11 @@ const requestSummary = (button: HTMLButtonElement) => {
 .chat-card__collapse:hover {
   background: var(--surface);
   color: var(--canvas-text);
+}
+.chat-card__collapse-icon {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  fill: currentColor;
 }
 .chat-card__body[hidden] {
   display: none;
@@ -323,6 +339,9 @@ const requestSummary = (button: HTMLButtonElement) => {
   border: 0;
   border-block-start: 1px solid var(--line);
   margin: 0 var(--card-inset) var(--space-4);
+}
+.chat-card__pr-divider--header {
+  margin-block-end: 0;
 }
 .chat-card__related-chats {
   display: flex;

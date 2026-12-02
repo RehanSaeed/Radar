@@ -49,8 +49,24 @@ export const completionReason = (
   row: Row,
   definitions?: Column[],
 ): string | undefined => {
-  if (row.scope?.provider === "github")
-    return "Completion is only available for Azure DevOps pull requests.";
+  if (row.scope?.provider === "github") {
+    if (row.status.toLowerCase() !== "active")
+      return "Only open, non-draft GitHub pull requests can be merged.";
+    if (row.stale || !row.head)
+      return "Refresh the dashboard to verify the current GitHub PR revision.";
+    if (!row.scope.account)
+      return "Select a GitHub account and refresh the dashboard.";
+    if (
+      (["build", "reviewers", "comments"] as const).some((key) => {
+        const check = row.checks[key];
+        return check.stale || check.color === "red" || check.color === "amber";
+      })
+    )
+      return "Resolve the recorded GitHub checks and review feedback, then refresh before merging.";
+    if (row.mergeStatus?.toLowerCase() !== "succeeded")
+      return "GitHub has not reported a clean merge state. Check its required reviews and checks.";
+    return undefined;
+  }
   if (row.status.toLowerCase() !== "active")
     return "Only active pull requests can be completed.";
   if (row.stale) return "Refresh the dashboard to verify current PR status.";

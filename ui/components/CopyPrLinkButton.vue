@@ -70,7 +70,6 @@ const copy = async () => {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-1);
   margin-inline-start: auto;
   max-inline-size: 100%;
 }
@@ -78,6 +77,9 @@ const copy = async () => {
   max-inline-size: 15rem;
   font-size: var(--card-detail-size, 0.75rem);
   overflow-wrap: anywhere;
+}
+.copy-pr-link__feedback:not(:empty) {
+  margin-inline-start: var(--space-1);
 }
 .copy-pr-link__feedback--error {
   color: var(--red);

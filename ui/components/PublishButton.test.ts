@@ -56,3 +56,29 @@ it("labels the Azure DevOps action Publish", () => {
   expect(button.get("button").text()).toBe("Publish");
   expect(button.get("button").attributes("aria-label")).toBe("Publish PR #1");
 });
+
+it("uses GitHub Ready for review terminology, styling and account requirements", async () => {
+  const { actions, global } = provided();
+  const scope = {
+    provider: "github",
+    account: "selected",
+    organization: "synthetic",
+    project: "repo",
+    repository: "repo",
+  };
+  const github = row({
+    status: "Draft",
+    scope,
+  });
+  const button = mount(PublishButton, { props: { row: github }, global });
+  expect(button.classes()).toContain("publish-control--github");
+  expect(button.get("button").text()).toBe("Ready for review");
+  await button.get("button").trigger("click");
+  expect(actions.dialog?.provider).toBe("github");
+  expect(actions.dialog?.description).toContain("selected account selected");
+  expect(actions.dialog?.confirmLabel).toBe("Ready for review");
+  await button.setProps({
+    row: { ...github, scope: { ...scope, account: undefined } },
+  });
+  expect(button.get<HTMLButtonElement>("button").element.disabled).toBe(true);
+});

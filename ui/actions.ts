@@ -20,6 +20,7 @@ import type {
   WorkItem,
 } from "./contracts";
 import { completionReason } from "./presentation";
+import { githubMergeMethodSchema } from "./github-pr-schema";
 import { hideTooltip } from "./tooltip";
 import {
   autocompleteSchema,
@@ -65,8 +66,10 @@ export type Confirmation = ConfirmationBase & {
     | "completion";
   /** One-shot key consumed by an attempted GitHub review request. */
   consumptionKey?: string;
-  /** Indicates the Azure DevOps publish confirmation. */
-  provider?: "azure-devops";
+  /** Provider whose terminology, account and styling the confirmation uses. */
+  provider?: "azure-devops" | "github";
+  /** Deliberately selected GitHub merge method, reviewed before confirmation. */
+  mergeMethod?: "merge" | "squash" | "rebase";
 };
 /** Creates dashboard actions with reviewed confirmations for writes. */
 export const createActions = (
@@ -284,8 +287,10 @@ export const createActions = (
       }
       actions.busy = true;
       try {
+        const github = row.scope?.provider === "github";
+        const path = github ? "/github-merge" : "/completion";
         const plan = await request(
-          "/completion/prepare",
+          path + "/prepare",
           completionPlanSchema,
           "POST",
           { url: row.url, expectedHead: row.head },
@@ -293,16 +298,21 @@ export const createActions = (
         actions.busy = false;
         open({
           kind: "completion",
-          title: `Complete PR #${String(plan.id)}?`,
-          description:
-            `${plan.organization} / ${plan.project} / ${plan.repository}: ${plan.title}. Complete ${plan.source} into ${plan.target} at ${plan.head} using merge strategy ${plan.strategy} and the separate Azure CLI avatar sign-in: ${plan.identity}. ` +
-            "Azure DevOps will enforce required policies without bypass. The source branch and linked work items will not be changed. " +
-            "Radar sends the reviewed commit to Azure DevOps, but stale-head enforcement has not been independently verified. Azure CLI may refresh its sign-in cache.",
+          provider: github ? "github" : "azure-devops",
+          mergeMethod: github
+            ? githubMergeMethodSchema.parse(plan.strategy)
+            : undefined,
+          title: `${github ? "Merge pull request" : "Complete PR"} #${String(plan.id)}?`,
+          description: github
+            ? `${plan.organization}/${plan.repository}#${String(plan.id)} — ${plan.title}. Merge ${plan.source} into ${plan.target} at ${plan.head}, signed in to GitHub as ${plan.identity}. Review the merge method below. GitHub will enforce allowed merge methods, repository rules and required reviews/checks without bypass. Radar sends the expected head SHA with the merge request. The source branch will not be deleted; GitHub may close linked issues according to repository settings.`
+            : `${plan.organization} / ${plan.project} / ${plan.repository}: ${plan.title}. Complete ${plan.source} into ${plan.target} at ${plan.head} using merge strategy ${plan.strategy} and the separate Azure CLI avatar sign-in: ${plan.identity}. ` +
+              "Azure DevOps will enforce required policies without bypass. The source branch and linked work items will not be changed. " +
+              "Radar sends the reviewed commit to Azure DevOps, but stale-head enforcement has not been independently verified. Azure CLI may refresh its sign-in cache.",
           result: "",
-          confirmLabel: "Complete PR",
+          confirmLabel: github ? "Merge pull request" : "Complete PR",
           finished: false,
           returnId: button.id,
-          path: "/completion/complete",
+          path: path + "/complete",
           body: { requestId: plan.requestId },
         });
       } catch (error) {
@@ -312,16 +322,19 @@ export const createActions = (
       }
     },
     publish(row: Row, button: HTMLButtonElement) {
+      const github = row.scope?.provider === "github";
       open({
         kind: "publish",
-        provider: "azure-devops",
-        title: "Publish pull request?",
+        provider: github ? "github" : "azure-devops",
+        title: github ? "Mark ready for review?" : "Publish pull request?",
         description:
           `PR #${String(row.id)} — ${row.title}. ` +
-          "Azure DevOps will publish this existing draft, assign required reviewers, evaluate policies and start voting." +
-          " This does not change repository visibility. Reviewers may be notified, and an existing auto-merge setting may merge the PR. The provider checks permissions. The PR head and draft state are rechecked before the update, but may change between the check and the write.",
+          (github
+            ? `GitHub will mark this existing draft ready for review using the selected account ${row.scope?.account || "(unavailable)"}. Reviewers may be notified and an existing auto-merge setting may merge the pull request.`
+            : "Azure DevOps will publish this existing draft, assign required reviewers, evaluate policies and start voting. Reviewers may be notified, and an existing auto-merge setting may merge the PR.") +
+          " This does not change repository visibility. The provider checks permissions. The PR head and draft state are rechecked before the update, but may change between the check and the write.",
         result: "",
-        confirmLabel: "Publish",
+        confirmLabel: github ? "Ready for review" : "Publish",
         finished: false,
         returnId: button.id,
         path: "/publish",
@@ -336,7 +349,9 @@ export const createActions = (
         actions.githubReviewAttempts.add(dialog.consumptionKey);
       dialog.result =
         dialog.kind === "completion"
-          ? "Requesting completion from Azure DevOps..."
+          ? dialog.provider === "github"
+            ? "Requesting the merge from GitHub..."
+            : "Requesting completion from Azure DevOps..."
           : dialog.kind === "publish"
             ? "Requesting the update through the PR provider..."
             : dialog.kind === "autocomplete"
@@ -350,9 +365,21 @@ export const createActions = (
             dialog.path,
             completionResultSchema,
             "POST",
-            dialog.body,
+            dialog.provider === "github"
+              ? { ...dialog.body, mergeMethod: dialog.mergeMethod }
+              : dialog.body,
           );
-          dialog.result = "Azure DevOps now reports this PR completed.";
+          dialog.result =
+            dialog.provider === "github"
+              ? "GitHub confirmed this pull request is merged."
+              : "Azure DevOps now reports this PR completed.";
+          if (dialog.provider === "github") {
+            try {
+              state.value = await request("/state", snapshotSchema);
+            } catch (error) {
+              dialog.result += ` Dashboard state could not be reloaded: ${errorMessage(error)}.`;
+            }
+          }
         } else if (dialog.kind === "autocomplete") {
           await request(dialog.path, autocompleteSchema, "POST", dialog.body);
           // Read the confirmed setting rather than guessing from the request.
@@ -361,7 +388,9 @@ export const createActions = (
         } else if (dialog.kind === "publish") {
           await request(dialog.path, publishSchema, "POST", dialog.body);
           dialog.result =
-            "Azure DevOps confirmed the PR is published. Refresh to update its evidence.";
+            dialog.provider === "github"
+              ? "GitHub confirmed the pull request is ready for review. Refresh to update its evidence."
+              : "Azure DevOps confirmed the PR is published. Refresh to update its evidence.";
           try {
             state.value = await request("/state", snapshotSchema);
           } catch (error) {
@@ -401,7 +430,7 @@ export const createActions = (
         dialog.result =
           errorMessage(error) +
           (dialog.kind === "completion"
-            ? " No automatic retry will be made. Check the PR in Azure DevOps before trying again."
+            ? ` No automatic retry will be made. Check the PR in ${dialog.provider === "github" ? "GitHub" : "Azure DevOps"} before trying again.`
             : dialog.kind === "autocomplete" || dialog.kind === "publish"
               ? " No automatic retry will be made. Verify the PR in its provider before another attempt."
               : dialog.kind === "github-review"
