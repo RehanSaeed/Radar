@@ -29,3 +29,28 @@ it("counts distinct PR statuses and emits the selected signal filter", async () 
     { key: "build", color: "red" },
   ]);
 });
+
+it("keeps narrow segments proportional while exposing separate filter buttons", () => {
+  const first = row();
+  const rows = Array.from({ length: 100 }, (_, id) =>
+    row({
+      id,
+      checks: {
+        ...first.checks,
+        build: { color: id === 0 ? "red" : "green", text: "Build" },
+      },
+    }),
+  );
+  const chart = mount(PortfolioChart, {
+    props: { rows, columns: [["build", "Build"]] },
+  });
+
+  expect(chart.get("rect.radar-status--red").attributes("width")).toBe("1%");
+  expect(chart.find("foreignObject button").exists()).toBe(false);
+  expect(
+    chart.get('button[aria-label*="1 red"]').attributes("disabled"),
+  ).toBeUndefined();
+  expect(
+    chart.get('button[aria-label*="0 amber"]').attributes("disabled"),
+  ).toBeDefined();
+});

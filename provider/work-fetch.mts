@@ -66,22 +66,7 @@ export function createWorkItemFetcher(
                         orgName: organization,
                         action: "get_batch",
                         ids,
-                        fields: [
-                            "System.Id",
-                            "System.Title",
-                            "System.State",
-                            "System.WorkItemType",
-                            "System.TeamProject",
-                            "System.AssignedTo",
-                            "System.AreaPath",
-                            "System.IterationPath",
-                            "System.ChangedDate",
-                            "Microsoft.VSTS.Common.Priority",
-                            "Microsoft.VSTS.Common.Severity",
-                            "Microsoft.VSTS.Scheduling.RemainingWork",
-                            "Microsoft.VSTS.Scheduling.CompletedWork",
-                            "Microsoft.VSTS.Scheduling.OriginalEstimate",
-                        ],
+                        expand: "Relations",
                     }),
                 );
                 workItems = result.map((record) => ({

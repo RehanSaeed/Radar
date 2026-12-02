@@ -1,3 +1,89 @@
+<template>
+  <div
+    v-if="items.length"
+    class="work-inventory__state-filters"
+    role="group"
+    aria-label="Filter work items by recorded state"
+  >
+    <button
+      class="work-inventory__state-filter"
+      type="button"
+      :aria-pressed="workState === null"
+      :aria-controls="itemsId"
+      @click="workState = null"
+    >
+      All states
+      <span class="work-inventory__note">{{ items.length }}</span>
+    </button>
+    <button
+      v-for="[label, count] in counts"
+      :key="label"
+      class="work-inventory__state-filter"
+      type="button"
+      :aria-pressed="workState === label"
+      :aria-controls="itemsId"
+      @click="toggleState(label)"
+    >
+      <span class="work-inventory__state-label">{{ label }}</span>{{ " " }}
+      <span class="work-inventory__note">{{ count }}</span>
+    </button>
+  </div>
+  <p v-else class="u-muted work-inventory__description">
+    No work-item records returned.
+  </p>
+  <section
+    :id="itemsId"
+    aria-label="Linked work items grouped by type and status"
+  >
+    <details
+      v-for="group in groups"
+      :key="group.type"
+      class="work-inventory__work-type-group work-inventory__details"
+      :open="!collapsedTypes.has(group.type)"
+      @toggle="toggle(group.type, $event)"
+    >
+      <summary class="work-inventory__work-type-heading">
+        <h3 class="work-inventory__work-type-title">
+          {{ group.type }}
+          <small class="work-inventory__note">{{ group.count }}</small>
+        </h3>
+      </summary>
+      <div v-for="status in group.states" :key="status.state">
+        <h4 class="work-inventory__work-status-heading">
+          {{ status.state }}
+          <small class="work-inventory__note">{{ status.items.length }}</small>
+        </h4>
+        <ul class="work-inventory__inventory">
+          <li v-for="item in status.items" :key="item.url || item.id">
+            <article class="work-inventory__work-item">
+              <WorkLink class="work-inventory__link" :item="item" full />
+              <p class="work-inventory__description">
+                {{ item.state }} ·
+                <template v-if="linkedRows(item).length"
+                  ><SafeLink
+                    v-for="row in linkedRows(item)"
+                    :key="row.url"
+                    class="work-inventory__link"
+                    :href="row.url"
+                    >#{{ row.id }}
+                  </SafeLink></template
+                ><span v-else>No direct PR association</span
+                ><sup
+                  ><SafeLink
+                    class="work-inventory__link"
+                    :href="item.url"
+                    aria-label="Open work item source"
+                    >↗</SafeLink
+                  ></sup
+                >
+              </p>
+            </article>
+          </li>
+        </ul>
+      </div>
+    </details>
+  </section>
+</template>
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from "vue";
 import { groupWorkItems } from "../../provider/model.mjs";
@@ -57,94 +143,6 @@ const toggleState = (label: string) => {
   workState.value = workState.value === label ? null : label;
 };
 </script>
-<template>
-  <div
-    v-if="items.length"
-    class="work-inventory__state-filters"
-    role="group"
-    aria-label="Filter work items by recorded state"
-  >
-    <button
-      class="work-inventory__state-filter"
-      type="button"
-      :aria-pressed="workState === null"
-      :aria-controls="itemsId"
-      @click="workState = null"
-    >
-      All states
-      <span class="work-inventory__note">{{ items.length }}</span>
-    </button>
-    <button
-      v-for="[label, count] in counts"
-      :key="label"
-      class="work-inventory__state-filter"
-      type="button"
-      :aria-pressed="workState === label"
-      :aria-controls="itemsId"
-      @click="toggleState(label)"
-    >
-      <span class="work-inventory__state-label">{{ label }}</span>{{ " " }}
-      <span class="work-inventory__note">{{ count }}</span>
-    </button>
-  </div>
-  <p v-else class="u-muted work-inventory__description">
-    No work-item records returned.
-  </p>
-  <section
-    :id="itemsId"
-    aria-label="Linked work items grouped by type and status"
-  >
-    <details
-      v-for="group in groups"
-      :key="group.type"
-      class="work-inventory__work-type-group work-inventory__details"
-      :open="!collapsedTypes.has(group.type)"
-      @toggle="toggle(group.type, $event)"
-    >
-      <summary class="work-inventory__work-type-heading">
-        <h3 class="work-inventory__work-type-title">
-          {{ group.type }}
-          <small class="work-inventory__note">{{ group.count }}</small>
-        </h3>
-      </summary>
-      <section v-for="status in group.states" :key="status.state">
-        <h4 class="work-inventory__work-status-heading">
-          {{ status.state }}
-          <small class="work-inventory__note">{{ status.items.length }}</small>
-        </h4>
-        <div class="work-inventory__inventory">
-          <article
-            v-for="item in status.items"
-            :key="item.url || item.id"
-            class="work-inventory__work-item"
-          >
-            <WorkLink class="work-inventory__link" :item="item" full />
-            <p class="work-inventory__description">
-              {{ item.state }} ·
-              <template v-if="linkedRows(item).length"
-                ><SafeLink
-                  v-for="row in linkedRows(item)"
-                  :key="row.url"
-                  class="work-inventory__link"
-                  :href="row.url"
-                  >#{{ row.id }}
-                </SafeLink></template
-              ><span v-else>No direct PR association</span
-              ><sup
-                ><SafeLink
-                  class="work-inventory__link"
-                  :href="item.url"
-                  aria-label="Open work item source"
-                  >↗</SafeLink
-                ></sup
-              >
-            </p>
-          </article>
-        </div>
-      </section>
-    </details>
-  </section>
-</template>
 <style scoped>
 .work-inventory__work-type-group {
   margin: 1.75rem 0 2.25rem;
@@ -240,6 +238,9 @@ const toggleState = (label: string) => {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .work-inventory__work-item {
   border: 1px solid var(--line);

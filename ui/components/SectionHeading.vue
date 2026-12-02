@@ -1,3 +1,12 @@
+<template>
+  <div class="section-heading">
+    <div class="u-eyebrow">{{ eyebrow }}</div>
+    <h2 :id="headingId" class="section-heading__title">
+      {{ title }} <slot name="suffix" />
+    </h2>
+    <p v-if="$slots.default" class="section-heading__description"><slot /></p>
+  </div>
+</template>
 <script setup lang="ts">
 import type { VNode } from "vue";
 defineProps<{
@@ -15,15 +24,6 @@ defineSlots<{
   suffix?(): VNode[];
 }>();
 </script>
-<template>
-  <div class="section-heading">
-    <div class="u-eyebrow">{{ eyebrow }}</div>
-    <h2 :id="headingId" class="section-heading__title">
-      {{ title }} <slot name="suffix" />
-    </h2>
-    <p v-if="$slots.default" class="section-heading__description"><slot /></p>
-  </div>
-</template>
 <style scoped>
 .section-heading {
   margin: 3rem 0 1.125rem;

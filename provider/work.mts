@@ -40,6 +40,30 @@ const uniqueItems = (items: WorkItem[]) => [
     ).values(),
 ];
 
+export function storyTaskGroups(items: WorkItem[]) {
+    const stories = items.filter((item) => item.type === "User Story");
+    const children = new Set<WorkItem>();
+    const groups = stories.flatMap((story) => {
+        const tasks = items.filter(
+            (item) =>
+                item.type === "Task" &&
+                item.parentId === story.id &&
+                organization(item.scope) === organization(story.scope),
+        );
+        if (!tasks.length) return [];
+        for (const task of tasks) children.add(task);
+        return [{ story, tasks }];
+    });
+    const parents = new Set(groups.map((group) => group.story));
+    return {
+        groups,
+        other: items.filter(
+            (item) => !parents.has(item) && !children.has(item),
+        ),
+        estimateItems: items.filter((item) => !parents.has(item)),
+    };
+}
+
 export function remainingWorkTotal(items: WorkItem[]) {
     const unique = uniqueItems(items);
     let value = 0,

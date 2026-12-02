@@ -26,6 +26,7 @@ export { validateConfig } from "./config.mjs";
 export {
     light,
     commentAuthors,
+    missingCommentAvatarReferences,
     reviewParticipants,
     classify,
     evidenceDetails,
@@ -33,6 +34,7 @@ export {
 export { workItemRecord } from "./work-record.mjs";
 export {
     remainingWorkTotal,
+    storyTaskGroups,
     workProgress,
     workGrid,
     workMosaic,

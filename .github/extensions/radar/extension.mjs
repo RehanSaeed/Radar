@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/extension";
-import { createAvatarCache, createAzureAvatarFetch } from "./avatars.mjs";
+import { azureAccessToken, createAvatarCache, createAzureAvatarFetch, readAvatarThreads } from "./avatars.mjs";
 import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } from "./estimates.mjs";
 import { prepareFixRequest } from "./fixes.mjs";
+import { prepareSummaryRequest, verifySummaryPrompt } from "./summaries.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
 import { dependencies } from "./dependencies.mjs";
@@ -13,8 +14,15 @@ import { createConnectorCall, createConnectorDiagnostics } from "./connector.mjs
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
 import { createGithubActivityCache } from "./github-cache.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
+import {
+    createGithubReviewRequester,
+    githubReviewTargetKey,
+    prepareGithubReviewRequest,
+} from "./github-review.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
+import { createCompletionController, createReadinessPolicyReader } from "./completion.mjs";
+import { createPublishController } from "./publish-controller.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { startDashboardServer } from "./server.mjs";
@@ -23,6 +31,7 @@ import { createPresenceRecorder } from "./presence.mjs";
 import { validateConfig } from "./model.mjs";
 
 const servers = new Map();
+const dashboardServers = new Map();
 const pending = new Map();
 const typeIcons = new Map();
 const mutatingDashboards = new Set();
@@ -37,21 +46,68 @@ const avatarRequest = createAvatarRequest(remoteRequests);
 const recordPresence = createPresenceRecorder(filePath, load, () => new CanvasError("unknown_pr", "This PR is not configured in the dashboard."));
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
-const fetchProject = createProjectFetcher(call, fetchWorkItems);
+const readPolicies = createReadinessPolicyReader(() => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth")));
+const fetchProject = createProjectFetcher(call, fetchWorkItems, (source, references) => readAvatarThreads(source, fetchAvatarSource, references), readPolicies);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
+const completion = createCompletionController(load, () => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth")), pending, mutatingDashboards);
+const publish = createPublishController(async (_serverName, toolName, args) => ({ structuredContent: await call(toolName, args) }), serverName => session.rpc.mcp.listTools({ serverName }), load, save, pending, mutatingDashboards);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.mcp.listTools({ serverName }), dependencies);
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
 const fetchGithubProject = createGithubProjectFetcher((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args }));
-const refresh = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
+const refreshController = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
     sessionPrs: (source, items) => discoverGithubPrs(source, items, session.sessionId),
     fetchProject: fetchGithubProject,
 }, discoverProjects.data, async providers => (await inspectConnectors(providers)).flatMap(result => result.errors));
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
+const guardSummaryRequest = createChatRequestGuard("summary");
+const githubReviewRequester = createGithubReviewRequester(
+    (toolName, args) =>
+        session.rpc.mcp.callTool({
+            serverName: dependencies.github.serverName,
+            toolName,
+            arguments: args,
+        }),
+    () => session.rpc.mcp.listTools({ serverName: dependencies.github.serverName }),
+);
+const refresh = async (dashboardId, manual = false) => {
+    const data = await refreshController(dashboardId, manual);
+    if (manual) {
+        const targets = data.rows
+            .filter(
+                row =>
+                    row.scope?.provider === "github" &&
+                    row.scope.account &&
+                    !row.stale &&
+                    row.status !== "Unavailable",
+            )
+            .map(row =>
+                githubReviewTargetKey(
+                    {
+                        account: row.scope.account,
+                        organization: row.scope.organization,
+                        repository: row.scope.repository,
+                    },
+                    row.url,
+                ),
+            );
+        githubReviewRequester.reset(targets);
+    }
+    return data;
+};
 let fetchAvatar;
+
+function fetchAvatarSource(source, options) {
+    fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
+    return avatarRequest(source, async organization => {
+        const response = await fetchAvatar(source, options);
+        if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
+        return response;
+    });
+}
 
 function filePath(id) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) throw new CanvasError("invalid_dashboard_id", "Invalid dashboard ID.");
@@ -71,6 +127,34 @@ async function requestEstimates(dashboardId, input) {
     });
 }
 
+async function requestGithubReview(dashboardId, input) {
+    if (pending.has(dashboardId) || mutatingDashboards.has(dashboardId))
+        throw new Error(
+            "Wait for the current refresh or PR update before requesting a review.",
+        );
+    mutatingDashboards.add(dashboardId);
+    try {
+        const snapshot = await load(dashboardId);
+        const prepared = prepareGithubReviewRequest(snapshot, input);
+        return await githubReviewRequester(prepared.source, prepared.request);
+    } finally {
+        mutatingDashboards.delete(dashboardId);
+    }
+}
+
+async function requestSummary(dashboardId, input) {
+    return guardSummaryRequest(input, async (requestInput, markAttempted) => {
+        const metadata = await session.rpc.tools.getCurrentMetadata();
+        if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
+        const snapshot = await load(dashboardId);
+        snapshot.groups = await discoverProjects();
+        const request = prepareSummaryRequest(snapshot, requestInput.chatUrl);
+        verifySummaryPrompt(request.message, requestInput.expectedPrompt);
+        markAttempted();
+        return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
+    });
+}
+
 async function requestFix(dashboardId, input) {
     return guardFixRequest(input, async (requestInput, markAttempted) => {
         const metadata = await session.rpc.tools.getCurrentMetadata();
@@ -84,25 +168,42 @@ async function requestFix(dashboardId, input) {
 }
 
 async function startServer(dashboardId) {
-    fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
-    cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"), (source, options) => {
-        return avatarRequest(source, async organization => {
-            const response = await fetchAvatar(source, options);
-            if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
-            return response;
-        });
-    });
+    cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"), fetchAvatarSource);
     const html = await readFile(new URL("./web/index.html", import.meta.url), "utf8");
     const metadata = await session.rpc.tools.getCurrentMetadata();
     const estimateMessagingAvailable = metadata.tools?.some(tool => tool.name === "send_session_message") === true;
+    let githubReviewAvailable = false;
+    try {
+        githubReviewAvailable = await githubReviewRequester.available();
+    } catch (error) {
+        session.log(
+            "GitHub Copilot review action unavailable: " +
+                (error instanceof Error ? error.message : String(error)),
+            { level: "warning" },
+        );
+    }
     return startDashboardServer({
-        dashboardId, html, estimateMessagingAvailable, filePath,
+        dashboardId, html, estimateMessagingAvailable, githubReviewAvailable,
+        syntheticPreview: process.env.RADAR_SYNTHETIC_PREVIEW === "true", filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
-        load, refresh, githubActivity, readActivity, setAutocomplete,
-        requestEstimates, requestFix,
+        load, refresh, githubActivity, readActivity, setAutocomplete, completion, publish,
+        requestEstimates, requestFix, requestSummary, requestGithubReview,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
     });
+}
+
+function dashboardServer(dashboardId) {
+    let starting = dashboardServers.get(dashboardId);
+    if (!starting) {
+        starting = startServer(dashboardId);
+        dashboardServers.set(dashboardId, starting);
+        starting.catch(() => {
+            if (dashboardServers.get(dashboardId) === starting)
+                dashboardServers.delete(dashboardId);
+        });
+    }
+    return starting;
 }
 
 session = await joinSession({
@@ -171,18 +272,15 @@ session = await joinSession({
                 let entry = servers.get(ctx.instanceId);
                 if (entry && entry.dashboardId !== ctx.input.dashboardId) throw new CanvasError("dashboard_mismatch", "Use a new panel for a different dashboard.");
                 if (!entry) {
-                    entry = await startServer(ctx.input.dashboardId);
+                    entry = await dashboardServer(ctx.input.dashboardId);
                     servers.set(ctx.instanceId, entry);
                 }
                 return { title: "Radar", url: entry.url };
             },
             onClose: async (ctx) => {
-                const entry = servers.get(ctx.instanceId);
-                if (entry) {
-                    servers.delete(ctx.instanceId);
-                    entry.server.closeIdleConnections();
-                    await new Promise((resolve) => entry.server.close(() => resolve()));
-                }
+                // A renderer close may overlap a reopen using the same URL.
+                // The session owns one listener per dashboard, not per view.
+                servers.delete(ctx.instanceId);
             },
         }),
     ] },

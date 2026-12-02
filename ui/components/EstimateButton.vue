@@ -1,3 +1,15 @@
+<template>
+  <ActionButton
+    :id="cardId + '-estimates'"
+    class="estimate-button"
+    label="Update estimates"
+    kind="estimates"
+    inline
+    :reason="reason"
+    :tip="tip"
+    @activate="actions.estimates(chat, items, $event)"
+  />
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Chat, Tooltip, WorkItem } from "../contracts";
@@ -41,15 +53,3 @@ const tip = computed<Tooltip>(() => ({
   note: "Opens a confirmation with the exact request for all linked work items on this card. The agent checks the actual work and confirmed project units; missing estimates are not invented. Submission does not mean estimates have been updated.",
 }));
 </script>
-<template>
-  <ActionButton
-    :id="cardId + '-estimates'"
-    class="estimate-button"
-    label="Update estimates"
-    kind="estimates"
-    inline
-    :reason="reason"
-    :tip="tip"
-    @activate="actions.estimates(chat, items, $event)"
-  />
-</template>

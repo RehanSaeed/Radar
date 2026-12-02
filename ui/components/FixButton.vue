@@ -1,3 +1,16 @@
+<template>
+  <ActionButton
+    v-if="fixAvailable(row, kind)"
+    :id="cardId + '-fix-' + kind"
+    class="fix-button"
+    :label="'Ask agent to ' + verb + ' ' + issue + ' for PR #' + row.id"
+    kind="fix"
+    :inline="kind === 'conflicts'"
+    :reason="reason"
+    :tip="tip"
+    @activate="activate"
+  />
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import { fixAvailable } from "../../provider/fixes.mjs";
@@ -71,16 +84,3 @@ const activate = (button: HTMLButtonElement) => {
   if (owner.value) actions.fix(props.row, owner.value, button, props.kind);
 };
 </script>
-<template>
-  <ActionButton
-    v-if="fixAvailable(row, kind)"
-    :id="cardId + '-fix-' + kind"
-    class="fix-button"
-    :label="'Ask agent to ' + verb + ' ' + issue + ' for PR #' + row.id"
-    kind="fix"
-    :inline="kind === 'conflicts'"
-    :reason="reason"
-    :tip="tip"
-    @activate="activate"
-  />
-</template>

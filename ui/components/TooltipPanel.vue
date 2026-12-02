@@ -1,28 +1,3 @@
-<script setup lang="ts">
-import { computed, onMounted, onUnmounted } from "vue";
-import { hideTooltip, tooltip } from "../tooltip";
-import { tint, statusClass } from "../presentation";
-const accent = computed(() =>
-  tint(
-    tooltip.value?.content.accent ||
-      tooltip.value?.content.fields.find((field) => field[2])?.[2],
-  ),
-);
-const role = computed(() => tooltip.value?.content.role || "dialog");
-const escape = (event: KeyboardEvent) => {
-  if (event.key !== "Escape" || !tooltip.value) return;
-  const anchor = tooltip.value.anchor;
-  if (anchor instanceof HTMLElement || anchor instanceof SVGElement)
-    anchor.focus({ preventScroll: true });
-  hideTooltip();
-};
-onMounted(() => {
-  window.addEventListener("keydown", escape);
-});
-onUnmounted(() => {
-  window.removeEventListener("keydown", escape);
-});
-</script>
 <template>
   <div
     v-if="tooltip"
@@ -102,12 +77,38 @@ onUnmounted(() => {
     >
   </div>
 </template>
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted } from "vue";
+import { hideTooltip, tooltip } from "../tooltip";
+import { tint, statusClass } from "../presentation";
+const accent = computed(() =>
+  tint(
+    tooltip.value?.content.accent ||
+      tooltip.value?.content.fields.find((field) => field[2])?.[2],
+  ),
+);
+const role = computed(() => tooltip.value?.content.role || "dialog");
+const escape = (event: KeyboardEvent) => {
+  if (event.key !== "Escape" || !tooltip.value) return;
+  const anchor = tooltip.value.anchor;
+  if (anchor instanceof HTMLElement || anchor instanceof SVGElement)
+    anchor.focus({ preventScroll: true });
+  hideTooltip();
+};
+onMounted(() => {
+  window.addEventListener("keydown", escape);
+});
+onUnmounted(() => {
+  window.removeEventListener("keydown", escape);
+});
+</script>
 <style scoped>
 .evidence-tooltip {
   position: fixed;
   z-index: 100;
-  inline-size: min(22.5rem, calc(100vw - 1.5rem));
-  max-inline-size: calc(100% - 1.5rem);
+  inline-size: max-content;
+  min-inline-size: min(22.5rem, calc(100% - 1.5rem));
+  max-inline-size: min(32rem, calc(100% - 1.5rem));
   max-block-size: calc(100vh - 1.5rem);
   overflow: auto;
   padding: 1.125rem;
@@ -122,6 +123,7 @@ onUnmounted(() => {
 .evidence-tooltip__chip {
   display: inline-flex;
   align-items: center;
+  max-inline-size: 100%;
   gap: 0.3125rem;
   padding: 0.1875rem 0.4375rem;
   border-radius: 0.3125rem;
@@ -155,6 +157,7 @@ onUnmounted(() => {
 }
 .evidence-tooltip .evidence-tooltip__field-value {
   margin: 0;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
   display: flex;
   align-items: center;
@@ -171,6 +174,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 0.5625rem;
+}
+.evidence-tooltip__people .evidence-tooltip__item > .evidence-tooltip__text {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 .evidence-tooltip__people
   .evidence-tooltip__item
@@ -209,7 +216,7 @@ onUnmounted(() => {
 @supports (position-area: bottom) {
   .evidence-tooltip {
     inset: auto;
-    position-area: bottom span-right;
+    position-area: bottom span-all;
     position-try-fallbacks: flip-block, flip-inline;
     margin-block-start: 0.625rem;
   }

@@ -13,9 +13,13 @@
   --space-4: 1rem;
   --space-5: 1.5rem;
   --space-6: 2rem;
+  --target-size-min: max(24px, 1.5rem);
   --canvas-background: var(--background-color-default, #fff);
   --canvas-text: var(--text-color-default, #1f2328);
   --refresh-accent: var(--true-color-blue, #0969da);
+  --ado-action-background: #0078d4;
+  --ado-action-hover: #106ebe;
+  --ado-action-text: #fff;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -97,6 +101,12 @@ select {
 }
 button {
   cursor: pointer;
+}
+button,
+summary,
+[role="button"] {
+  min-inline-size: var(--target-size-min);
+  min-block-size: var(--target-size-min);
 }
 button:disabled {
   opacity: 0.6;

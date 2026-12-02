@@ -124,6 +124,21 @@ test("review requests require fresh active ADO threads and a directly linked cur
     assert.match(request.message, /including replies/);
     assert.match(request.message, /only when appropriate/);
     assert.match(request.message, /Do not merge the PR/);
+    for (const provider of ["ado", "azure-devops"]) {
+        const scoped = {
+            ...reviewRow,
+            scope: {
+                provider,
+                organization: "example",
+                project: "example",
+                repository: "example",
+            },
+        };
+        assert.match(
+            prepareFixRequest({ ...data, rows: [scoped] }, review).message,
+            /Azure DevOps PR/,
+        );
+    }
     assert.throws(
         () => prepareFixRequest(data, { ...review, expectedHead: "old" }),
         /revision changed/,

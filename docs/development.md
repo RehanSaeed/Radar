@@ -75,10 +75,45 @@ authentication after the dashboard authorizes the source. Neither connection
 creates a sign-in automatically; a sign-in redirect or unavailable browser
 session is not an image decoding failure.
 
+Azure DevOps PR completion uses that separate Azure CLI profile, not the MCP
+identity. The confirmation identifies the account, PR, branches and reviewed
+commit. Azure CLI may refresh its sign-in cache when acquiring a token. Radar
+rechecks the PR and required policies, sends the reviewed source commit without
+policy bypass, and never retries an uncertain completion. Azure DevOps' atomic
+stale-head behavior has not been independently verified by this project.
+If Azure CLI or its sign-in is unavailable, completion fails closed.
+Before showing Complete, refresh also verifies blocking policies using that
+profile against the current source and merge revisions. A failed or unavailable
+policy read keeps the button hidden and appears in refresh errors; the existing
+completion confirmation still rechecks policies before writing. Policy evidence
+expires after ten minutes, even when automatic refresh is off.
+
 After a temporary avatar failure, **Refresh now** retries failed portraits even
 when the PR refresh is in cooldown or automatic refresh is off. Successfully
 loaded portraits are retained. Undisplayable portraits are removed from the
 image caches and their failures stay visible until a later load succeeds.
+Comment and reviewer portraits use Azure DevOps identity `imageUrl` or
+`_links.avatar.href` metadata, including matching PR identities when a comment
+omits its photo. A later comment can supply a missing author portrait. Identities
+still missing a photo trigger an authenticated, paced Azure DevOps thread-metadata
+read using the same isolated Azure connection. Photos are associated by exact
+thread and comment IDs, not inferred from names. Metadata failures appear in
+refresh errors without discarding connector comment evidence. Downloads advertise
+all supported image formats, including Azure DevOps SVG portraits. Identities
+without a supplied source retain the generic person icon; no photo URL is guessed.
+Metadata responses remain limited to 2 MiB. If a PR's complete thread history
+exceeds that limit, Radar cancels it and reads one representative comment per
+missing author instead, using exact thread/comment IDs and the same authenticated
+request pacing. Each targeted response retains the same limit and validation;
+authentication, rate-limit and malformed-response failures are not bypassed.
+
+The compact **Copy PR link** action beside a PR title copies that selected PR's
+recorded URL, not its associated Copilot conversation or local dashboard URL.
+It uses the canvas/browser Clipboard API only after activation; clipboard
+permission is not assumed. A missing URL, insecure context or unavailable API
+disables the action with an explanation. A denied or failed write shows an
+explicit error and permits retry; users can instead copy the title link
+manually. Pending and success feedback describe the clipboard write only.
 
 `default` is only a neutral local dashboard ID, not a project selection.
 Radar discovers each user's own coordination groups through that user's
@@ -185,6 +220,19 @@ status and stale responses; none is treated as idle or inferred from process
 liveness. Opening an omitted chat is the supported way to check it when this host
 does not provide its live activity. A session-detail read may also have no activity;
 Radar does not promise that it can fill gaps in the host's status coverage.
+
+The renderer reads snapshots and activity through an authenticated loopback
+listener. The extension session owns one listener per dashboard and coalesces
+concurrent opens; closing a view only removes its canvas association. A close
+notification can overlap a reopen or another view of the same dashboard, so it
+must not stop that shared endpoint. Listeners remain available until the
+extension process exits and do not keep that process alive. After an extension
+reload, reopen the canvas to obtain the new process's URL and token.
+
+A local connection error invalidates live activity and pauses working indicators;
+it does not establish a GitHub/Azure DevOps MCP failure. A successful native
+`get_snapshot` action reads saved state, not the renderer's HTTP connection.
+
 If native metadata omits `list_sessions_and_chats`, Radar does not attempt that
 unavailable tool. Automatic groups and GitHub PR associations cannot refresh, but
 explicit Azure DevOps selections can still refresh. This host capability is
