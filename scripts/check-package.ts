@@ -489,6 +489,7 @@ try {
               status: "Draft",
               head: "a".repeat(40),
               scope: {
+                provider: "azure-devops",
                 organization: "synthetic",
                 project: "project",
                 repository: "repo",
@@ -1719,6 +1720,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const titleBounds = await title.boundingBox();
         const buttonBounds = await completion.boundingBox();
         assert.ok(titleBounds && buttonBounds);
+        for (const selector of [
+          ".pull-request-panel__provider-icon",
+          ".pull-request-panel__badge",
+          ".pull-request-panel__link",
+          ".copy-pr-link",
+        ]) {
+          const bounds = await title.locator(selector).boundingBox();
+          assert.ok(bounds);
+          assert.ok(
+            Math.abs(
+              bounds.y +
+                bounds.height / 2 -
+                (buttonBounds.y + buttonBounds.height / 2),
+            ) <= 1,
+            `${selector} is vertically aligned with Complete`,
+          );
+        }
         assert.ok(
           Math.abs(
             titleBounds.x +
@@ -2217,6 +2235,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
                 mergeStatus: "succeeded",
                 head: "a".repeat(40),
                 scope: {
+                  provider: "azure-devops",
                   organization: "synthetic",
                   project: "project",
                   repository: "repo",
@@ -2230,6 +2249,24 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           name: "Publish PR #1",
         });
         await publish.waitFor();
+        const draftIcon = publishPage.locator(
+          ".pull-request-panel__provider-icon",
+        );
+        assert.equal(
+          await draftIcon.getAttribute("aria-label"),
+          "Azure DevOps",
+        );
+        const draftIconBounds = await draftIcon.boundingBox();
+        const publishBounds = await publish.boundingBox();
+        assert.ok(draftIconBounds && publishBounds);
+        assert.ok(
+          Math.abs(
+            draftIconBounds.y +
+              draftIconBounds.height / 2 -
+              (publishBounds.y + publishBounds.height / 2),
+          ) <= 1,
+          "Draft provider icon is vertically aligned with Publish",
+        );
         for (const width of [1280, 640, 360]) {
           await publishPage.setViewportSize({ width, height: 900 });
           const layout = await publish.evaluate((button) => {

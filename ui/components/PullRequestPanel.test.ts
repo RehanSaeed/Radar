@@ -303,3 +303,26 @@ it("shows Publish only for Azure DevOps drafts", async () => {
   await panel.setProps({ row: row({ status: "Active", scope }) });
   expect(panel.findComponent(PublishButton).exists()).toBe(false);
 });
+
+it.each([
+  ["azure-devops", "Azure DevOps"],
+  ["github", "GitHub"],
+] as const)("shows the %s provider icon on a draft", (provider, label) => {
+  const record = row({
+    status: "Draft",
+    scope: {
+      provider,
+      organization: "synthetic",
+      project: "project",
+      repository: "repo",
+    },
+  });
+  const data = snapshot({ rows: [record] });
+  const panel = mount(PullRequestPanel, {
+    ...provided(data),
+    props: { row: record, chat, state: data },
+  });
+  expect(
+    panel.get(".pull-request-panel__provider-icon").attributes("aria-label"),
+  ).toBe(label);
+});
