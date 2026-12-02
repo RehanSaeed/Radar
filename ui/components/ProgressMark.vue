@@ -1,18 +1,3 @@
-<script setup lang="ts">
-import { computed } from "vue";
-import { workProgress } from "../../provider/model.mjs";
-import type { WorkItem } from "../contracts";
-const props = defineProps<{
-  /** Completed and remaining estimates; missing values keep progress unknown. */
-  items: WorkItem[];
-  /** Whether to render in a work-summary row instead of overlaying a badge. */
-  inline?: boolean;
-}>();
-const percent = computed(() => workProgress(props.items));
-const label = computed(
-  () => String(percent.value) + "% of estimated work completed",
-);
-</script>
 <template>
   <progress
     v-if="percent !== null"
@@ -31,6 +16,21 @@ const label = computed(
     aria-label="Work progress unavailable: missing estimates are not zero"
   ></span>
 </template>
+<script setup lang="ts">
+import { computed } from "vue";
+import { workProgress } from "../../provider/model.mjs";
+import type { WorkItem } from "../contracts";
+const props = defineProps<{
+  /** Completed and remaining estimates; missing values keep progress unknown. */
+  items: WorkItem[];
+  /** Whether to render in a work-summary row instead of overlaying a badge. */
+  inline?: boolean;
+}>();
+const percent = computed(() => workProgress(props.items));
+const label = computed(
+  () => String(percent.value) + "% of estimated work completed",
+);
+</script>
 <style scoped>
 .progress-mark {
   position: absolute;

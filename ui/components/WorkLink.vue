@@ -1,3 +1,51 @@
+<template>
+  <SafeLink
+    v-tooltip="workTooltip(item)"
+    class="work-link"
+    :href="item.url"
+    :class="badgeClass"
+    :tabindex="tabIndex"
+  >
+    <svg
+      v-if="!full && !mosaic"
+      class="work-link__type-frame"
+      width="100%"
+      height="100%"
+      aria-hidden="true"
+    >
+      <rect
+        class="work-link__type-outline"
+        x=".5"
+        y=".5"
+        rx="5"
+        :fill="color"
+        fill-opacity=".09"
+        :stroke="color"
+        stroke-width="1"
+      />
+    </svg>
+    <span class="work-link__identity">
+      <img
+        v-if="icon && !failed"
+        class="work-link__work-icon"
+        :src="icon"
+        :alt="item.type"
+        referrerpolicy="no-referrer"
+        @error="failed = true"
+      /><SignalIcon
+        v-else-if="isBug"
+        class="work-link__work-icon"
+        kind="bug"
+      /><span v-else>{{ item.type || "Work item" }} </span>
+      <span class="work-link__number">#{{ item.id }}{{ fullTitle }}</span>
+    </span>
+    <slot
+      ><span class="work-link__separator"> · </span
+      ><span class="work-link__estimate">{{ estimate }}</span></slot
+    >
+    <ProgressMark v-if="!full && !mosaic" :items="[item]" />
+  </SafeLink>
+</template>
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { workProgress, workTypePresentation } from "../../provider/model.mjs";
@@ -56,54 +104,6 @@ const fullTitle = computed(() =>
   props.full ? " · " + (props.item.title || "Metadata unavailable") : "",
 );
 </script>
-<template>
-  <SafeLink
-    v-tooltip="workTooltip(item)"
-    class="work-link"
-    :href="item.url"
-    :class="badgeClass"
-    :tabindex="tabIndex"
-  >
-    <svg
-      v-if="!full && !mosaic"
-      class="work-link__type-frame"
-      width="100%"
-      height="100%"
-      aria-hidden="true"
-    >
-      <rect
-        class="work-link__type-outline"
-        x=".5"
-        y=".5"
-        rx="5"
-        :fill="color"
-        fill-opacity=".09"
-        :stroke="color"
-        stroke-width="1"
-      />
-    </svg>
-    <span class="work-link__identity">
-      <img
-        v-if="icon && !failed"
-        class="work-link__work-icon"
-        :src="icon"
-        :alt="item.type"
-        referrerpolicy="no-referrer"
-        @error="failed = true"
-      /><SignalIcon
-        v-else-if="isBug"
-        class="work-link__work-icon"
-        kind="bug"
-      /><span v-else>{{ item.type || "Work item" }} </span>
-      <span class="work-link__number">#{{ item.id }}{{ fullTitle }}</span>
-    </span>
-    <slot
-      ><span class="work-link__separator"> · </span
-      ><span class="work-link__estimate">{{ estimate }}</span></slot
-    >
-    <ProgressMark v-if="!full && !mosaic" :items="[item]" />
-  </SafeLink>
-</template>
 <style scoped>
 .work-link__work-icon {
   inline-size: 1rem;

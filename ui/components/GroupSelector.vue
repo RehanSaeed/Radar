@@ -1,24 +1,3 @@
-<script setup lang="ts">
-import { useId } from "vue";
-import type { Group } from "../contracts";
-const props = defineProps<{
-  /** Available coordination-group identities and their human-readable names. */
-  groups: Pick<Group, "id" | "name">[];
-}>();
-/** Null selects all current and subsequently discovered groups. */
-const selected = defineModel<string[] | null>({ required: true });
-const id = useId();
-const inputId = (groupId: string) => id + "-" + encodeURIComponent(groupId);
-const toggle = (groupId: string, event: Event) => {
-  const input = event.currentTarget;
-  if (!(input instanceof HTMLInputElement))
-    throw new Error("Group selection requires a native checkbox.");
-  const next = new Set(selected.value || props.groups.map((group) => group.id));
-  if (input.checked) next.add(groupId);
-  else next.delete(groupId);
-  selected.value = [...next];
-};
-</script>
 <template>
   <fieldset class="group-selector">
     <legend class="u-visually-hidden">Projects / coordination groups</legend>
@@ -49,6 +28,27 @@ const toggle = (groupId: string, event: Event) => {
     </div>
   </fieldset>
 </template>
+<script setup lang="ts">
+import { useId } from "vue";
+import type { Group } from "../contracts";
+const props = defineProps<{
+  /** Available coordination-group identities and their human-readable names. */
+  groups: Pick<Group, "id" | "name">[];
+}>();
+/** Null selects all current and subsequently discovered groups. */
+const selected = defineModel<string[] | null>({ required: true });
+const id = useId();
+const inputId = (groupId: string) => id + "-" + encodeURIComponent(groupId);
+const toggle = (groupId: string, event: Event) => {
+  const input = event.currentTarget;
+  if (!(input instanceof HTMLInputElement))
+    throw new Error("Group selection requires a native checkbox.");
+  const next = new Set(selected.value || props.groups.map((group) => group.id));
+  if (input.checked) next.add(groupId);
+  else next.delete(groupId);
+  selected.value = [...next];
+};
+</script>
 <style scoped>
 .group-selector {
   border: 0;

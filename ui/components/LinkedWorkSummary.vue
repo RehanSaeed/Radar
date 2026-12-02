@@ -1,3 +1,29 @@
+<template>
+  <div
+    class="linked-work-summary"
+    :class="{ 'linked-work-summary--populated': items.length }"
+  >
+    <template v-if="items.length">
+      <WorkMosaic :items="items" />
+      <div class="linked-work-summary__totals" :title="summary">
+        <span class="linked-work-summary__values"
+          ><strong class="linked-work-summary__value">{{ remaining }}</strong
+          ><span>(remaining)</span><span>/</span
+          ><strong class="linked-work-summary__value">{{ original }}</strong
+          ><span>(total)</span></span
+        >
+        <ProgressMark :items="items" inline /><EstimateButton
+          :chat="chat"
+          :items="items"
+          :card-id="cardId"
+        />
+      </div>
+    </template>
+    <div v-else class="linked-work-summary__empty">
+      <small>{{ emptyLabel || "No directly linked work items" }}</small>
+    </div>
+  </div>
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import { remainingWorkTotal } from "../../provider/model.mjs";
@@ -30,32 +56,6 @@ const original = computed(() =>
     : "?",
 );
 </script>
-<template>
-  <div
-    class="linked-work-summary"
-    :class="{ 'linked-work-summary--populated': items.length }"
-  >
-    <template v-if="items.length">
-      <WorkMosaic :items="items" />
-      <div class="linked-work-summary__totals" :title="summary">
-        <span class="linked-work-summary__values"
-          ><strong class="linked-work-summary__value">{{ remaining }}</strong
-          ><span>(remaining)</span><span>/</span
-          ><strong class="linked-work-summary__value">{{ original }}</strong
-          ><span>(total)</span></span
-        >
-        <ProgressMark :items="items" inline /><EstimateButton
-          :chat="chat"
-          :items="items"
-          :card-id="cardId"
-        />
-      </div>
-    </template>
-    <div v-else class="linked-work-summary__empty">
-      <small>{{ emptyLabel || "No directly linked work items" }}</small>
-    </div>
-  </div>
-</template>
 <style scoped>
 .linked-work-summary--populated {
   display: grid;

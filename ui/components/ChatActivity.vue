@@ -1,3 +1,15 @@
+<template>
+  <WorkingIndicator v-if="working" :label="label" />
+  <span
+    v-else
+    class="chat-activity"
+    :class="{ 'chat-activity--waiting': chat.needsInput }"
+    :hidden="!chat.needsInput"
+    role="img"
+    :aria-label="label"
+    :title="label"
+  ></span>
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Chat } from "../contracts";
@@ -23,18 +35,6 @@ const label = computed(() =>
         : "Live chat activity is unavailable",
 );
 </script>
-<template>
-  <WorkingIndicator v-if="working" :label="label" />
-  <span
-    v-else
-    class="chat-activity"
-    :class="{ 'chat-activity--waiting': chat.needsInput }"
-    :hidden="!chat.needsInput"
-    role="img"
-    :aria-label="label"
-    :title="label"
-  ></span>
-</template>
 <style scoped>
 .chat-activity {
   inline-size: 1rem;
