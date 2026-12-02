@@ -1341,6 +1341,21 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           colorScheme === "dark" ? "rgb(13, 17, 23)" : "rgb(255, 255, 255)",
         );
         assert.notEqual(colors.color, colors.background);
+        const conflict = page.locator(".pull-request-panel__warning");
+        assert.equal(
+          await conflict
+            .locator(".pull-request-panel__warning-text")
+            .evaluate((element) => getComputedStyle(element).color),
+          colors.color,
+        );
+        assert.equal(
+          await conflict
+            .getByRole("button", {
+              name: "Ask agent to fix merge conflicts for PR #1",
+            })
+            .evaluate((element) => getComputedStyle(element).color),
+          colors.color,
+        );
       }
       await page.emulateMedia({
         colorScheme: "light",

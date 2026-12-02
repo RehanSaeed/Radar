@@ -86,7 +86,10 @@ const columns = computed(() =>
       <CopyPrLinkButton :key="row.url" :url="row.url" />
     </div>
     <div v-if="presentation.conflict" class="pull-request-panel__warning">
-      <SignalIcon kind="diff" /><span>Merge conflicts</span>
+      <SignalIcon class="pull-request-panel__warning-icon" kind="diff" /><span
+        class="pull-request-panel__warning-text"
+        >Merge conflicts</span
+      >
       <FixButton
         :row="row"
         :chat="chat"
@@ -195,10 +198,13 @@ const columns = computed(() =>
   border: 1px solid var(--red);
   border-radius: 0.25rem;
   background: color-mix(in srgb, var(--red) 9%, var(--canvas-background));
-  color: var(--red);
+  color: var(--canvas-text);
   font-size: var(--card-text-size, 0.875rem);
   line-height: var(--card-line-height, 1.5);
   font-weight: 600;
+}
+.pull-request-panel__warning-icon {
+  color: var(--red);
 }
 .pull-request-panel__meter {
   display: flex;
