@@ -1,82 +1,3 @@
-<script setup lang="ts">
-import { computed } from "vue";
-import { workMosaic, workTypePresentation } from "../../provider/model.mjs";
-import { formatWork, tint } from "../presentation";
-import type { WorkItem } from "../contracts";
-const props = defineProps<{
-  /** Directly linked work items; unknown estimates are never drawn as zero. */
-  items: WorkItem[];
-}>();
-const data = computed(() => workMosaic(props.items));
-const percent = (value: number, total: number) =>
-  String((value / total) * 100) + "%";
-const colors = computed(() =>
-  data.value.groups.map(({ item }) => {
-    const color = item.typeColor || workTypePresentation(item.type).color;
-    return tint(color?.replace(/^#?/, "#"));
-  }),
-);
-const outline = computed(() => {
-  const values = new Set(
-    data.value.groups
-      .filter((group) => group.cells.length)
-      .map((group) => colors.value[group.index]),
-  );
-  return values.size === 1 ? [...values][0] : "var(--line)";
-});
-const height = computed(() =>
-  Math.min(144, Math.max(72, data.value.rows * 24)),
-);
-const cells = computed(() =>
-  data.value.cells.map((cell) => ({
-    ...cell,
-    left: percent(cell.x, data.value.columns),
-    top: percent(cell.y, data.value.rows),
-    width: percent(1, data.value.columns),
-    height: percent(1, data.value.rows),
-  })),
-);
-const edges = computed(() => {
-  const result = new Map<number, string[]>();
-  for (const cell of data.value.cells) {
-    const boundary = result.get(cell.group) || [];
-    if (cell.top) boundary.push(`M${String(cell.x)} ${String(cell.y)}h1`);
-    if (cell.bottom)
-      boundary.push(`M${String(cell.x)} ${String(cell.y + 1)}h1`);
-    if (cell.left) boundary.push(`M${String(cell.x)} ${String(cell.y)}v1`);
-    if (cell.right) boundary.push(`M${String(cell.x + 1)} ${String(cell.y)}v1`);
-    result.set(cell.group, boundary);
-  }
-  return [...result].map(([group, paths]) => ({ group, d: paths.join("") }));
-});
-const viewBox = computed(
-  () => `0 0 ${String(data.value.columns)} ${String(data.value.rows)}`,
-);
-const labels = computed(() =>
-  data.value.groups.flatMap((group) => {
-    if (!group.label) return [];
-    const compact = group.label.width === 1 && data.value.columns > 3;
-    const width = compact ? 88 : 112;
-    const height = compact ? 44 : 56;
-    return [
-      {
-        ...group,
-        compact,
-        width,
-        height,
-        x: percent(group.label.centerX, data.value.columns),
-        y: percent(group.label.centerY, data.value.rows),
-        transform: `translate(${String(-width / 2)} ${String(-height / 2)})`,
-        original: group.estimate === null ? "?" : formatWork(group.estimate),
-        description: `#${String(group.item.id)} · ${String(group.remaining)} remaining${group.estimate === null ? " · original estimate unavailable" : " out of " + String(group.estimate) + " estimated"} ADO units`,
-      },
-    ];
-  }),
-);
-const missing = computed(() =>
-  data.value.groups.filter((group) => !group.cells.length || group.omitted),
-);
-</script>
 <template>
   <div class="work-mosaic">
     <svg
@@ -184,6 +105,85 @@ const missing = computed(() =>
     </div>
   </div>
 </template>
+<script setup lang="ts">
+import { computed } from "vue";
+import { workMosaic, workTypePresentation } from "../../provider/model.mjs";
+import { formatWork, tint } from "../presentation";
+import type { WorkItem } from "../contracts";
+const props = defineProps<{
+  /** Directly linked work items; unknown estimates are never drawn as zero. */
+  items: WorkItem[];
+}>();
+const data = computed(() => workMosaic(props.items));
+const percent = (value: number, total: number) =>
+  String((value / total) * 100) + "%";
+const colors = computed(() =>
+  data.value.groups.map(({ item }) => {
+    const color = item.typeColor || workTypePresentation(item.type).color;
+    return tint(color?.replace(/^#?/, "#"));
+  }),
+);
+const outline = computed(() => {
+  const values = new Set(
+    data.value.groups
+      .filter((group) => group.cells.length)
+      .map((group) => colors.value[group.index]),
+  );
+  return values.size === 1 ? [...values][0] : "var(--line)";
+});
+const height = computed(() =>
+  Math.min(144, Math.max(72, data.value.rows * 24)),
+);
+const cells = computed(() =>
+  data.value.cells.map((cell) => ({
+    ...cell,
+    left: percent(cell.x, data.value.columns),
+    top: percent(cell.y, data.value.rows),
+    width: percent(1, data.value.columns),
+    height: percent(1, data.value.rows),
+  })),
+);
+const edges = computed(() => {
+  const result = new Map<number, string[]>();
+  for (const cell of data.value.cells) {
+    const boundary = result.get(cell.group) || [];
+    if (cell.top) boundary.push(`M${String(cell.x)} ${String(cell.y)}h1`);
+    if (cell.bottom)
+      boundary.push(`M${String(cell.x)} ${String(cell.y + 1)}h1`);
+    if (cell.left) boundary.push(`M${String(cell.x)} ${String(cell.y)}v1`);
+    if (cell.right) boundary.push(`M${String(cell.x + 1)} ${String(cell.y)}v1`);
+    result.set(cell.group, boundary);
+  }
+  return [...result].map(([group, paths]) => ({ group, d: paths.join("") }));
+});
+const viewBox = computed(
+  () => `0 0 ${String(data.value.columns)} ${String(data.value.rows)}`,
+);
+const labels = computed(() =>
+  data.value.groups.flatMap((group) => {
+    if (!group.label) return [];
+    const compact = group.label.width === 1 && data.value.columns > 3;
+    const width = compact ? 88 : 112;
+    const height = compact ? 44 : 56;
+    return [
+      {
+        ...group,
+        compact,
+        width,
+        height,
+        x: percent(group.label.centerX, data.value.columns),
+        y: percent(group.label.centerY, data.value.rows),
+        transform: `translate(${String(-width / 2)} ${String(-height / 2)})`,
+        original: group.estimate === null ? "?" : formatWork(group.estimate),
+        description: `#${String(group.item.id)} · ${String(group.remaining)} remaining${group.estimate === null ? " · original estimate unavailable" : " out of " + String(group.estimate) + " estimated"} ADO units`,
+      },
+    ];
+  }),
+);
+const missing = computed(() =>
+  data.value.groups.filter((group) => !group.cells.length || group.omitted),
+);
+</script>
 <style scoped>
 .work-mosaic {
   min-inline-size: 0;

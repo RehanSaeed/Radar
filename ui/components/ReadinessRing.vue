@@ -1,29 +1,3 @@
-<script setup lang="ts">
-import { computed, useId } from "vue";
-import { readinessArcs } from "../../provider/model.mjs";
-import type { Color, Tooltip } from "../contracts";
-import { vTooltip } from "../tooltip";
-const props = defineProps<{
-  /** Recorded checks grouped by semantic status. */
-  counts: Record<Color, number>;
-}>();
-const id = useId();
-const arcs = computed(() => readinessArcs(props.counts));
-const tip = computed<Tooltip>(() => ({
-  source: "PR readiness",
-  title: String(props.counts.red) + " checks need action",
-  fields: [
-    ["Passing", props.counts.green, "green"],
-    ["Pending", props.counts.amber, "amber"],
-    ["Need action", props.counts.red, "red"],
-    ["Unknown / N/A", props.counts.gray, "gray"],
-  ],
-  note: "The center counts red checks, not builds, work items, or percentage complete.",
-}));
-const mask = computed(() =>
-  arcs.value.length > 1 ? `url(#${id})` : undefined,
-);
-</script>
 <template>
   <svg
     v-tooltip="tip"
@@ -75,6 +49,32 @@ const mask = computed(() =>
     </text>
   </svg>
 </template>
+<script setup lang="ts">
+import { computed, useId } from "vue";
+import { readinessArcs } from "../../provider/model.mjs";
+import type { Color, Tooltip } from "../contracts";
+import { vTooltip } from "../tooltip";
+const props = defineProps<{
+  /** Recorded checks grouped by semantic status. */
+  counts: Record<Color, number>;
+}>();
+const id = useId();
+const arcs = computed(() => readinessArcs(props.counts));
+const tip = computed<Tooltip>(() => ({
+  source: "PR readiness",
+  title: String(props.counts.red) + " checks need action",
+  fields: [
+    ["Passing", props.counts.green, "green"],
+    ["Pending", props.counts.amber, "amber"],
+    ["Need action", props.counts.red, "red"],
+    ["Unknown / N/A", props.counts.gray, "gray"],
+  ],
+  note: "The center counts red checks, not builds, work items, or percentage complete.",
+}));
+const mask = computed(() =>
+  arcs.value.length > 1 ? `url(#${id})` : undefined,
+);
+</script>
 <style scoped>
 .readiness-ring {
   inline-size: 5.75rem;

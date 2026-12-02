@@ -1,23 +1,3 @@
-<script setup lang="ts">
-import { computed, onMounted, ref, useId } from "vue";
-import { useActions } from "../actions";
-const actions = useActions();
-const dialog = ref<HTMLDialogElement>();
-const cancel = ref<HTMLButtonElement>();
-const id = useId();
-const titleId = id + "-title";
-const descriptionId = id + "-description";
-const cancelLabel = computed(() =>
-  actions.dialog?.finished ? "Close" : "Cancel",
-);
-onMounted(() => {
-  dialog.value?.showModal();
-  cancel.value?.focus();
-});
-const cancelEvent = (event: Event) => {
-  if (actions.busy) event.preventDefault();
-};
-</script>
 <template>
   <dialog
     ref="dialog"
@@ -69,6 +49,26 @@ const cancelEvent = (event: Event) => {
     </template>
   </dialog>
 </template>
+<script setup lang="ts">
+import { computed, onMounted, ref, useId } from "vue";
+import { useActions } from "../actions";
+const actions = useActions();
+const dialog = ref<HTMLDialogElement>();
+const cancel = ref<HTMLButtonElement>();
+const id = useId();
+const titleId = id + "-title";
+const descriptionId = id + "-description";
+const cancelLabel = computed(() =>
+  actions.dialog?.finished ? "Close" : "Cancel",
+);
+onMounted(() => {
+  dialog.value?.showModal();
+  cancel.value?.focus();
+});
+const cancelEvent = (event: Event) => {
+  if (actions.busy) event.preventDefault();
+};
+</script>
 <style scoped>
 .confirmation-dialog__estimate-items {
   max-block-size: 10rem;

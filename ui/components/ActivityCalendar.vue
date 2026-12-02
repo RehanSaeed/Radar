@@ -1,3 +1,43 @@
+<template>
+  <div class="activity-calendar">
+    <div class="activity-calendar__calendar-months" aria-hidden="true">
+      <span v-for="month in months" :key="month.date">{{ month.label }}</span>
+    </div>
+    <div class="activity-calendar__calendar-body">
+      <div class="activity-calendar__calendar-weekdays" aria-hidden="true">
+        <span
+          v-for="(label, index) in ['', 'Mon', '', 'Wed', '', 'Fri', '']"
+          :key="index"
+          >{{ label }}</span
+        >
+      </div>
+      <div class="activity-calendar__grid">
+        <button
+          v-for="cell in cells"
+          :id="prefix + '-day-' + cell.day.date"
+          :key="cell.day.date"
+          v-tooltip="calendarTooltip(cell.day, unit, sources)"
+          class="activity-calendar__day"
+          type="button"
+          :data-level="cell.level"
+          :aria-label="cell.label"
+          :aria-pressed="cell.pressed"
+          @click="select(cell.day, $event)"
+        ></button>
+      </div>
+    </div>
+    <div class="activity-calendar__calendar-key" aria-hidden="true">
+      <span>{{ days[0]?.date }} · Less</span
+      ><span
+        v-for="level in 5"
+        :key="level"
+        class="activity-calendar__day"
+        :data-level="level - 1"
+      ></span
+      ><span>More · {{ days.at(-1)?.date }}</span>
+    </div>
+  </div>
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Day, GithubSource } from "../contracts";
@@ -56,46 +96,6 @@ const select = (day: Day, event: MouseEvent) => {
     );
 };
 </script>
-<template>
-  <div class="activity-calendar">
-    <div class="activity-calendar__calendar-months" aria-hidden="true">
-      <span v-for="month in months" :key="month.date">{{ month.label }}</span>
-    </div>
-    <div class="activity-calendar__calendar-body">
-      <div class="activity-calendar__calendar-weekdays" aria-hidden="true">
-        <span
-          v-for="(label, index) in ['', 'Mon', '', 'Wed', '', 'Fri', '']"
-          :key="index"
-          >{{ label }}</span
-        >
-      </div>
-      <div class="activity-calendar__grid">
-        <button
-          v-for="cell in cells"
-          :id="prefix + '-day-' + cell.day.date"
-          :key="cell.day.date"
-          v-tooltip="calendarTooltip(cell.day, unit, sources)"
-          class="activity-calendar__day"
-          type="button"
-          :data-level="cell.level"
-          :aria-label="cell.label"
-          :aria-pressed="cell.pressed"
-          @click="select(cell.day, $event)"
-        ></button>
-      </div>
-    </div>
-    <div class="activity-calendar__calendar-key" aria-hidden="true">
-      <span>{{ days[0]?.date }} · Less</span
-      ><span
-        v-for="level in 5"
-        :key="level"
-        class="activity-calendar__day"
-        :data-level="level - 1"
-      ></span
-      ><span>More · {{ days.at(-1)?.date }}</span>
-    </div>
-  </div>
-</template>
 <style scoped>
 .activity-calendar__grid {
   display: grid;

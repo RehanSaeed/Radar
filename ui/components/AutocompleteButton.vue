@@ -1,3 +1,16 @@
+<template>
+  <button
+    :id="id"
+    class="autocomplete-button"
+    type="button"
+    :aria-label="label"
+    :aria-pressed="enabled"
+    :disabled="!!disabled"
+    @click="activate"
+  >
+    <SignalIcon kind="power" />
+  </button>
+</template>
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import { useActions } from "../actions";
@@ -28,19 +41,6 @@ const activate = (event: MouseEvent) => {
     actions.autocomplete(props.row, event.currentTarget);
 };
 </script>
-<template>
-  <button
-    :id="id"
-    class="autocomplete-button"
-    type="button"
-    :aria-label="label"
-    :aria-pressed="enabled"
-    :disabled="!!disabled"
-    @click="activate"
-  >
-    <SignalIcon kind="power" />
-  </button>
-</template>
 <style scoped>
 .autocomplete-button {
   inline-size: 1.75rem;
