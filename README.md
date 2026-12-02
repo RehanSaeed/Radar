@@ -1,9 +1,10 @@
 # <img src=".github/extensions/radar/radar.png" alt="" width="48" height="48"> Radar
 
-[![Build][build-badge]][tests] [![GitHub Copilot][copilot-badge]][copilot] [Latest release][release]
+[![Build][build-badge]][tests] [![GitHub Copilot][copilot-badge]][copilot] [![Latest release][release-badge]][release]
 
 [build-badge]: https://github.com/RehanSaeed/Radar/actions/workflows/tests.yml/badge.svg?branch=main&event=push
 [copilot-badge]: https://img.shields.io/badge/GitHub-Copilot-181717?logo=githubcopilot
+[release-badge]: https://img.shields.io/badge/release-latest-blue?logo=github
 [copilot]: https://github.com/features/copilot
 [tests]: https://github.com/RehanSaeed/Radar/actions/workflows/tests.yml?query=branch%3Amain
 [release]: https://github.com/RehanSaeed/Radar/releases/latest
