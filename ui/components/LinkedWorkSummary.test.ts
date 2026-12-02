@@ -44,7 +44,13 @@ it("linked-work extraction preserves partial totals, unknown estimates and actio
 it("nests confirmed tasks under their story without counting the parent estimate", () => {
   const data = snapshot();
   const items = [
-    { id: 1, type: "User Story", title: "Synthetic story" },
+    {
+      id: 1,
+      type: "User Story",
+      title: "Synthetic story",
+      remainingWork: 90,
+      originalEstimate: 100,
+    },
     {
       id: 2,
       type: "Task",
