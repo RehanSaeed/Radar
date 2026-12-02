@@ -21,6 +21,7 @@ export async function readGithubEvidence(
     ].length;
     const details: NonNullable<Row["evidence"]> = {
         screenshotCount: images,
+        reviewRequestsKnown: pr.requested_reviewers !== undefined,
         autoCompleteBy:
             typeof pr.auto_merge?.enabled_by === "string"
                 ? pr.auto_merge.enabled_by
@@ -72,17 +73,21 @@ export async function readGithubEvidence(
             url,
         ),
         requested: light(
-            pr.draft
+            pr.draft || pr.requested_reviewers === undefined
                 ? "gray"
-                : pr.requested_reviewers?.length || pr.requested_teams?.length
+                : pr.requested_reviewers.length || pr.requested_teams?.length
                   ? "green"
                   : "amber",
             pr.draft
                 ? "Draft"
-                : pr.requested_reviewers?.length || pr.requested_teams?.length
-                  ? "Reviewers assigned"
-                  : "No user requests",
-            "Outstanding GitHub review requests; submitted reviews are shown separately. Minimized connector responses may omit team requests.",
+                : pr.requested_reviewers === undefined
+                  ? "Unknown"
+                  : pr.requested_reviewers.length || pr.requested_teams?.length
+                    ? "Reviewers assigned"
+                    : "No user requests",
+            pr.requested_reviewers === undefined
+                ? "GitHub did not return outstanding user-reviewer requests; refresh or check GitHub before requesting a Copilot review."
+                : "Outstanding GitHub review requests; submitted reviews are shown separately. Minimized connector responses may omit team requests.",
             url,
         ),
         presence: light(

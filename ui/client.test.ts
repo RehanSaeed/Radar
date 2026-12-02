@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createAvatarLoader, decodeAvatar, request } from "./client";
 import { receiptSchema, snapshotSchema, activitySchema } from "./schemas";
-import { snapshot } from "./test/fixtures";
+import { row, snapshot } from "./test/fixtures";
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -154,6 +154,19 @@ it("rejects malformed successful responses without replacing the dashboard with 
   await expect(request("/state", snapshotSchema)).rejects.toThrow(
     "invalid data for /state",
   );
+});
+it("preserves the selected GitHub account in validated dashboard scope", () => {
+  const github = row({
+    scope: {
+      provider: "github",
+      account: "selected",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+  });
+  const parsed = snapshotSchema.parse(snapshot({ rows: [github] }));
+  expect(parsed.rows[0].scope?.account).toBe("selected");
 });
 it("accepts live-activity identities without requiring discovery-only names and URLs", async () => {
   const data = {

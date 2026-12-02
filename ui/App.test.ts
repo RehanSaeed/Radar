@@ -108,6 +108,55 @@ it("refresh status stays in help while actionable activity and preference failur
   expect(errors).toContain("Permission denied");
 });
 
+it("recovers card activity after a local transport failure without blaming a provider or inferring idle", async () => {
+  const data = snapshot();
+  let disconnected = false;
+  const fetcher = vi.fn((path: string) => {
+    if (disconnected && path !== "/state")
+      return Promise.reject(new TypeError("Failed to fetch"));
+    const response =
+      path === "/activity"
+        ? {
+            observedAt: new Date().toISOString(),
+            scope: "coordinated_sessions",
+            sessions: [{ id: chat.id, activity: "busy" }],
+          }
+        : path === "/github-activity"
+          ? { sources: [] }
+          : data;
+    return Promise.resolve(new Response(JSON.stringify(response)));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const app = mount(App);
+  try {
+    const refresh = app.get('nav button:not([role="switch"])');
+    await flushPromises();
+    await refresh.trigger("click");
+    await flushPromises();
+    expect(app.get(".chat-card__subtitle").text()).toBe("Working");
+    disconnected = true;
+    await refresh.trigger("click");
+    await flushPromises();
+    expect(app.get(".chat-card__subtitle").text()).toBe("Activity unavailable");
+    const errors = app.get('[role="alert"]').text();
+    expect(errors).toContain("Refresh failed:");
+    expect(errors).toContain("Live chat activity unavailable:");
+    expect(errors).toContain(
+      "does not establish a GitHub or Azure DevOps failure",
+    );
+    disconnected = false;
+    await refresh.trigger("click");
+    await flushPromises();
+    expect(app.get(".chat-card__subtitle").text()).toBe("Working");
+    expect(
+      app.findAll(".chat-card__subtitle").map((subtitle) => subtitle.text()),
+    ).toContain("Not in live status");
+    expect(app.text()).not.toContain("local dashboard connection");
+  } finally {
+    app.unmount();
+  }
+});
+
 it("project coordinators remain headings while project-owned PRs scope work items", async () => {
   const project = {
     id: "project",

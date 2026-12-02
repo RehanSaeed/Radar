@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { createActions } from "./actions";
 import { chat, row, snapshot } from "./test/fixtures";
-import type { Snapshot } from "./contracts";
+import type { Row, Snapshot } from "./contracts";
 afterEach(() => vi.unstubAllGlobals());
 const setup = () => {
   const state = ref<Snapshot | undefined>(snapshot());
@@ -148,6 +148,93 @@ it("human review requests explain WorkIQ and notifications before sending a link
   expect(actions.dialog?.result).toContain("does not confirm");
   expect(actions.dialog?.result).not.toContain("request was requested");
 });
+it("requests a GitHub Copilot review only after confirmation and consumes the attempt", async () => {
+  const github = row({
+    id: 42,
+    title: "Synthetic GitHub PR",
+    url: "https://github.com/example/repo/pull/42",
+    head: "a".repeat(40),
+    scope: {
+      provider: "github",
+      account: "selected",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+    checks: {
+      ...row().checks,
+      requested: { color: "amber", text: "No user requests" },
+    },
+    evidence: { reviewers: [], reviewRequestsKnown: true },
+  });
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(JSON.stringify({ status: "submitted" })));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, state, button } = setup();
+  actions.githubReviewAvailable = true;
+  state.value = snapshot({ rows: [github] });
+  actions.requestGithubReview(github, button);
+  expect(actions.dialog?.description).toContain("selected GitHub account");
+  expect(fetcher).not.toHaveBeenCalled();
+  actions.close();
+  expect(fetcher).not.toHaveBeenCalled();
+
+  actions.requestGithubReview(github, button);
+  await actions.confirm();
+  await actions.confirm();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0][0]).toBe("/github-review");
+  expect(requestBody(fetcher.mock.calls[0])).toMatchObject({
+    prUrl: github.url,
+    expectedHead: github.head,
+  });
+  expect(actions.dialog?.result).toContain(
+    "does not confirm that a review is complete",
+  );
+  expect(actions.githubReviewAttempted(github)).toBe(true);
+});
+it("keeps the GitHub review action blocked when its MCP capability is unavailable", () => {
+  const github = row({
+    url: "https://github.com/example/repo/pull/42",
+    scope: {
+      provider: "github",
+      account: "selected",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+  });
+  const { actions, state, button } = setup();
+  state.value = snapshot({ rows: [github] });
+  actions.requestGithubReview(github, button);
+  expect(actions.dialog).toBeNull();
+  expect(actions.error).toContain("does not expose Copilot review requests");
+});
+it("summary requests preview exact report-only text and distinguish acceptance from completion", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(JSON.stringify({ status: "submitted" })));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, button } = setup();
+  actions.summary(chat, button);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(actions.dialog?.prompt).toContain("report-only");
+  expect(actions.dialog?.prompt).toContain(
+    "Do not modify code, files, branches",
+  );
+  expect(actions.dialog?.description).toContain(
+    "will not ask the agent to make changes",
+  );
+  await actions.confirm();
+  expect(requestBody(fetcher.mock.calls[0])).toMatchObject({
+    chatUrl: chat.url,
+    expectedPrompt: actions.dialog?.prompt,
+  });
+  expect(fetcher.mock.calls[0][0]).toBe("/request-summary");
+  expect(actions.dialog?.result).toContain("host accepted");
+  expect(actions.dialog?.result).toContain("does not mean the agent completed");
+});
 it("auto-complete explicitly warns about merging and reads the confirmed state after the guarded POST", async () => {
   const data = snapshot();
   data.rows[0].checks.autocomplete.text = "On";
@@ -175,4 +262,95 @@ it("auto-complete explicitly warns about merging and reads the confirmed state a
   });
   expect(fetcher.mock.calls[1][0]).toBe("/state");
   expect(state.value?.rows[0].checks.autocomplete.text).toBe("On");
+});
+it("prepares completion and requires explicit confirmation before sending the reviewed request", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        requestId: "11111111-1111-4111-8111-111111111111",
+        identity: "Synthetic user",
+        organization: "synthetic",
+        project: "project",
+        repository: "repo",
+        strategy: "squash",
+        title: "Synthetic PR",
+        id: 1,
+        source: "refs/heads/source",
+        target: "refs/heads/target",
+        head: "revision",
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ status: "completed" }));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, button } = setup();
+  const eligible = row({
+    mergeStatus: "succeeded",
+    scope: {
+      provider: "azure-devops",
+      organization: "synthetic",
+      project: "project",
+      repository: "repo",
+    },
+    checks: Object.fromEntries(
+      Object.entries(row().checks).map(([key, check]) => [
+        key,
+        check.text === "Not applicable"
+          ? check
+          : { ...check, color: "green" as const, stale: false },
+      ]),
+    ) as Row["checks"],
+  });
+  await actions.complete(eligible, button);
+  expect(actions.dialog?.description).toContain("Synthetic user");
+  expect(actions.dialog?.description).toContain(
+    "not been independently verified",
+  );
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await actions.confirm();
+  await actions.confirm();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(requestBody(fetcher.mock.calls[1])).toEqual({
+    requestId: "11111111-1111-4111-8111-111111111111",
+  });
+  expect(actions.dialog?.result).toContain("reports this PR completed");
+  expect(actions.dialog?.finished).toBe(true);
+});
+it("does not prepare completion when PR checks are not green and current", async () => {
+  const { actions, button } = setup();
+  await actions.complete(row(), button);
+  expect(actions.dialog).toBeNull();
+  expect(actions.error).toContain("must be green and current");
+});
+it("requires confirmation and discloses notification and revision risks before publishing", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ verified: true })))
+    .mockResolvedValueOnce(new Response(JSON.stringify(snapshot())));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, button } = setup();
+  actions.publish(
+    row({
+      status: "Draft",
+      scope: {
+        organization: "synthetic",
+        project: "project",
+        repository: "repo",
+      },
+    }),
+    button,
+  );
+  expect(actions.dialog?.confirmLabel).toBe("Publish");
+  expect(actions.dialog?.description).toContain("Reviewers may be notified");
+  expect(actions.dialog?.description).toContain(
+    "between the check and the write",
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+  await actions.confirm();
+  await actions.confirm();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[0][0]).toBe("/publish");
+  expect(actions.dialog?.result).toContain(
+    "Azure DevOps confirmed the PR is published",
+  );
 });

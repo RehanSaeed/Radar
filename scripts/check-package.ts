@@ -120,6 +120,7 @@ const installed = join(temporary, "radar");
 const workspace = join(temporary, "artifacts");
 const preview = process.argv.includes("--preview");
 if (preview) {
+  process.env.RADAR_SYNTHETIC_PREVIEW = "true";
   process.env.GH_CONFIG_DIR = join(temporary, "github");
   process.env.AZURE_CONFIG_DIR = join(temporary, "azure");
   for (const key of [
@@ -227,6 +228,9 @@ try {
   assert.equal(activity.sources[0]?.organization, "synthetic");
   const avatars = z
     .object({
+      readAvatarThreads: z.custom<
+        typeof import("../provider/avatars.mjs").readAvatarThreads
+      >((value) => typeof value === "function"),
       createAvatarCache: z.custom<
         (
           directory: string,
@@ -329,6 +333,8 @@ try {
   assert.ok(Buffer.byteLength(html) < 1_000_000, "Installer's per-file limit");
   assert.match(html, /__REQUEST_TOKEN__/);
   assert.match(html, /__ESTIMATE_MESSAGING_AVAILABLE__/);
+  assert.match(html, /__GITHUB_REVIEW_AVAILABLE__/);
+  assert.match(html, /__SYNTHETIC_PREVIEW__/);
   assert.doesNotMatch(
     html,
     /<script[^>]+src=|<link[^>]+(?:href=.*\.css|rel="modulepreload")|@microsoft\/copilot-sdk|sourceMappingURL/,
@@ -349,14 +355,48 @@ try {
     name: "Synthetic conversation",
     url: "ghapp://session/chat",
   };
-  const { columns, workItemRecord } = z
+  const githubChat = {
+    id: "github-chat",
+    name: "Synthetic GitHub conversation",
+    url: "ghapp://session/github-chat",
+  };
+  const { columns, workItemRecord, commentAuthors } = z
     .object({
       columns: z.array(z.tuple([z.string(), z.string()])),
       workItemRecord: z.custom<
         typeof import("../provider/model.mjs").workItemRecord
       >((value) => typeof value === "function"),
+      commentAuthors: z.custom<
+        typeof import("../provider/model.mjs").commentAuthors
+      >((value) => typeof value === "function"),
     })
     .parse(await import(pathToFileURL(join(installed, "model.mjs")).href));
+  const azureAvatarSource =
+    "https://dev.azure.com/synthetic/_apis/GraphProfile/MemberAvatars/synthetic";
+  const syntheticAuthor = {
+    id: "synthetic-author",
+    displayName: "Synthetic reviewer",
+    _links: { avatar: { href: azureAvatarSource } },
+  };
+  const syntheticThreadSource =
+    "https://dev.azure.com/synthetic/project/_apis/git/repositories/repo/pullRequests/1/threads?api-version=7.1";
+  const syntheticThreadMetadata = await avatars.readAvatarThreads(
+    syntheticThreadSource,
+    (source) => {
+      if (source === syntheticThreadSource)
+        return Promise.resolve(
+          new Response(new Uint8Array(2097153), {
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      assert.equal(
+        source,
+        syntheticThreadSource.replace("/threads?", "/threads/1/comments/1?"),
+      );
+      return Promise.resolve(Response.json({ id: 1, author: syntheticAuthor }));
+    },
+    [{ threadId: "1", commentId: "1" }],
+  );
   const syntheticSnapshot = {
     config: null,
     columns,
@@ -366,19 +406,49 @@ try {
         title: "Synthetic change",
         url: "https://example.test/pr/1",
         status: "Active",
-        mergeStatus: "conflicts",
-        head: "synthetic-revision",
+        mergeStatus: preview ? "succeeded" : "conflicts",
+        head: "a".repeat(40),
+        scope: {
+          provider: "azure-devops",
+          organization: "synthetic",
+          project: preview ? "Synthetic project" : "project",
+          repository: preview ? "synthetic" : "repo",
+        },
         sessions: [chat],
         workItemIds: preview ? [1, 2, 3] : [1],
-        commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
-        evidence: { threads: { active: 1, other: 0 } },
+        commentAuthors: preview
+          ? []
+          : commentAuthors(
+              {},
+              [
+                {
+                  id: 1,
+                  status: "Active",
+                  comments: [1, 2].map((id) => ({
+                    id,
+                    author: {
+                      displayName: syntheticAuthor.displayName,
+                      uniqueName: "synthetic-author",
+                    },
+                    content: "Synthetic finding",
+                  })),
+                },
+              ],
+              syntheticThreadMetadata,
+            ),
+        evidence: { threads: { active: preview ? 0 : 1, other: 0 } },
         checks: Object.fromEntries(
           columns.map(([key]) => [
             key,
             {
-              color: key === "build" || key === "comments" ? "red" : "green",
-              text:
-                key === "build"
+              color: preview
+                ? "green"
+                : key === "build" || key === "comments"
+                  ? "red"
+                  : "green",
+              text: preview
+                ? "Verified"
+                : key === "build"
                   ? "1 failed"
                   : key === "comments"
                     ? "2 active comments"
@@ -392,15 +462,51 @@ try {
         ? [
             {
               id: 42,
-              title: "Synthetic GitHub review",
+              title: "Synthetic GitHub PR",
               url: "https://github.com/synthetic/repo/pull/42",
               status: "Active",
+              mergeStatus: "Succeeded",
               head: "a".repeat(40),
               scope: {
                 provider: "github",
-                account: "synthetic-actor",
+                account: "selected",
                 organization: "synthetic",
                 project: "repo",
+                repository: "repo",
+              },
+              sessions: [githubChat],
+              workItemIds: [],
+              evidence: { reviewers: [], reviewRequestsKnown: true },
+              checks: Object.fromEntries(
+                columns.map(([key]) => [
+                  key,
+                  {
+                    color:
+                      key === "requested"
+                        ? "amber"
+                        : key === "reviewers"
+                          ? "green"
+                          : "gray",
+                    text:
+                      key === "requested"
+                        ? "No user requests"
+                        : key === "reviewers"
+                          ? "Verified"
+                          : "Synthetic preview evidence",
+                    detail: "Synthetic GitHub review preview",
+                  },
+                ]),
+              ),
+            },
+            {
+              id: 2,
+              title: "Synthetic draft for review",
+              url: "https://dev.azure.com/synthetic/project/_git/repo/pullrequest/2",
+              status: "Draft",
+              head: "a".repeat(40),
+              scope: {
+                organization: "synthetic",
+                project: "project",
                 repository: "repo",
               },
               sessions: [chat],
@@ -451,12 +557,18 @@ try {
             workItemRecord(
               {
                 id: 3,
+                relations: [
+                  {
+                    rel: "System.LinkTypes.Hierarchy-Reverse",
+                    url: "https://dev.azure.com/synthetic/_apis/wit/workItems/2",
+                  },
+                ],
                 fields: {
-                  "System.Title": "Synthetic zero-estimate task",
+                  "System.Title": "Synthetic child task",
                   "System.WorkItemType": "Task",
-                  "Microsoft.VSTS.Scheduling.OriginalEstimate": 0,
-                  "Microsoft.VSTS.Scheduling.CompletedWork": 0,
-                  "Microsoft.VSTS.Scheduling.RemainingWork": 0,
+                  "Microsoft.VSTS.Scheduling.OriginalEstimate": 38,
+                  "Microsoft.VSTS.Scheduling.CompletedWork": 18,
+                  "Microsoft.VSTS.Scheduling.RemainingWork": 20,
                 },
               },
               "synthetic",
@@ -474,6 +586,7 @@ try {
         chats: preview
           ? [
               chat,
+              githubChat,
               {
                 id: "unlinked",
                 name: "Synthetic unlinked chat",
@@ -484,30 +597,68 @@ try {
       },
     ],
   };
+  if (preview) {
+    syntheticSnapshot.rows.push({
+      ...syntheticSnapshot.rows[0],
+      id: 3,
+      title: "Synthetic merge conflict",
+      url: "https://dev.azure.com/synthetic/project/_git/repo/pullrequest/3",
+      mergeStatus: "conflicts",
+      scope: {
+        provider: "azure-devops",
+        organization: "synthetic",
+        project: "Synthetic project",
+        repository: "synthetic",
+      },
+      commentAuthors: [],
+      evidence: { threads: { active: 0, other: 0 } },
+      workItemIds: [],
+    });
+  }
   await writeFile(
     join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify(syntheticSnapshot),
   );
-  await avatars.createAvatarCache(
+  const installedAvatars = avatars.createAvatarCache(
     join(workspace, "radar-dashboards", "avatar-cache"),
-    () =>
+    (source, options) =>
       Promise.resolve(
-        new Response(image, { headers: { "content-type": "image/png" } }),
+        source === azureAvatarSource &&
+          !new Headers(options?.headers)
+            .get("Accept")
+            ?.includes("image/svg+xml")
+          ? new Response(null, { status: 406 })
+          : source === azureAvatarSource
+            ? new Response(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#287d36" d="M0 0h32v32H0z"/><circle fill="#fff" cx="16" cy="11" r="6"/><path fill="#fff" d="M5 32v-4a11 11 0 0 1 22 0v4z"/></svg>',
+                { headers: { "content-type": "image/svg+xml" } },
+              )
+            : new Response(image, {
+                headers: { "content-type": "image/png" },
+              }),
       ),
-  )("https://avatars.githubusercontent.com/u/123");
+  );
+  await installedAvatars("https://avatars.githubusercontent.com/u/123");
+  await installedAvatars(azureAvatarSource);
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
 globalThis.__radarPackageMessages = [];
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: (serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name}))}), callTool: async ({serverName, toolName, arguments: args}) => {
-  if (preview && serverName === "github") {
-    if (toolName === "get_me") return {structuredContent:{login:"synthetic-actor"}};
-    if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub review",state:"open",draft:false,merged:false,requested_reviewers:[],head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
-    return denied();
+let syntheticDraft = true;
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
+  if (preview && serverName === "azure-devops" && args.orgName === "synthetic" && args.project === "project" && args.repositoryId === "repo" && args.pullRequestId === 2) {
+    if (toolName === "repo_pull_request" && args.action === "get") return {structuredContent:{pullRequestId:2,status:"active",isDraft:syntheticDraft,lastMergeSourceCommit:{commitId:"a".repeat(40)}}};
+    if (toolName === "repo_pull_request_write" && args.action === "update" && args.isDraft === false) { syntheticDraft = false; return {structuredContent:{ok:true}}; }
   }
-  if (!preview && serverName === "github") {
+  if (serverName === "github") {
     const mock = globalThis.__radarGithubMock;
+    if (preview) {
+      if (toolName === "get_me") return {structuredContent:{login:"selected"}};
+      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:[],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+      if (toolName === "request_copilot_review" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) { mock.calls++; return {structuredContent:{status:"submitted"}}; }
+      return denied();
+    }
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
     if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
       if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
@@ -524,8 +675,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
   if (args.project !== "22222222-2222-4222-8222-222222222222") throw new Error("Synthetic PR reads require a resolved project ID.");
   if (toolName !== "pipelines_build" && args.repositoryId !== "11111111-1111-4111-8111-111111111111") throw new Error("Synthetic PR reads require a resolved repository ID.");
-  if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[],workItemRefs:[]}};
-  if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[]};
+  if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[{...${JSON.stringify(syntheticAuthor)},vote:10,isRequired:true}],workItemRefs:[]}};
+  if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[{status:"Active",comments:[{author:${JSON.stringify(syntheticAuthor)},content:"Synthetic linked-avatar finding"}]}]};
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
   return denied();
 } }, tools: { execute: async ({name, arguments: args}) => {
@@ -570,10 +721,19 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   assert.equal(icon.toString("ascii", 12, 16), "IHDR");
   assert.equal(icon.readUInt32BE(16), 64);
   assert.equal(icon.readUInt32BE(20), 64);
-  await canvas.open({
+  const freshInstallInput = {
     instanceId: "fresh-install",
     input: { dashboardId: "fresh-install" },
-  });
+  };
+  const firstOpens = await Promise.all([
+    canvas.open(freshInstallInput),
+    canvas.open(freshInstallInput),
+  ]);
+  assert.equal(
+    openedSchema.parse(firstOpens[0]).url,
+    openedSchema.parse(firstOpens[1]).url,
+    "Concurrent cold opens share one listener",
+  );
   try {
     const snapshotAction = canvas.actions.find(
       (action) => action.name === "get_snapshot",
@@ -612,6 +772,37 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   const token = served.match(/name="dashboard-token"\s+content="([^"]+)"/)?.[1];
   assert.ok(token);
+  const lifecycleInput = {
+    instanceId: "lifecycle-test",
+    input: { dashboardId: "synthetic" },
+  };
+  const concurrentPanels = await Promise.all([
+    canvas.open(lifecycleInput),
+    canvas.open(lifecycleInput),
+  ]);
+  for (const panel of concurrentPanels)
+    assert.equal(openedSchema.parse(panel).url, opened.url);
+  await canvas.onClose({ instanceId: "lifecycle-test" });
+  assert.equal(
+    openedSchema.parse(await canvas.open(lifecycleInput)).url,
+    opened.url,
+    "Reopening retains the authenticated endpoint used by existing views",
+  );
+  await canvas.onClose({ instanceId: "lifecycle-test" });
+  const activityResponse = await fetch(opened.url + "activity", {
+    headers: { "X-Dashboard-Token": token },
+  });
+  assert.equal(
+    activityResponse.status,
+    200,
+    "Closing an old view must not disconnect another view of the dashboard",
+  );
+  assert.equal(
+    z
+      .object({ sessions: z.array(z.object({ activity: z.string() })) })
+      .parse(await activityResponse.json()).sessions[0].activity,
+    "busy",
+  );
   assert.equal((await fetch(opened.url + "state")).status, 403);
   const state = snapshotSchema.parse(
     (await (
@@ -784,6 +975,35 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(freshPanel.url);
         await page.getByText("Synthetic configured PR").first().waitFor();
+        const commentPortrait = page.locator(
+          ".signal-breakdown__comment-face .person-avatar__image",
+        );
+        await commentPortrait.waitFor();
+        await commentPortrait.evaluate(async (element) => {
+          if (!(element instanceof HTMLImageElement))
+            throw new Error("The linked comment portrait must be an image.");
+          await element.decode();
+          if (element.naturalWidth !== 32 || element.naturalHeight !== 32)
+            throw new Error("The linked comment portrait did not decode.");
+        });
+        assert.match(
+          (await commentPortrait.getAttribute("src")) || "",
+          /^data:image\/svg\+xml;base64,/,
+          "The compiled provider must authorize and serve the linked avatar cache",
+        );
+        const reviewerPortrait = page.locator(
+          ".signal-breakdown__reviewed-person .person-avatar__image",
+        );
+        await reviewerPortrait.waitFor();
+        assert.equal(
+          await reviewerPortrait.getAttribute("src"),
+          await commentPortrait.getAttribute("src"),
+        );
+        if (process.env.RADAR_SCREENSHOT)
+          await page.screenshot({
+            path: process.env.RADAR_SCREENSHOT.replace(".png", "-avatars.png"),
+            fullPage: true,
+          });
         assert.equal(
           await page
             .getByText("No linked pull request. PR checks unavailable.")
@@ -880,6 +1100,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(githubFreshPanel.url);
         await page.getByText("Synthetic GitHub PR").first().waitFor();
+        assert.equal(
+          await page.locator(".pull-request-panel__badge").innerText(),
+          "Open",
+        );
+        assert.equal(
+          await page.locator(".pull-request-panel--github").count(),
+          1,
+        );
+        assert.equal(
+          await page
+            .locator(".pull-request-panel__provider-icon")
+            .getAttribute("aria-label"),
+          "GitHub",
+        );
         assert.match(
           await page
             .locator('[data-signal="build"] .signal-tile__status')
@@ -1031,6 +1265,44 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     };
     const browser = await chromium.launch();
     try {
+      const lifecyclePage = await browser.newPage();
+      await lifecyclePage.route("**/state", (route) =>
+        route.fulfill({
+          json: {
+            ...syntheticSnapshot,
+            autoRefreshEnabled: true,
+            updatedAt: new Date().toISOString(),
+          },
+        }),
+      );
+      await lifecyclePage.goto(opened.url);
+      assert.equal(
+        openedSchema.parse(
+          await canvas.open({
+            instanceId: "browser-lifecycle",
+            input: { dashboardId: "synthetic" },
+          }),
+        ).url,
+        opened.url,
+      );
+      await canvas.onClose({ instanceId: "browser-lifecycle" });
+      const liveResponse = await lifecyclePage.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/activity",
+      );
+      assert.equal(liveResponse.status(), 200);
+      await lifecyclePage
+        .locator(".chat-card__subtitle")
+        .filter({ hasText: /^Working$/ })
+        .first()
+        .waitFor();
+      assert.equal(
+        await lifecyclePage
+          .getByRole("alert")
+          .filter({ hasText: "local dashboard connection" })
+          .count(),
+        0,
+      );
+      await lifecyclePage.close();
       const page = await browser.newPage();
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -1069,6 +1341,35 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         });
       await page.keyboard.press("Escape");
       await assertCount(refreshHelp, 0);
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const requested = page.locator('[data-signal="requested"] summary');
+        await requested.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        await requested.focus();
+        const richTip = page.locator("#workTooltip");
+        await richTip.waitFor();
+        const bounds = await richTip.boundingBox();
+        assert.ok(
+          bounds &&
+            bounds.width >= Math.min(360, width - 24) - 1 &&
+            bounds.x >= 0 &&
+            bounds.x + bounds.width <= width,
+          "Rich evidence must have readable width and fit the viewport",
+        );
+        assert.equal(
+          await richTip.evaluate((element) =>
+            [
+              ...element.querySelectorAll(".evidence-tooltip__field-value"),
+            ].every((field) => field.scrollWidth <= field.clientWidth + 1),
+          ),
+          true,
+          "Rich evidence fields must wrap without horizontal clipping",
+        );
+        await page.keyboard.press("Escape");
+        await requested.blur();
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
       assert.equal(await page.locator("#pr-setup").count(), 0);
       assert.equal(await page.locator(".portfolio-chart").count(), 0);
       assert.equal(
@@ -1132,6 +1433,46 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page
         .getByRole("heading", { name: "Synthetic group", exact: false })
         .waitFor();
+      const copyCard = page.locator(".chat-card").first();
+      const copyButton = copyCard.getByRole("button", {
+        name: "Copy PR link",
+        exact: true,
+      });
+      const copyStatus = copyCard.locator('.copy-pr-link [role="status"]');
+      const prHref = await copyCard
+        .locator(".pull-request-panel__link")
+        .getAttribute("href");
+      assert.ok(prHref);
+      await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"], {
+          origin: new URL(opened.url).origin,
+        });
+      await copyButton.focus();
+      await page.keyboard.press("Enter");
+      await page.getByText("PR link copied.", { exact: true }).waitFor();
+      assert.equal(
+        await page.evaluate(() => navigator.clipboard.readText()),
+        prHref,
+        "The real browser clipboard must contain the selected PR URL, not a chat or dashboard URL",
+      );
+      // Playwright accumulates grants; reset before explicitly denying writes.
+      await page.context().clearPermissions();
+      await page.context().grantPermissions([], {
+        origin: new URL(opened.url).origin,
+      });
+      await copyButton.click();
+      await copyStatus.filter({ hasText: "Could not copy PR link:" }).waitFor();
+      assert.match(await copyStatus.innerText(), /copy the PR link manually/);
+      assert.equal(await copyButton.isEnabled(), true);
+      await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"], {
+          origin: new URL(opened.url).origin,
+        });
+      await copyButton.click();
+      await page.getByText("PR link copied.", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
       const cardTypography = await page
         .locator(".signal-tile")
         .first()
@@ -1224,6 +1565,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       assert.equal(await page.locator("dialog[open]").count(), 0);
+      await page.waitForFunction(
+        () =>
+          document.activeElement?.getAttribute("aria-label") ===
+          "Update estimates",
+      );
       const work = page.locator(".work-mosaic .work-link");
       await work.focus();
       const evidence = page.getByRole("dialog", {
@@ -1260,6 +1606,27 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           colorScheme === "dark" ? "rgb(13, 17, 23)" : "rgb(255, 255, 255)",
         );
         assert.notEqual(colors.color, colors.background);
+        const conflict = page.locator(".pull-request-panel__warning");
+        assert.equal(
+          await conflict
+            .locator(".pull-request-panel__warning-icon")
+            .evaluate((element) => getComputedStyle(element).color),
+          colors.color,
+        );
+        assert.equal(
+          await conflict
+            .locator(".pull-request-panel__warning-text")
+            .evaluate((element) => getComputedStyle(element).color),
+          colors.color,
+        );
+        assert.equal(
+          await conflict
+            .getByRole("button", {
+              name: "Ask agent to fix merge conflicts for PR #1",
+            })
+            .evaluate((element) => getComputedStyle(element).color),
+          colors.color,
+        );
       }
       await page.emulateMedia({
         colorScheme: "light",
@@ -1309,7 +1676,105 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         /may merge this PR automatically/,
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      assert.equal(await page.locator("dialog[open]").count(), 0);
+      await assertCount(page.locator("dialog"), 0);
+      const completionPage = await browser.newPage({
+        viewport: { width: 1280, height: 900 },
+      });
+      try {
+        const writes: string[] = [];
+        await completionPage.route("**/completion/prepare", (route) => {
+          writes.push("prepare");
+          return route.fulfill({
+            json: {
+              requestId: "11111111-1111-4111-8111-111111111111",
+              identity: "Synthetic user",
+              organization: "synthetic",
+              project: "project",
+              repository: "repo",
+              strategy: "squash",
+              title: "Synthetic change",
+              id: 1,
+              source: "refs/heads/source",
+              target: "refs/heads/target",
+              head: "a".repeat(40),
+            },
+          });
+        });
+        await completionPage.route("**/completion/complete", (route) => {
+          writes.push("complete");
+          return route.fulfill({ json: { status: "completed" } });
+        });
+        await completionPage.route("**/state", (route) =>
+          route.fulfill({
+            json: {
+              ...syntheticSnapshot,
+              rows: syntheticSnapshot.rows.map((row) => ({
+                ...row,
+                mergeStatus: "succeeded",
+                evidence: {
+                  ...row.evidence,
+                  requiredPoliciesPassed: true,
+                  requiredPoliciesObservedAt: new Date().toISOString(),
+                  requiredPoliciesHead: row.head,
+                },
+                checks: Object.fromEntries(
+                  Object.entries(row.checks).map(([key, check]) => [
+                    key,
+                    { ...check, color: "green", text: "Verified" },
+                  ]),
+                ),
+              })),
+            },
+          }),
+        );
+        await completionPage.goto(opened.url);
+        const completion = completionPage.getByRole("button", {
+          name: "Complete PR #1",
+        });
+        await completion.waitFor();
+        assert.equal(await completion.isEnabled(), true);
+        const title = completionPage.locator(".pull-request-panel__title");
+        const titleBounds = await title.boundingBox();
+        const buttonBounds = await completion.boundingBox();
+        assert.ok(titleBounds && buttonBounds);
+        assert.ok(
+          Math.abs(
+            titleBounds.x +
+              titleBounds.width -
+              buttonBounds.x -
+              buttonBounds.width,
+          ) < 24,
+          "Completion is right-aligned with the PR title",
+        );
+        await completion.click();
+        assert.match(
+          await completionPage.getByRole("dialog").innerText(),
+          /Synthetic user/,
+        );
+        assert.deepEqual(writes, ["prepare"]);
+        await completionPage
+          .getByRole("button", { name: "Complete PR", exact: true })
+          .click();
+        await completionPage
+          .getByText("Azure DevOps now reports this PR completed.", {
+            exact: true,
+          })
+          .waitFor();
+        assert.deepEqual(writes, ["prepare", "complete"]);
+        await completionPage
+          .getByRole("button", { name: "Close", exact: true })
+          .click();
+        await completionPage.setViewportSize({ width: 320, height: 900 });
+        assert.equal(
+          await completionPage.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+          true,
+          "The completion title row reflows on a narrow screen",
+        );
+      } finally {
+        await completionPage.close();
+      }
       await page.evaluate(() => {
         window.scrollTo({ top: 0, behavior: "instant" });
       });
@@ -1757,6 +2222,63 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       } finally {
         await layoutPage.close();
       }
+      const publishPage = await browser.newPage();
+      try {
+        await publishPage.route("**/state", (route) =>
+          route.fulfill({
+            json: {
+              ...syntheticSnapshot,
+              rows: syntheticSnapshot.rows.slice(0, 1).map((row) => ({
+                ...row,
+                status: "Draft",
+                mergeStatus: "succeeded",
+                head: "a".repeat(40),
+                scope: {
+                  organization: "synthetic",
+                  project: "project",
+                  repository: "repo",
+                },
+              })),
+            },
+          }),
+        );
+        await publishPage.goto(opened.url);
+        const publish = publishPage.getByRole("button", {
+          name: "Publish PR #1",
+        });
+        await publish.waitFor();
+        for (const width of [1280, 640, 360]) {
+          await publishPage.setViewportSize({ width, height: 900 });
+          const layout = await publish.evaluate((button) => {
+            const title = button.closest(".pull-request-panel__title");
+            const link = title?.querySelector(".pull-request-panel__link");
+            if (!title || !link) throw new Error("Missing PR title or link");
+            const titleBox = title.getBoundingClientRect();
+            const linkBox = link.getBoundingClientRect();
+            const buttonBox = button.getBoundingClientRect();
+            return {
+              rightGap:
+                titleBox.right -
+                Number.parseFloat(getComputedStyle(title).paddingInlineEnd) -
+                buttonBox.right,
+              separate:
+                buttonBox.top >= linkBox.bottom ||
+                buttonBox.left >= linkBox.right,
+            };
+          });
+          assert.ok(
+            Math.abs(layout.rightGap) < 1,
+            `Publish is right aligned at ${String(width)}px`,
+          );
+          assert.equal(
+            layout.separate,
+            true,
+            `Publish does not overlap the PR title at ${String(width)}px`,
+          );
+        }
+      } finally {
+        await publishPage.close();
+      }
       await page.route("**/state", (route) =>
         route.fulfill({
           json: { ...syntheticSnapshot, rows: [], workItems: [] },
@@ -1901,11 +2423,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   if (preview) {
     process.stdout.write(
-      `Synthetic compiled-provider preview: ${opened.url}\nProvider writes and agent messages are simulated; no external requests are sent. Press Ctrl+C to stop.\n`,
+      `Synthetic compiled-provider preview: ${opened.url}\nProvider writes and agent messages are simulated; GitHub review actions use only a local mock. No external requests are sent. Press Ctrl+C to stop.\n`,
     );
     await new Promise<void>((resolve) => {
-      process.once("SIGINT", resolve);
-      process.once("SIGTERM", resolve);
+      // The mock SDK has no host RPC connection to keep this preview alive.
+      const keepAlive = setInterval(() => undefined, 60000);
+      const stop = () => {
+        clearInterval(keepAlive);
+        resolve();
+      };
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
     });
   }
 } finally {
