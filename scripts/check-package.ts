@@ -591,7 +591,7 @@ try {
                 relations: [
                   {
                     rel: "System.LinkTypes.Hierarchy-Reverse",
-                    url: "https://dev.azure.com/synthetic/_apis/wit/workItems/2",
+                    url: "https://dev.azure.com/synthetic/Synthetic%20Project/_apis/wit/workItems/2",
                   },
                 ],
                 fields: {
