@@ -1137,6 +1137,46 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page
         .getByRole("heading", { name: "Synthetic group", exact: false })
         .waitFor();
+      const copyCard = page.locator(".chat-card").first();
+      const copyButton = copyCard.getByRole("button", {
+        name: "Copy PR link",
+        exact: true,
+      });
+      const copyStatus = copyCard.locator('.copy-pr-link [role="status"]');
+      const prHref = await copyCard
+        .locator(".pull-request-panel__link")
+        .getAttribute("href");
+      assert.ok(prHref);
+      await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"], {
+          origin: new URL(opened.url).origin,
+        });
+      await copyButton.focus();
+      await page.keyboard.press("Enter");
+      await page.getByText("PR link copied.", { exact: true }).waitFor();
+      assert.equal(
+        await page.evaluate(() => navigator.clipboard.readText()),
+        prHref,
+        "The real browser clipboard must contain the selected PR URL, not a chat or dashboard URL",
+      );
+      // Playwright accumulates grants; reset before explicitly denying writes.
+      await page.context().clearPermissions();
+      await page.context().grantPermissions([], {
+        origin: new URL(opened.url).origin,
+      });
+      await copyButton.click();
+      await copyStatus.filter({ hasText: "Could not copy PR link:" }).waitFor();
+      assert.match(await copyStatus.innerText(), /copy the PR link manually/);
+      assert.equal(await copyButton.isEnabled(), true);
+      await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"], {
+          origin: new URL(opened.url).origin,
+        });
+      await copyButton.click();
+      await page.getByText("PR link copied.", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
       const cardTypography = await page
         .locator(".signal-tile")
         .first()

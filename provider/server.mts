@@ -49,6 +49,7 @@ type Dependencies = {
     setAutocomplete: (id: string, input: unknown) => Promise<unknown>;
     requestEstimates: (id: string, input: unknown) => Promise<unknown>;
     requestFix: (id: string, input: unknown) => Promise<unknown>;
+    requestSummary: (id: string, input: unknown) => Promise<unknown>;
     avatarRequest: (source: string) => Promise<unknown>;
     cachedAvatar: AvatarCache;
     pending: Map<string, Promise<unknown>>;
@@ -69,6 +70,7 @@ export async function startDashboardServer({
     setAutocomplete,
     requestEstimates,
     requestFix,
+    requestSummary,
     avatarRequest,
     cachedAvatar,
     pending,
@@ -232,10 +234,16 @@ export async function startDashboardServer({
                 return;
             } else if (
                 req.method === "POST" &&
-                ["/estimates", "/request-fix"].includes(path || "")
+                ["/estimates", "/request-fix", "/request-summary"].includes(
+                    path || "",
+                )
             ) {
                 data = await (
-                    path === "/estimates" ? requestEstimates : requestFix
+                    path === "/estimates"
+                        ? requestEstimates
+                        : path === "/request-fix"
+                          ? requestFix
+                          : requestSummary
                 )(dashboardId, await readJsonBody(req, 65536));
                 res.setHeader(
                     "Content-Type",

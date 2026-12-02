@@ -114,6 +114,30 @@ it("review feedback requires confirmation and reports submission rather than com
   expect(actions.dialog?.result).toContain("Request submitted");
   expect(actions.dialog?.result).toContain("agent will report");
 });
+it("summary requests preview exact report-only text and distinguish acceptance from completion", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(JSON.stringify({ status: "submitted" })));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, button } = setup();
+  actions.summary(chat, button);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(actions.dialog?.prompt).toContain("report-only");
+  expect(actions.dialog?.prompt).toContain(
+    "Do not modify code, files, branches",
+  );
+  expect(actions.dialog?.description).toContain(
+    "will not ask the agent to make changes",
+  );
+  await actions.confirm();
+  expect(requestBody(fetcher.mock.calls[0])).toMatchObject({
+    chatUrl: chat.url,
+    expectedPrompt: actions.dialog?.prompt,
+  });
+  expect(fetcher.mock.calls[0][0]).toBe("/request-summary");
+  expect(actions.dialog?.result).toContain("host accepted");
+  expect(actions.dialog?.result).toContain("does not mean the agent completed");
+});
 it("auto-complete explicitly warns about merging and reads the confirmed state after the guarded POST", async () => {
   const data = snapshot();
   data.rows[0].checks.autocomplete.text = "On";

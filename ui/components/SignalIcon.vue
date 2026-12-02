@@ -23,6 +23,7 @@ const circle = computed(() =>
   props.kind === "person" ? { cx: 13, cy: 7, r: 4 } : { cx: 9, cy: 6, r: 3 },
 );
 const paths: Record<string, string[]> = {
+  copy: ["M8 8h13v13H8z", "M16 8V3H3v13h5"],
   bug: [
     "M8 9h8v7a4 4 0 0 1-8 0z",
     "M9 9V7a3 3 0 0 1 6 0v2M12 9v11",
