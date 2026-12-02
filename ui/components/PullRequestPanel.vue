@@ -203,9 +203,6 @@ const columns = computed(() =>
   line-height: var(--card-line-height, 1.5);
   font-weight: 600;
 }
-.pull-request-panel__warning-icon {
-  color: var(--red);
-}
 .pull-request-panel__meter {
   display: flex;
   block-size: 0.625rem;

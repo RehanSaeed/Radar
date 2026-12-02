@@ -1373,6 +1373,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const conflict = page.locator(".pull-request-panel__warning");
         assert.equal(
           await conflict
+            .locator(".pull-request-panel__warning-icon")
+            .evaluate((element) => getComputedStyle(element).color),
+          colors.color,
+        );
+        assert.equal(
+          await conflict
             .locator(".pull-request-panel__warning-text")
             .evaluate((element) => getComputedStyle(element).color),
           colors.color,
