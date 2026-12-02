@@ -1363,7 +1363,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         ) < 1 && action.x > subtitle.x + subtitle.width,
         "Activity text and agent action must share a row, with the action on the right",
       );
-      assert.ok(subtitle.y - (titleLink.y + titleLink.height) < 12);
+      assert.ok(
+        subtitle.y - (titleLink.y + titleLink.height) < 12,
+        `Activity label gap must be under 12px: ${JSON.stringify({ indicator, titleLink, subtitle, action })}`,
+      );
       const toggleAlignment = await workingCard.evaluate((card) => {
         const toggle = card.querySelector(".chat-card__collapse");
         const divider = card.querySelector(".chat-card__pr-divider");

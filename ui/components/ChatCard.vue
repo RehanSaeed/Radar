@@ -267,6 +267,8 @@ const requestSummary = (button: HTMLButtonElement) => {
   gap: var(--space-4);
 }
 .chat-card__collapse-slot {
+  display: flex;
+  align-items: center;
   flex: none;
   inline-size: 1.75rem;
   block-size: 1.75rem;
