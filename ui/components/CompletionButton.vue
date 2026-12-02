@@ -50,7 +50,9 @@ watch(
   },
   { immediate: true },
 );
-onUnmounted(() => clearTimeout(expiry));
+onUnmounted(() => {
+  clearTimeout(expiry);
+});
 const reason = computed(() => completionReason(props.row, props.columns));
 const ready = computed(
   () =>
@@ -65,9 +67,9 @@ const ready = computed(
       Date.parse(props.row.evidence.requiredPoliciesObservedAt || "") <
       freshnessLimit &&
     (["build", "reviewers", "comments"] as const).every((key) => {
+      if (!Object.hasOwn(props.row.checks, key)) return false;
       const check = props.row.checks[key];
       return (
-        check &&
         !check.stale &&
         check.color === "green" &&
         check.text !== "Unknown" &&

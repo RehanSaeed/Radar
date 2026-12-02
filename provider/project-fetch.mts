@@ -374,7 +374,7 @@ export function createProjectFetcher(
                             ["build", "reviewers", "comments"].every(
                                 (key) =>
                                     checks[key]?.color === "green" &&
-                                    !checks[key]?.stale,
+                                    !checks[key].stale,
                             )
                         ) {
                             try {
