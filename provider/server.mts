@@ -52,6 +52,7 @@ type Dependencies = {
     requestEstimates: (id: string, input: unknown) => Promise<unknown>;
     requestFix: (id: string, input: unknown) => Promise<unknown>;
     requestGithubReview: (id: string, input: unknown) => Promise<unknown>;
+    requestSummary: (id: string, input: unknown) => Promise<unknown>;
     avatarRequest: (source: string) => Promise<unknown>;
     cachedAvatar: AvatarCache;
     pending: Map<string, Promise<unknown>>;
@@ -75,6 +76,7 @@ export async function startDashboardServer({
     requestEstimates,
     requestFix,
     requestGithubReview,
+    requestSummary,
     avatarRequest,
     cachedAvatar,
     pending,
@@ -246,16 +248,21 @@ export async function startDashboardServer({
                 return;
             } else if (
                 req.method === "POST" &&
-                ["/estimates", "/request-fix", "/github-review"].includes(
-                    path || "",
-                )
+                [
+                    "/estimates",
+                    "/request-fix",
+                    "/request-summary",
+                    "/github-review",
+                ].includes(path || "")
             ) {
                 data = await (
                     path === "/estimates"
                         ? requestEstimates
                         : path === "/request-fix"
                           ? requestFix
-                          : requestGithubReview
+                          : path === "/request-summary"
+                            ? requestSummary
+                            : requestGithubReview
                 )(dashboardId, await readJsonBody(req, 65536));
                 res.setHeader(
                     "Content-Type",

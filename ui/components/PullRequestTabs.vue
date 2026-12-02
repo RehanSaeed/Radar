@@ -1,3 +1,31 @@
+<template>
+  <div
+    class="pull-request-tabs"
+    role="tablist"
+    :aria-label="'Pull requests for ' + chatName"
+  >
+    <button
+      v-for="(tab, index) in tabs"
+      :id="tab.id"
+      :key="tab.row.url"
+      class="pull-request-tabs__tab"
+      :class="statusClass(tab.tone)"
+      type="button"
+      role="tab"
+      :aria-selected="tab.selected"
+      :aria-controls="cardId + '-pr-panel'"
+      :tabindex="tab.tabIndex"
+      :aria-label="'#' + tab.row.id + ' · ' + tab.row.title"
+      @click="select(index)"
+      @keydown="navigate($event, index)"
+    >
+      <i class="radar-status__dot" aria-hidden="true"></i
+      ><span class="pull-request-tabs__label"
+        >#{{ tab.row.id }} · {{ tab.row.title }}</span
+      >
+    </button>
+  </div>
+</template>
 <script setup lang="ts">
 import { computed, nextTick } from "vue";
 import type { Row } from "../contracts";
@@ -61,34 +89,6 @@ const navigate = (event: KeyboardEvent, index: number) => {
   void select(target);
 };
 </script>
-<template>
-  <div
-    class="pull-request-tabs"
-    role="tablist"
-    :aria-label="'Pull requests for ' + chatName"
-  >
-    <button
-      v-for="(tab, index) in tabs"
-      :id="tab.id"
-      :key="tab.row.url"
-      class="pull-request-tabs__tab"
-      :class="statusClass(tab.tone)"
-      type="button"
-      role="tab"
-      :aria-selected="tab.selected"
-      :aria-controls="cardId + '-pr-panel'"
-      :tabindex="tab.tabIndex"
-      :aria-label="'#' + tab.row.id + ' · ' + tab.row.title"
-      @click="select(index)"
-      @keydown="navigate($event, index)"
-    >
-      <i class="radar-status__dot" aria-hidden="true"></i
-      ><span class="pull-request-tabs__label"
-        >#{{ tab.row.id }} · {{ tab.row.title }}</span
-      >
-    </button>
-  </div>
-</template>
 <style scoped>
 .pull-request-tabs {
   display: flex;

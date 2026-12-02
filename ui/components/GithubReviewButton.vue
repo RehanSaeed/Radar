@@ -1,3 +1,14 @@
+<template>
+  <ActionButton
+    :id="cardId + '-github-review'"
+    class="github-review-button"
+    :label="'Request GitHub Copilot review for PR #' + row.id"
+    kind="requested"
+    :reason="reason"
+    :tip="tip"
+    @activate="activate"
+  />
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Row, Tooltip } from "../contracts";
@@ -46,14 +57,3 @@ const activate = (button: HTMLButtonElement) => {
   actions.requestGithubReview(props.row, button);
 };
 </script>
-<template>
-  <ActionButton
-    :id="cardId + '-github-review'"
-    class="github-review-button"
-    :label="'Request GitHub Copilot review for PR #' + row.id"
-    kind="requested"
-    :reason="reason"
-    :tip="tip"
-    @activate="activate"
-  />
-</template>

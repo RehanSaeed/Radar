@@ -1,3 +1,24 @@
+<template>
+  <span
+    v-tooltip="tip"
+    class="action-button"
+    :class="[props.class, { 'action-button--inline': inline }]"
+    :tabindex="tabIndex"
+    :aria-label="reasonLabel"
+  >
+    <button
+      :id="id"
+      class="action-button__control"
+      type="button"
+      :aria-label="label"
+      :disabled="!!reason"
+      :title="reason || label"
+      @click="activate"
+    >
+      <SignalIcon :kind="kind" />
+    </button>
+  </span>
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Tooltip } from "../contracts";
@@ -32,27 +53,6 @@ const activate = (event: MouseEvent) => {
     emit("activate", event.currentTarget);
 };
 </script>
-<template>
-  <span
-    v-tooltip="tip"
-    class="action-button"
-    :class="[props.class, { 'action-button--inline': inline }]"
-    :tabindex="tabIndex"
-    :aria-label="reasonLabel"
-  >
-    <button
-      :id="id"
-      class="action-button__control"
-      type="button"
-      :aria-label="label"
-      :disabled="!!reason"
-      :title="reason || label"
-      @click="activate"
-    >
-      <SignalIcon :kind="kind" />
-    </button>
-  </span>
-</template>
 <style scoped>
 .action-button {
   position: absolute;

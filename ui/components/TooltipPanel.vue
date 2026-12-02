@@ -1,28 +1,3 @@
-<script setup lang="ts">
-import { computed, onMounted, onUnmounted } from "vue";
-import { hideTooltip, tooltip } from "../tooltip";
-import { tint, statusClass } from "../presentation";
-const accent = computed(() =>
-  tint(
-    tooltip.value?.content.accent ||
-      tooltip.value?.content.fields.find((field) => field[2])?.[2],
-  ),
-);
-const role = computed(() => tooltip.value?.content.role || "dialog");
-const escape = (event: KeyboardEvent) => {
-  if (event.key !== "Escape" || !tooltip.value) return;
-  const anchor = tooltip.value.anchor;
-  if (anchor instanceof HTMLElement || anchor instanceof SVGElement)
-    anchor.focus({ preventScroll: true });
-  hideTooltip();
-};
-onMounted(() => {
-  window.addEventListener("keydown", escape);
-});
-onUnmounted(() => {
-  window.removeEventListener("keydown", escape);
-});
-</script>
 <template>
   <div
     v-if="tooltip"
@@ -102,6 +77,31 @@ onUnmounted(() => {
     >
   </div>
 </template>
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted } from "vue";
+import { hideTooltip, tooltip } from "../tooltip";
+import { tint, statusClass } from "../presentation";
+const accent = computed(() =>
+  tint(
+    tooltip.value?.content.accent ||
+      tooltip.value?.content.fields.find((field) => field[2])?.[2],
+  ),
+);
+const role = computed(() => tooltip.value?.content.role || "dialog");
+const escape = (event: KeyboardEvent) => {
+  if (event.key !== "Escape" || !tooltip.value) return;
+  const anchor = tooltip.value.anchor;
+  if (anchor instanceof HTMLElement || anchor instanceof SVGElement)
+    anchor.focus({ preventScroll: true });
+  hideTooltip();
+};
+onMounted(() => {
+  window.addEventListener("keydown", escape);
+});
+onUnmounted(() => {
+  window.removeEventListener("keydown", escape);
+});
+</script>
 <style scoped>
 .evidence-tooltip {
   position: fixed;

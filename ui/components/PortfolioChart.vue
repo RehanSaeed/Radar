@@ -1,3 +1,51 @@
+<template>
+  <figure class="portfolio-chart__body" :aria-labelledby="titleId">
+    <h2 :id="titleId">{{ bars.length }} signals. Every selected PR.</h2>
+    <div
+      class="portfolio-chart__body"
+      role="group"
+      aria-label="Signal distribution by distinct pull request"
+    >
+      <div v-for="bar in bars" :key="bar.key" class="portfolio-chart__row">
+        <span>{{ bar.label }}</span>
+        <svg
+          class="portfolio-chart__segments"
+          role="group"
+          :aria-label="bar.label"
+        >
+          <foreignObject
+            v-for="segment in bar.segments"
+            :key="segment.color"
+            :x="segment.x"
+            y="0"
+            :width="segment.width"
+            height="100%"
+          >
+            <button
+              v-tooltip="tip(bar.label, segment.count, segment.color)"
+              class="portfolio-chart__button"
+              type="button"
+              :class="statusClass(segment.color)"
+              :aria-label="`${bar.label}: ${segment.count} ${segment.color}. Filter chats.`"
+              @click="emit('filter', { key: bar.key, color: segment.color })"
+            ></button>
+          </foreignObject>
+        </svg>
+        <small class="portfolio-chart__note"
+          >{{ bar.counts.green }} pass · {{ bar.counts.amber }} pending ·
+          {{ bar.counts.red }} action · {{ bar.counts.gray }} unknown /
+          N/A</small
+        >
+      </div>
+    </div>
+    <figcaption>
+      Each strip counts up to {{ rows.length }} distinct PRs. Inapplicable
+      screenshot comparisons are omitted. Segment lengths encode counts, never
+      estimated progress. Select a segment to filter cards; hover or focus for
+      exact counts.
+    </figcaption>
+  </figure>
+</template>
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import { visibleColumns } from "../../provider/model.mjs";
@@ -65,54 +113,6 @@ const tip = (label: string, count: number, color: Color): Tooltip => {
   };
 };
 </script>
-<template>
-  <figure class="portfolio-chart__body" :aria-labelledby="titleId">
-    <h2 :id="titleId">{{ bars.length }} signals. Every selected PR.</h2>
-    <div
-      class="portfolio-chart__body"
-      role="group"
-      aria-label="Signal distribution by distinct pull request"
-    >
-      <div v-for="bar in bars" :key="bar.key" class="portfolio-chart__row">
-        <span>{{ bar.label }}</span>
-        <svg
-          class="portfolio-chart__segments"
-          role="group"
-          :aria-label="bar.label"
-        >
-          <foreignObject
-            v-for="segment in bar.segments"
-            :key="segment.color"
-            :x="segment.x"
-            y="0"
-            :width="segment.width"
-            height="100%"
-          >
-            <button
-              v-tooltip="tip(bar.label, segment.count, segment.color)"
-              class="portfolio-chart__button"
-              type="button"
-              :class="statusClass(segment.color)"
-              :aria-label="`${bar.label}: ${segment.count} ${segment.color}. Filter chats.`"
-              @click="emit('filter', { key: bar.key, color: segment.color })"
-            ></button>
-          </foreignObject>
-        </svg>
-        <small class="portfolio-chart__note"
-          >{{ bar.counts.green }} pass · {{ bar.counts.amber }} pending ·
-          {{ bar.counts.red }} action · {{ bar.counts.gray }} unknown /
-          N/A</small
-        >
-      </div>
-    </div>
-    <figcaption>
-      Each strip counts up to {{ rows.length }} distinct PRs. Inapplicable
-      screenshot comparisons are omitted. Segment lengths encode counts, never
-      estimated progress. Select a segment to filter cards; hover or focus for
-      exact counts.
-    </figcaption>
-  </figure>
-</template>
 <style scoped>
 .portfolio-chart {
   padding: var(--space-5) 0;

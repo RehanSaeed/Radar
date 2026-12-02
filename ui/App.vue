@@ -1,3 +1,81 @@
+<template>
+  <div class="radar">
+    <a class="radar__skip radar__link" href="#content">Skip to content</a>
+    <progress
+      class="radar__scroll-track"
+      aria-label="Page scroll position"
+      :value="scrollPercent"
+      max="100"
+    >
+      {{ scrollPercent }}%
+    </progress>
+    <RadarNavigation
+      v-model:current-section="currentSection"
+      :loaded="!!state"
+      :enabled="autoRefreshEnabled"
+      :refreshing="refreshing"
+      :saving="savingPreference"
+      :timestamp="timestamp"
+      :activity-freshness="activityFreshness"
+      @toggle="toggleRefresh"
+      @refresh="refreshNow"
+    />
+    <p v-if="syntheticPreview" class="radar__preview-banner" role="status">
+      Synthetic preview only — GitHub review requests are mocked and will not be
+      sent to GitHub.
+    </p>
+    <main id="content" tabindex="-1">
+      <section id="overview" aria-label="Contributions">
+        <h1 class="u-visually-hidden">Radar</h1>
+        <ProjectActivity
+          :days="calendar.days"
+          :github-activity="state?.githubActivity"
+          :github-error="githubError"
+        />
+      </section>
+      <ConversationList
+        id="chats"
+        v-model:query="query"
+        :groups="chosen"
+        :cards="cards"
+        :state="state"
+        :activity="activity"
+        :now="clock"
+        :metric-filter="null"
+        :errors="displayedErrors"
+      >
+        <GroupSelector v-model="selectedGroups" :groups="groups" />
+      </ConversationList>
+      <section id="work" aria-labelledby="workTitle">
+        <h2 id="workTitle" class="radar__section-title">
+          Work Items <small>({{ chosenItems.length }})</small>
+        </h2>
+        <WorkInventory
+          list-id="items"
+          :items="chosenItems"
+          :rows="rows"
+          :query="query"
+        />
+      </section>
+      <p
+        v-if="avatarFailures.size"
+        class="u-muted radar__description"
+        role="status"
+      >
+        {{ avatarFailures.size }} {{ avatarLabel }} unavailable.
+        {{ avatarFailures.values().next().value }}
+      </p>
+    </main>
+    <a
+      href="#top"
+      class="radar__back-top radar__link"
+      aria-label="Back to the top of the dashboard"
+      >↑ Back to top</a
+    >
+    <ConfirmationDialog v-if="actions.dialog" />
+    <TooltipPanel />
+  </div>
+</template>
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, ref, watch } from "vue";
 import {
@@ -109,84 +187,6 @@ onUnmounted(() => {
 });
 watch([selectedGroups, query], hideTooltip);
 </script>
-<template>
-  <div class="radar">
-    <a class="radar__skip radar__link" href="#content">Skip to content</a>
-    <progress
-      class="radar__scroll-track"
-      aria-label="Page scroll position"
-      :value="scrollPercent"
-      max="100"
-    >
-      {{ scrollPercent }}%
-    </progress>
-    <RadarNavigation
-      v-model:current-section="currentSection"
-      :loaded="!!state"
-      :enabled="autoRefreshEnabled"
-      :refreshing="refreshing"
-      :saving="savingPreference"
-      :timestamp="timestamp"
-      :activity-freshness="activityFreshness"
-      @toggle="toggleRefresh"
-      @refresh="refreshNow"
-    />
-    <p v-if="syntheticPreview" class="radar__preview-banner" role="status">
-      Synthetic preview only — GitHub review requests are mocked and will not be
-      sent to GitHub.
-    </p>
-    <main id="content" tabindex="-1">
-      <section id="overview" aria-label="Contributions">
-        <h1 class="u-visually-hidden">Radar</h1>
-        <ProjectActivity
-          :days="calendar.days"
-          :github-activity="state?.githubActivity"
-          :github-error="githubError"
-        />
-      </section>
-      <ConversationList
-        id="chats"
-        v-model:query="query"
-        :groups="chosen"
-        :cards="cards"
-        :state="state"
-        :activity="activity"
-        :now="clock"
-        :metric-filter="null"
-        :errors="displayedErrors"
-      >
-        <GroupSelector v-model="selectedGroups" :groups="groups" />
-      </ConversationList>
-      <section id="work" aria-labelledby="workTitle">
-        <h2 id="workTitle" class="radar__section-title">
-          Work Items <small>({{ chosenItems.length }})</small>
-        </h2>
-        <WorkInventory
-          list-id="items"
-          :items="chosenItems"
-          :rows="rows"
-          :query="query"
-        />
-      </section>
-      <p
-        v-if="avatarFailures.size"
-        class="u-muted radar__description"
-        role="status"
-      >
-        {{ avatarFailures.size }} {{ avatarLabel }} unavailable.
-        {{ avatarFailures.values().next().value }}
-      </p>
-    </main>
-    <a
-      href="#top"
-      class="radar__back-top radar__link"
-      aria-label="Back to the top of the dashboard"
-      >↑ Back to top</a
-    >
-    <ConfirmationDialog v-if="actions.dialog" />
-    <TooltipPanel />
-  </div>
-</template>
 <style scoped>
 .radar__preview-banner {
   margin: var(--space-4) var(--space-4) 0;

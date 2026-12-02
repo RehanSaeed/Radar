@@ -1,28 +1,3 @@
-<script setup lang="ts">
-import { computed, useId } from "vue";
-import { prPresentation, visibleColumns } from "../../provider/model.mjs";
-import type { Chat, Row, Snapshot } from "../contracts";
-import { colors, distribution } from "../presentation";
-const props = defineProps<{
-  /** Selected PR whose metadata and recorded readiness evidence are displayed. */
-  row: Row;
-  /** Associated conversation used to resolve verified action ownership. */
-  chat: Chat;
-  /** Latest validated snapshot supplying signal order, scope and ownership. */
-  state: Snapshot;
-}>();
-const id = useId();
-const presentation = computed(() =>
-  prPresentation(props.row.status, props.row.mergeStatus),
-);
-const parts = computed(() => {
-  const counts = distribution(props.row);
-  return colors.map((color) => ({ color, count: counts[color] }));
-});
-const columns = computed(() =>
-  visibleColumns(props.row.checks, props.state.columns),
-);
-</script>
 <template>
   <div class="pull-request-panel">
     <div class="pull-request-panel__title">
@@ -62,6 +37,31 @@ const columns = computed(() =>
     </div>
   </div>
 </template>
+<script setup lang="ts">
+import { computed, useId } from "vue";
+import { prPresentation, visibleColumns } from "../../provider/model.mjs";
+import type { Chat, Row, Snapshot } from "../contracts";
+import { colors, distribution } from "../presentation";
+const props = defineProps<{
+  /** Selected PR whose metadata and recorded readiness evidence are displayed. */
+  row: Row;
+  /** Associated conversation used to resolve verified action ownership. */
+  chat: Chat;
+  /** Latest validated snapshot supplying signal order, scope and ownership. */
+  state: Snapshot;
+}>();
+const id = useId();
+const presentation = computed(() =>
+  prPresentation(props.row.status, props.row.mergeStatus),
+);
+const parts = computed(() => {
+  const counts = distribution(props.row);
+  return colors.map((color) => ({ color, count: counts[color] }));
+});
+const columns = computed(() =>
+  visibleColumns(props.row.checks, props.state.columns),
+);
+</script>
 <style scoped>
 .pull-request-panel {
   container-type: inline-size;

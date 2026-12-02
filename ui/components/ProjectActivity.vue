@@ -1,36 +1,3 @@
-<script setup lang="ts">
-import { computed, ref, useId } from "vue";
-import { githubCalendar } from "../../provider/model.mjs";
-import type { Day, GithubActivity } from "../contracts";
-import { calendarTooltip } from "../presentation";
-const props = defineProps<{
-  /** Recorded UTC days for the currently selected PR scope. */
-  days: Day[];
-  /** Optional validated GitHub contribution history and its provenance. */
-  githubActivity?: GithubActivity;
-  /** Explicit failure from loading GitHub activity, if any. */
-  githubError?: string;
-}>();
-const id = useId();
-const titleId = id + "-title";
-const selectedDate = ref<string | null>(null);
-const selected = computed(() =>
-  props.days.find((day) => day.date === selectedDate.value),
-);
-const entries = computed(() =>
-  selected.value
-    ? calendarTooltip(selected.value, "recorded events").entries
-    : [],
-);
-const github = computed(() => githubCalendar(props.githubActivity, props.days));
-const notice = computed(
-  () =>
-    props.githubError ||
-    (github.value?.partial
-      ? "GitHub history is partial or last-known; some private activity may be unavailable."
-      : ""),
-);
-</script>
 <template>
   <figure class="project-activity" :aria-labelledby="titleId">
     <div class="project-activity__heading">
@@ -85,6 +52,39 @@ const notice = computed(
     <p class="u-muted" role="status">{{ notice }}</p>
   </figure>
 </template>
+<script setup lang="ts">
+import { computed, ref, useId } from "vue";
+import { githubCalendar } from "../../provider/model.mjs";
+import type { Day, GithubActivity } from "../contracts";
+import { calendarTooltip } from "../presentation";
+const props = defineProps<{
+  /** Recorded UTC days for the currently selected PR scope. */
+  days: Day[];
+  /** Optional validated GitHub contribution history and its provenance. */
+  githubActivity?: GithubActivity;
+  /** Explicit failure from loading GitHub activity, if any. */
+  githubError?: string;
+}>();
+const id = useId();
+const titleId = id + "-title";
+const selectedDate = ref<string | null>(null);
+const selected = computed(() =>
+  props.days.find((day) => day.date === selectedDate.value),
+);
+const entries = computed(() =>
+  selected.value
+    ? calendarTooltip(selected.value, "recorded events").entries
+    : [],
+);
+const github = computed(() => githubCalendar(props.githubActivity, props.days));
+const notice = computed(
+  () =>
+    props.githubError ||
+    (github.value?.partial
+      ? "GitHub history is partial or last-known; some private activity may be unavailable."
+      : ""),
+);
+</script>
 <style scoped>
 .project-activity {
   margin-block-start: 0;

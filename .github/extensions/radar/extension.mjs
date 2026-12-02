@@ -4,6 +4,7 @@ import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/e
 import { createAvatarCache, createAzureAvatarFetch, readAvatarThreads } from "./avatars.mjs";
 import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } from "./estimates.mjs";
 import { prepareFixRequest } from "./fixes.mjs";
+import { prepareSummaryRequest, verifySummaryPrompt } from "./summaries.mjs";
 import { createRequestScheduler } from "./requests.mjs";
 import { readGithubActivity } from "./github.mjs";
 import { dependencies } from "./dependencies.mjs";
@@ -56,6 +57,7 @@ const refreshController = createRefreshController(load, save, fetchProject, disc
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
+const guardSummaryRequest = createChatRequestGuard("summary");
 const githubReviewRequester = createGithubReviewRequester(
     (toolName, args) =>
         session.rpc.mcp.callTool({
@@ -134,6 +136,19 @@ async function requestGithubReview(dashboardId, input) {
     }
 }
 
+async function requestSummary(dashboardId, input) {
+    return guardSummaryRequest(input, async (requestInput, markAttempted) => {
+        const metadata = await session.rpc.tools.getCurrentMetadata();
+        if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
+        const snapshot = await load(dashboardId);
+        snapshot.groups = await discoverProjects();
+        const request = prepareSummaryRequest(snapshot, requestInput.chatUrl);
+        verifySummaryPrompt(request.message, requestInput.expectedPrompt);
+        markAttempted();
+        return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
+    });
+}
+
 async function requestFix(dashboardId, input) {
     return guardFixRequest(input, async (requestInput, markAttempted) => {
         const metadata = await session.rpc.tools.getCurrentMetadata();
@@ -166,7 +181,7 @@ async function startServer(dashboardId) {
         syntheticPreview: process.env.RADAR_SYNTHETIC_PREVIEW === "true", filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
         load, refresh, githubActivity, readActivity, setAutocomplete,
-        requestEstimates, requestFix, requestGithubReview,
+        requestEstimates, requestFix, requestSummary, requestGithubReview,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
     });
