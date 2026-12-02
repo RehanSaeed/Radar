@@ -103,6 +103,12 @@ it("places review requests in the reviewer tile and keeps feedback actions on co
   );
 
   const review = row({
+    scope: {
+      provider: "azure-devops",
+      organization: "example",
+      project: "project",
+      repository: "repo",
+    },
     checks: {
       ...row().checks,
       comments: { color: "red", text: "2 active comments" },

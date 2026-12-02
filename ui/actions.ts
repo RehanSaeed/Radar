@@ -159,6 +159,8 @@ export const createActions = (
     fix(row: Row, chat: Chat, button: HTMLButtonElement, kind: FixKind) {
       try {
         if (!state.value) throw Error("The dashboard has not loaded.");
+        if (kind === "review" && !actions.messaging)
+          throw Error("This Copilot host does not expose chat messaging.");
         const input = {
           kind,
           chatUrl: chat.url,
@@ -177,7 +179,7 @@ export const createActions = (
           title: `Ask agent to ${kind === "review" ? "address" : "fix"} ${issue}?`,
           description:
             kind === "review"
-              ? `Send a request to ${chat.name} to inspect active review threads for PR #${String(row.id)} and address actionable feedback. Comments may include replies and are not necessarily distinct findings. The agent may update the PR and reply to or resolve threads, but will not merge it. The recorded PR head and feedback may change; the agent must recheck them.`
+              ? `Send a request to ${chat.name} to inspect ${String(row.evidence?.threads?.active)} active review thread${row.evidence?.threads?.active === 1 ? "" : "s"} for PR #${String(row.id)} and address actionable feedback. Comments may include replies and are not necessarily distinct findings. The agent may update the PR and reply to or resolve threads, but will not merge it. Radar rechecks the current ADO head and active feedback before sending; they may still change afterward, so the agent must recheck them too.`
               : `Send a request to ${chat.name} to check and fix ${issue} for PR #${String(row.id)}. The agent will validate its changes and update the existing PR, not merge it.`,
           prompt: prepared.message,
           result:
@@ -391,7 +393,9 @@ export const createActions = (
                   ? "GitHub accepted the Copilot review request. This does not confirm that a review is complete. Refresh the dashboard to verify the outstanding request."
                   : dialog.kind === "summary"
                     ? "The host accepted the request. This does not mean the agent completed the summary; check the target chat for its report."
-                    : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
+                    : "kind" in dialog.body && dialog.body.kind === "review"
+                      ? "Request submitted. This does not mean feedback was addressed or threads were resolved. The agent will report its result in the linked chat."
+                      : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
         }
       } catch (error) {
         dialog.result =
