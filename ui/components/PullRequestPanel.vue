@@ -15,18 +15,20 @@ const id = useId();
 const presentation = computed(() =>
   prPresentation(props.row.status, props.row.mergeStatus),
 );
-const provider = computed(() => {
-  switch (props.row.scope?.provider) {
-    case "github":
-      return "GitHub";
-    case "ado":
-    case "azure-devops":
-      return "Azure DevOps";
+const github = computed(() => props.row.scope?.provider === "github");
+const statusLabel = computed(() => {
+  if (!github.value) return presentation.value.label;
+  switch (presentation.value.tone) {
+    case "active":
+      return "Open";
+    case "completed":
+      return "Merged";
+    case "abandoned":
+      return "Closed";
     default:
-      return "Provider unknown";
+      return presentation.value.label;
   }
 });
-const github = computed(() => props.row.scope?.provider === "github");
 const parts = computed(() => {
   const counts = distribution(props.row);
   return colors.map((color) => ({ color, count: counts[color] }));
@@ -41,11 +43,10 @@ const columns = computed(() =>
     :class="{ 'pull-request-panel--github': github }"
   >
     <div class="pull-request-panel__title">
-      <span class="pull-request-panel__provider">{{ provider }}</span>
       <span
         class="pull-request-panel__badge"
         :class="'pull-request-panel__badge--' + presentation.tone"
-        >{{ presentation.label }}</span><SafeLink
+        >{{ statusLabel }}</span><SafeLink
         class="pull-request-panel__link"
         :href="row.url"
         >#{{ row.id }} · {{ row.title }}</SafeLink
@@ -82,6 +83,20 @@ const columns = computed(() =>
 .pull-request-panel {
   container-type: inline-size;
 }
+.pull-request-panel--github {
+  --green: #1a7f37;
+  --amber: #9a6700;
+  --red: #cf222e;
+  --gray: #59636e;
+}
+@media (prefers-color-scheme: dark) {
+  .pull-request-panel--github {
+    --green: #3fb950;
+    --amber: #e3b341;
+    --red: #ff7b72;
+    --gray: #9198a1;
+  }
+}
 .pull-request-panel__title {
   display: flex;
   flex-wrap: wrap;
@@ -102,13 +117,11 @@ const columns = computed(() =>
 .pull-request-panel__link:hover {
   text-decoration: underline;
 }
-.pull-request-panel__provider {
-  color: var(--canvas-text);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
 .pull-request-panel--github .pull-request-panel__link {
   color: var(--refresh-accent);
+}
+.pull-request-panel--github .pull-request-panel__badge {
+  font-family: var(--font-sans, system-ui, sans-serif);
 }
 .pull-request-panel__badge {
   display: inline-flex;
@@ -162,6 +175,13 @@ const columns = computed(() =>
   block-size: 0.625rem;
   background: var(--surface);
 }
+.pull-request-panel--github .pull-request-panel__meter {
+  inline-size: calc(100% - 2 * var(--card-inset, 1.375rem));
+  block-size: 0.5rem;
+  margin: 0 var(--card-inset, 1.375rem) var(--space-4);
+  overflow: hidden;
+  border-radius: 0.375rem;
+}
 .pull-request-panel__checks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -169,6 +189,12 @@ const columns = computed(() =>
   background: var(--line);
   border-block-start: 1px solid var(--line);
   border-block-end: 1px solid var(--line);
+}
+.pull-request-panel--github .pull-request-panel__checks {
+  gap: var(--space-2);
+  margin: 0 var(--card-inset, 1.375rem) var(--space-4);
+  border: 0;
+  background: transparent;
 }
 .pull-request-panel__check:last-child:nth-child(odd) {
   grid-column: 1 / -1;

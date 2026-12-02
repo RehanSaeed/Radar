@@ -31,7 +31,7 @@ it("GitHub cards explain unavailable issue links without claiming no links", () 
   expect(card.text()).not.toContain("No directly linked work items");
 });
 
-it("updates the provider presentation when selecting a PR, without inferring an unknown provider", async () => {
+it("updates the PR section styling when selecting a provider without guessing from its URL", async () => {
   const scope = {
     organization: "example",
     project: "repo",
@@ -70,26 +70,33 @@ it("updates the provider presentation when selecting a PR, without inferring an 
       collapsed: false,
     },
   });
-  const provider = () => card.get(".pull-request-panel__provider").text();
+  const badge = () => card.get(".pull-request-panel__badge").text();
   const tabs = card.findAll('[role="tab"]');
-  expect(provider()).toBe("Azure DevOps");
-  expect(card.classes()).not.toContain("chat-card--github");
+  expect(badge()).toBe("Active");
+  expect(card.get(".pull-request-panel").classes()).not.toContain(
+    "pull-request-panel--github",
+  );
+  expect(card.find(".signal-tile--github").exists()).toBe(false);
   await tabs[1].trigger("click");
-  expect(provider()).toBe("GitHub");
-  expect(card.classes()).toContain("chat-card--github");
+  expect(badge()).toBe("Open");
   expect(card.get(".pull-request-panel").classes()).toContain(
     "pull-request-panel--github",
   );
+  expect(card.findAll(".signal-tile--github")).toHaveLength(
+    card.findAll(".signal-tile").length,
+  );
   for (const index of [2, 3]) {
     await tabs[index].trigger("click");
-    expect(provider()).toBe("Provider unknown");
-    expect(card.classes()).not.toContain("chat-card--github");
+    expect(badge()).toBe("Active");
     expect(card.get(".pull-request-panel").classes()).not.toContain(
       "pull-request-panel--github",
     );
+    expect(card.find(".signal-tile--github").exists()).toBe(false);
   }
   await tabs[4].trigger("click");
-  expect(provider()).toBe("Azure DevOps");
+  expect(badge()).toBe("Active");
+  expect(card.find(".signal-tile--github").exists()).toBe(false);
+  expect(card.find(".pull-request-panel__provider").exists()).toBe(false);
   expect(card.classes()).not.toContain("chat-card--github");
 });
 

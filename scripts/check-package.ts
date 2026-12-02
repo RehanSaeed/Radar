@@ -946,10 +946,14 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await page.goto(githubFreshPanel.url);
         await page.getByText("Synthetic GitHub PR").first().waitFor();
         assert.equal(
-          await page.locator(".pull-request-panel__provider").innerText(),
-          "GitHub",
+          await page.locator(".pull-request-panel__badge").innerText(),
+          "Open",
         );
-        assert.equal(await page.locator(".chat-card--github").count(), 1);
+        assert.equal(
+          await page.locator(".pull-request-panel--github").count(),
+          1,
+        );
+        assert.ok((await page.locator(".signal-tile--github").count()) > 0);
         assert.match(
           await page
             .locator('[data-signal="build"] .signal-tile__status')
