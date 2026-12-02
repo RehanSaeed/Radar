@@ -12,7 +12,12 @@ import { prepareSummaryRequest } from "../provider/summaries.mjs";
 import { errorMessage, request } from "./client";
 import type { Chat, FixKind, Row, Snapshot, WorkItem } from "./contracts";
 import { hideTooltip } from "./tooltip";
-import { autocompleteSchema, receiptSchema, snapshotSchema } from "./schemas";
+import {
+  autocompleteSchema,
+  publishSchema,
+  receiptSchema,
+  snapshotSchema,
+} from "./schemas";
 export interface Confirmation {
   /** Confirmation heading describing the exact proposed action. */
   title: string;
@@ -35,9 +40,17 @@ export interface Confirmation {
   /** Reviewed request payload, including expected revision or item scope. */
   body: object;
   /** Supported control, icon or issue kind selecting its behavior. */
-  kind: "estimates" | "fix" | "summary" | "autocomplete" | "github-review";
+  kind:
+    | "estimates"
+    | "fix"
+    | "summary"
+    | "autocomplete"
+    | "github-review"
+    | "publish";
   /** One-shot key consumed by an attempted GitHub review request. */
   consumptionKey?: string;
+  /** Indicates the Azure DevOps publish confirmation. */
+  provider?: "azure-devops";
 }
 export const createActions = (
   state: Ref<Snapshot | undefined>,
@@ -211,6 +224,23 @@ export const createActions = (
         },
       });
     },
+    publish(row: Row, button: HTMLButtonElement) {
+      open({
+        kind: "publish",
+        provider: "azure-devops",
+        title: "Publish pull request?",
+        description:
+          `PR #${String(row.id)} — ${row.title}. ` +
+          "Azure DevOps will publish this existing draft, assign required reviewers, evaluate policies and start voting." +
+          " This does not change repository visibility. Reviewers may be notified, and an existing auto-merge setting may merge the PR. The provider checks permissions. The PR head and draft state are rechecked before the update, but may change between the check and the write.",
+        result: "",
+        confirmLabel: "Publish",
+        finished: false,
+        returnId: button.id,
+        path: "/publish",
+        body: { url: row.url, expectedHead: row.head },
+      });
+    },
     async confirm() {
       const dialog = actions.dialog;
       if (!dialog || actions.busy || dialog.finished) return;
@@ -218,17 +248,28 @@ export const createActions = (
       if (dialog.kind === "github-review" && dialog.consumptionKey)
         actions.githubReviewAttempts.add(dialog.consumptionKey);
       dialog.result =
-        dialog.kind === "autocomplete"
-          ? "Requesting the update through your Azure DevOps connection..."
-          : dialog.kind === "github-review"
-            ? "Checking GitHub access and requesting the Copilot review..."
-            : "Submitting the request to Copilot...";
+        dialog.kind === "publish"
+          ? "Requesting the update through the PR provider..."
+          : dialog.kind === "autocomplete"
+            ? "Requesting the update through your Azure DevOps connection..."
+            : dialog.kind === "github-review"
+              ? "Checking GitHub access and requesting the Copilot review..."
+              : "Submitting the request to Copilot...";
       try {
         if (dialog.kind === "autocomplete") {
           await request(dialog.path, autocompleteSchema, "POST", dialog.body);
           // Read the confirmed setting rather than guessing from the request.
           state.value = await request("/state", snapshotSchema);
           dialog.result = "Azure DevOps confirmed the auto-complete update.";
+        } else if (dialog.kind === "publish") {
+          await request(dialog.path, publishSchema, "POST", dialog.body);
+          dialog.result =
+            "Azure DevOps confirmed the PR is published. Refresh to update its evidence.";
+          try {
+            state.value = await request("/state", snapshotSchema);
+          } catch (error) {
+            dialog.result += ` Dashboard state could not be reloaded: ${errorMessage(error)}.`;
+          }
         } else {
           const receipt = await request(
             dialog.path,
@@ -258,8 +299,8 @@ export const createActions = (
       } catch (error) {
         dialog.result =
           errorMessage(error) +
-          (dialog.kind === "autocomplete"
-            ? " No automatic retry will be made. Verify the setting in Azure DevOps before another attempt."
+          (dialog.kind === "autocomplete" || dialog.kind === "publish"
+            ? " No automatic retry will be made. Verify the PR in its provider before another attempt."
             : dialog.kind === "github-review"
               ? " No automatic retry will be made. Verify outstanding reviewers in GitHub and refresh before trying again."
               : " No automatic retry will be made. Check the target chat before sending another request.");
