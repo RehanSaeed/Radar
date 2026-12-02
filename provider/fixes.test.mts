@@ -353,7 +353,10 @@ test.each(["conflicts", "review"])(
             "utf8",
         );
         const start = provider.indexOf("async function requestFix(");
-        const end = provider.indexOf("\nasync function startServer(", start);
+        const end = provider.indexOf(
+            "\nasync function requestHumanReview(",
+            start,
+        );
         let attempts = 0;
         let verifications = 0;
         let verificationAvailable = false;

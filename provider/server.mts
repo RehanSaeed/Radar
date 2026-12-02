@@ -56,6 +56,7 @@ type Dependencies = {
     publish: (id: string, input: unknown) => Promise<unknown>;
     requestEstimates: (id: string, input: unknown) => Promise<unknown>;
     requestFix: (id: string, input: unknown) => Promise<unknown>;
+    requestHumanReview: (id: string, input: unknown) => Promise<unknown>;
     requestGithubReview: (id: string, input: unknown) => Promise<unknown>;
     requestSummary: (id: string, input: unknown) => Promise<unknown>;
     avatarRequest: (source: string) => Promise<unknown>;
@@ -82,6 +83,7 @@ export async function startDashboardServer({
     publish,
     requestEstimates,
     requestFix,
+    requestHumanReview,
     requestGithubReview,
     requestSummary,
     avatarRequest,
@@ -246,6 +248,17 @@ export async function startDashboardServer({
                 data = await setAutocomplete(
                     dashboardId,
                     await readJsonBody(req, 4096),
+                );
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else if (req.method === "POST" && path === "/request-review") {
+                data = await requestHumanReview(
+                    dashboardId,
+                    await readJsonBody(req, 65536),
                 );
                 res.setHeader(
                     "Content-Type",

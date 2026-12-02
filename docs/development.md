@@ -211,6 +211,15 @@ Azure DevOps sources still require explicit PR and conversation selections.
 Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
 cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.
 
+For active PRs, the reviewer signal tile offers a confirmed request to the
+verified owning chat. The agent is instructed to use WorkIQ MCP to identify an
+appropriate person from verified team or ownership context, then verify the
+current PR, provider account and request permissions before asking the PR
+provider to request the review. The provider may notify the person. The agent
+must stop rather than guess if WorkIQ, identity or permissions cannot be
+verified; uncertain delivery is not retried automatically. Radar itself does
+not identify people or write review requests.
+
 Conversation cards expose inherited styling hooks for their non-work-item content:
 `--card-inset`, `--card-text-size`, `--card-label-size`, `--card-detail-size` and
 `--card-line-height`. Header, PR and signal components share these values; the

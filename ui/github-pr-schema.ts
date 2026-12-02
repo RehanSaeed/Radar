@@ -46,7 +46,7 @@ export const parseGithubChecks = (data: unknown) =>
           head_sha: z.string().optional(),
           status: z.string(),
           conclusion: z.string().nullish(),
-          html_url: z.string().optional(),
+          html_url: z.string().nullish(),
         }),
       ),
     })

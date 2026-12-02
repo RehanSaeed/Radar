@@ -72,7 +72,36 @@ it("GitHub submitted verdicts stay separate from outstanding review requests", (
   ).toEqual(["requested-reviewer"]);
 });
 
-it("shows the review action on the comments signal for active ADO threads", () => {
+it("places review requests in the reviewer tile and keeps feedback actions on comments", () => {
+  const github = row({
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+  });
+  const githubState = snapshot({ rows: [github] });
+  const reviewerTile = mount(SignalTile, {
+    ...provided(githubState),
+    props: {
+      row: github,
+      signal: "reviewers",
+      label: "PR reviewers",
+      chat,
+      state: githubState,
+      cardId: "card",
+    },
+  });
+  expect(
+    reviewerTile
+      .get('[data-signal="reviewers"] button')
+      .attributes("aria-label"),
+  ).toBe("Ask agent to request human review for PR #1");
+  expect(reviewerTile.find('[data-signal="reviewers"] button').exists()).toBe(
+    true,
+  );
+
   const review = row({
     scope: {
       provider: "azure-devops",
@@ -159,6 +188,79 @@ it("read-only signal evidence does not require the mutation provider", () => {
   });
   expect(tile.get("summary").text()).toContain("0 active comments");
   expect(tile.find("button").exists()).toBe(false);
+});
+
+it("links the existing GitHub build indicator to the recorded check", async () => {
+  const record = row({
+    url: "https://github.com/example/repo/pull/12",
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+    checks: {
+      ...row().checks,
+      build: {
+        color: "red",
+        text: "Checks failing",
+        url: "https://github.com/example/repo/actions/runs/99/job/26",
+      },
+    },
+  });
+  const data = snapshot({ rows: [record] });
+  const tile = mount(SignalTile, {
+    ...provided(data),
+    props: {
+      row: record,
+      signal: "build",
+      label: "Build status",
+      chat,
+      state: data,
+      cardId: "github-build",
+    },
+  });
+  const link = tile.get(
+    'a[aria-label="Open evidence source for Build status"]',
+  );
+  expect(link.attributes("href")).toBe(
+    "https://github.com/example/repo/actions/runs/99/job/26",
+  );
+  expect(tile.find("details").exists()).toBe(true);
+  await tile.setProps({ row: { ...record, stale: true } });
+  expect(link.attributes("href")).toBe(
+    "https://github.com/example/repo/pull/12/checks",
+  );
+});
+
+it("keeps the existing Azure DevOps build source link", () => {
+  const record = row({
+    scope: {
+      provider: "ado",
+      organization: "example",
+      project: "project",
+      repository: "repo",
+    },
+  });
+  const data = snapshot({ rows: [record] });
+  const tile = mount(SignalTile, {
+    ...provided(data),
+    props: {
+      row: record,
+      signal: "build",
+      label: "Build status",
+      chat,
+      state: data,
+      cardId: "ado-build",
+    },
+  });
+  expect(
+    tile
+      .get('a[aria-label="Open evidence source for Build status"]')
+      .attributes("href"),
+  ).toBe(
+    "https://dev.azure.com/example/project/_apis/build/builds?branchName=refs%2Fpull%2F1%2Fmerge&queryOrder=queueTimeDescending&api-version=7.1",
+  );
 });
 
 it.each(["build", "reviewers", "comments"] as const)(
