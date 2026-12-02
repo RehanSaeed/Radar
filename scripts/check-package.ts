@@ -1454,6 +1454,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await chatToggle.click();
       await chatRestored;
+      await page.mouse.move(0, 0);
+      await page.keyboard.press("Escape");
       await page
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })
