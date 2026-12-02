@@ -49,8 +49,7 @@ type Dependencies = {
     setAutocomplete: (id: string, input: unknown) => Promise<unknown>;
     requestEstimates: (id: string, input: unknown) => Promise<unknown>;
     requestFix: (id: string, input: unknown) => Promise<unknown>;
-    lookupReviewer: (id: string, input: unknown) => Promise<unknown>;
-    requestReview: (id: string, input: unknown) => Promise<unknown>;
+    requestHumanReview: (id: string, input: unknown) => Promise<unknown>;
     avatarRequest: (source: string) => Promise<unknown>;
     cachedAvatar: AvatarCache;
     pending: Map<string, Promise<unknown>>;
@@ -71,8 +70,7 @@ export async function startDashboardServer({
     setAutocomplete,
     requestEstimates,
     requestFix,
-    lookupReviewer,
-    requestReview,
+    requestHumanReview,
     avatarRequest,
     cachedAvatar,
     pending,
@@ -234,13 +232,11 @@ export async function startDashboardServer({
                 );
                 res.end(JSON.stringify(data));
                 return;
-            } else if (
-                req.method === "POST" &&
-                ["/reviewer-lookup", "/request-review"].includes(path || "")
-            ) {
-                data = await (
-                    path === "/reviewer-lookup" ? lookupReviewer : requestReview
-                )(dashboardId, await readJsonBody(req, 4096));
+            } else if (req.method === "POST" && path === "/request-review") {
+                data = await requestHumanReview(
+                    dashboardId,
+                    await readJsonBody(req, 65536),
+                );
                 res.setHeader(
                     "Content-Type",
                     "application/json; charset=utf-8",

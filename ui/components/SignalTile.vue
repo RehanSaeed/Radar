@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { fixAvailable } from "../../provider/fixes.mjs";
+import { humanReviewAvailable } from "../../provider/review-request.mjs";
 import type { Chat, Row, Signal, Snapshot } from "../contracts";
 import { evidenceSource, statusClass } from "../presentation";
 import { signalEvidence } from "../signal-evidence";
@@ -22,15 +23,19 @@ const props = defineProps<{
 const evidence = computed(() =>
   signalEvidence(props.row, props.signal, props.label),
 );
-const reviewActionAvailable = computed(
+const reviewFeedbackAvailable = computed(
   () => props.signal === "comments" && fixAvailable(props.row, "review"),
+);
+const humanReviewActionAvailable = computed(
+  () => props.signal === "reviewers" && humanReviewAvailable(props.row),
 );
 const hasControl = computed(
   () =>
     (props.signal === "build" && fixAvailable(props.row, "build")) ||
     (props.signal === "autocomplete" &&
       props.row.scope?.provider !== "github") ||
-    reviewActionAvailable.value,
+    reviewFeedbackAvailable.value ||
+    humanReviewActionAvailable.value,
 );
 </script>
 <template>
@@ -95,12 +100,19 @@ const hasControl = computed(
       kind="build"
     />
     <FixButton
-      v-if="reviewActionAvailable"
+      v-if="reviewFeedbackAvailable"
       :row="row"
       :chat="chat"
       :state="state"
       :card-id="cardId"
       kind="review"
+    />
+    <ReviewRequestButton
+      v-if="humanReviewActionAvailable"
+      :row="row"
+      :chat="chat"
+      :state="state"
+      :card-id="cardId"
     />
     <AutocompleteButton
       v-if="signal === 'autocomplete' && row.scope?.provider !== 'github'"

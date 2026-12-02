@@ -6,7 +6,7 @@ const requestSchema = z.looseObject({
 });
 type ChatRequest = z.infer<typeof requestSchema>;
 
-export function createChatRequestGuard(kind: "estimate" | "fix") {
+export function createChatRequestGuard(kind: "estimate" | "fix" | "review") {
     const attempts = new Set<string>();
     const pending = new Set<string>();
     return async function guard<T>(
@@ -23,7 +23,7 @@ export function createChatRequestGuard(kind: "estimate" | "fix") {
             );
         if (pending.has(request.chatUrl))
             throw new Error(
-                `A${kind === "estimate" ? "n estimate" : " fix"} request is already being submitted to this chat.`,
+                `A${kind === "estimate" ? "n estimate" : kind === "review" ? " review" : " fix"} request is already being submitted to this chat.`,
             );
         pending.add(request.chatUrl);
         try {

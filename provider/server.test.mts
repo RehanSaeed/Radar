@@ -8,6 +8,7 @@ import { startDashboardServer } from "./server.mjs";
 test("protects the loopback API and restricts avatar sources to the dashboard", async () => {
     const directory = await mkdtemp(join(tmpdir(), "radar-server-"));
     const source = "https://avatars.githubusercontent.com/u/123";
+    const reviewRequests: unknown[] = [];
     const cachedAvatar = Object.assign(
         () => Promise.resolve({ type: "image/png", content: "YWJj" }),
         {
@@ -32,8 +33,10 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         setAutocomplete: () => Promise.resolve({}),
         requestEstimates: () => Promise.resolve({}),
         requestFix: () => Promise.resolve({}),
-        lookupReviewer: () => Promise.resolve({}),
-        requestReview: () => Promise.resolve({}),
+        requestHumanReview: (_id, input) => {
+            reviewRequests.push(input);
+            return Promise.resolve({ status: "submitted" });
+        },
         avatarRequest: () => Promise.resolve(),
         cachedAvatar,
         pending: new Map(),
@@ -77,6 +80,16 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         expect(
             (await fetch(new URL("state", entry.url), { headers })).status,
         ).toBe(200);
+        const reviewRequest = await fetch(
+            new URL("request-review", entry.url),
+            {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ requestId: "synthetic" }),
+            },
+        );
+        expect(await reviewRequest.json()).toEqual({ status: "submitted" });
+        expect(reviewRequests).toEqual([{ requestId: "synthetic" }]);
         const preferences = await fetch(new URL("preferences", entry.url), {
             method: "POST",
             headers,

@@ -15,7 +15,7 @@ import { createGithubActivityCache } from "./github-cache.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
-import { createReviewRequestController } from "./review-request.mjs";
+import { prepareHumanReviewRequest } from "./review-request.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { startDashboardServer } from "./server.mjs";
@@ -40,7 +40,6 @@ const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ 
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const fetchProject = createProjectFetcher(call, fetchWorkItems);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
-const reviews = createReviewRequestController((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args }), load);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.mcp.listTools({ serverName }), dependencies);
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
@@ -53,6 +52,7 @@ const refresh = createRefreshController(load, save, fetchProject, discoverProjec
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
+const guardReviewRequest = createChatRequestGuard("review");
 let fetchAvatar;
 
 function filePath(id) {
@@ -85,6 +85,18 @@ async function requestFix(dashboardId, input) {
     });
 }
 
+async function requestHumanReview(dashboardId, input) {
+    return guardReviewRequest(input, async (requestInput, markAttempted) => {
+        const metadata = await session.rpc.tools.getCurrentMetadata();
+        if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
+        const snapshot = await load(dashboardId);
+        snapshot.groups = await discoverProjects();
+        const request = prepareHumanReviewRequest(snapshot, requestInput);
+        markAttempted();
+        return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
+    });
+}
+
 async function startServer(dashboardId) {
     fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
     cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"), (source, options) => {
@@ -102,7 +114,7 @@ async function startServer(dashboardId) {
         directory: () => join(session.workspacePath, "radar-dashboards"),
         load, refresh, githubActivity, readActivity, setAutocomplete,
         requestEstimates, requestFix,
-        lookupReviewer: reviews.lookup, requestReview: reviews.submit,
+        requestHumanReview,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
     });

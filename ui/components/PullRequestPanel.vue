@@ -35,7 +35,6 @@ const columns = computed(() =>
         >#{{ row.id }} · {{ row.title }}</SafeLink
       >
     </div>
-    <ReviewRequestButton :row="row" />
     <div v-if="presentation.conflict" class="pull-request-panel__warning">
       <SignalIcon kind="diff" /><span>Merge conflicts</span>
       <FixButton

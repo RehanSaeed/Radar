@@ -1,194 +1,65 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from "vue";
-import { z } from "zod";
-import { errorMessage, request } from "../client";
-import type { Row } from "../contracts";
-
-type Reviewer = {
-  /** GitHub login verified against the repository. */
-  login: string;
-  /** Stable GitHub account ID. */
-  id: number;
-};
-type Revision = {
-  /** PR URL displayed when opening the dialog. */
-  url: string;
-  /** Recorded PR head shown when opening the dialog. */
-  head: string;
-};
+import { computed } from "vue";
+import { humanReviewAvailable } from "../../provider/review-request.mjs";
+import type { Chat, Row, Snapshot, Tooltip } from "../contracts";
+import { fixOwner } from "../presentation";
+import { useActions } from "../actions";
 const props = defineProps<{
-  /** Selected PR and its last recorded revision. */
+  /** Verified pull request record being rendered. */
   row: Row;
+  /** Discovered conversation associated with this work. */
+  chat: Chat;
+  /** Latest validated snapshot supplying signal order, scope and ownership. */
+  state: Snapshot;
+  /** Stable parent identifier used to keep control IDs unique. */
+  cardId: string;
 }>();
-const id = useId();
-const dialog = ref<HTMLDialogElement>();
-const trigger = ref<HTMLButtonElement>();
-const cancel = ref<HTMLButtonElement>();
-const login = ref("");
-const selected = ref<Reviewer>();
-const result = ref("");
-const busy = ref(false);
-const finished = ref(false);
-const reviewed = ref<Revision>();
-const cancelLabel = computed(() => (finished.value ? "Close" : "Cancel"));
-const available = computed(
-  () =>
-    props.row.scope?.provider === "github" &&
-    !!props.row.scope.account &&
-    !!props.row.head &&
-    !props.row.stale &&
-    props.row.status === "Active",
+const actions = useActions();
+const owner = computed(() => fixOwner(props.state, props.row, props.chat));
+const reason = computed(() =>
+  !actions.messaging
+    ? "This Copilot host does not expose chat messaging."
+    : !owner.value
+      ? "No verified owning chat is available."
+      : !props.row.head
+        ? "Refresh the dashboard to identify the PR revision."
+        : props.row.stale || props.row.checks.reviewers.stale
+          ? "Refresh the dashboard to update reviewer evidence."
+          : actions.busy
+            ? "A request is being submitted."
+            : "",
 );
-const input = () => ({
-  url: reviewed.value?.url,
-  expectedHead: reviewed.value?.head,
-  login: login.value.trim(),
-});
-const open = () => {
-  selected.value = undefined;
-  result.value = "";
-  finished.value = false;
-  login.value = "";
-  reviewed.value = { url: props.row.url, head: props.row.head || "" };
-  dialog.value?.showModal();
-  void nextTick(() => cancel.value?.focus());
+const tip = computed<Tooltip>(() => ({
+  source: "Agent action",
+  title: "Ask agent to request a human review",
+  fields: [
+    ["PR", "#" + String(props.row.id)],
+    [
+      "Associated chat",
+      owner.value?.name || "Unavailable",
+      owner.value ? "green" : "gray",
+    ],
+    [
+      "Request",
+      reason.value || "Use WorkIQ to identify a suitable person",
+      reason.value ? "amber" : "green",
+    ],
+  ],
+  note: "Opens a confirmation with the exact request. The agent must verify the person, current PR and permissions before asking the provider to request a review. The provider may notify the person; submission does not mean the review is complete.",
+}));
+const activate = (button: HTMLButtonElement) => {
+  if (owner.value) actions.requestHumanReview(props.row, owner.value, button);
 };
-const close = () => {
-  if (!busy.value) dialog.value?.close();
-};
-const cancelEvent = (event: Event) => {
-  if (busy.value) event.preventDefault();
-};
-const lookup = async () => {
-  if (busy.value || finished.value) return;
-  selected.value = undefined;
-  busy.value = true;
-  result.value = "Checking the selected account and reviewer...";
-  try {
-    selected.value = await request(
-      "/reviewer-lookup",
-      z.object({ login: z.string(), id: z.number().int().positive() }),
-      "POST",
-      input(),
-    );
-    result.value =
-      "Review the identity and notification below before confirming.";
-  } catch (error) {
-    result.value = errorMessage(error);
-  } finally {
-    busy.value = false;
-  }
-};
-const submit = async () => {
-  if (!selected.value || busy.value || finished.value) return;
-  const revision = reviewed.value;
-  if (
-    !revision ||
-    props.row.url !== revision.url ||
-    props.row.head !== revision.head
-  ) {
-    result.value =
-      "The selected PR changed. Close this dialog and review it again.";
-    finished.value = true;
-    return;
-  }
-  busy.value = true;
-  result.value = "Requesting review through GitHub...";
-  try {
-    const receipt = await request(
-      "/request-review",
-      z.object({ verified: z.literal(true), login: z.string() }),
-      "POST",
-      {
-        ...input(),
-        reviewerId: selected.value.id,
-        requestId: crypto.randomUUID(),
-      },
-    );
-    result.value = `GitHub confirmed the review request for @${receipt.login}. This does not mean the review is complete.`;
-  } catch (error) {
-    result.value =
-      errorMessage(error) +
-      " No automatic retry will be made. Check GitHub before another attempt.";
-  } finally {
-    busy.value = false;
-    finished.value = true;
-  }
-};
-watch(
-  () => [props.row.url, props.row.head],
-  () => {
-    if (dialog.value?.open && !busy.value) dialog.value.close();
-  },
-);
 </script>
 <template>
-  <div class="review-request">
-    <button v-if="available" ref="trigger" type="button" @click="open">
-      Request human review
-    </button>
-    <p v-else class="review-request__unavailable">
-      Human review requests are unavailable for this PR. Use the provider's PR
-      page.
-    </p>
-    <dialog
-      ref="dialog"
-      :aria-labelledby="id + '-title'"
-      :aria-describedby="id + '-description'"
-      @cancel="cancelEvent"
-      @close="trigger?.focus()"
-    >
-      <h2 :id="id + '-title'">Request a human review</h2>
-      <p :id="id + '-description'">
-        PR #{{ row.id }} · {{ row.title }}. GitHub account:
-        {{ row.scope?.account }}. GitHub will notify the selected account.
-        Confirm that it belongs to a person; GitHub user accounts can also
-        represent automation. GitHub may reject requests if the connection lacks
-        permission.
-      </p>
-      <form v-if="!selected && !finished" @submit.prevent="lookup">
-        <label :for="id + '-login'">
-          GitHub username
-          <input
-            :id="id + '-login'"
-            v-model="login"
-            required
-            :disabled="busy"
-          />
-        </label>
-        <button type="submit" :disabled="busy">Find reviewer</button>
-      </form>
-      <p v-if="selected">Selected reviewer: @{{ selected.login }}</p>
-      <p role="status">{{ result }}</p>
-      <div class="review-request__actions">
-        <button ref="cancel" type="button" :disabled="busy" @click="close">
-          {{ cancelLabel }}
-        </button>
-        <button
-          v-if="selected && !finished"
-          type="button"
-          :disabled="busy"
-          @click="submit"
-        >
-          Request review
-        </button>
-      </div>
-    </dialog>
-  </div>
+  <ActionButton
+    v-if="humanReviewAvailable(row)"
+    :id="cardId + '-human-review'"
+    class="review-request-button"
+    :label="'Ask agent to request human review for PR #' + row.id"
+    kind="reviewers"
+    :reason="reason"
+    :tip="tip"
+    @activate="activate"
+  />
 </template>
-<style scoped>
-.review-request {
-  padding: 0 var(--card-inset, 1.375rem) var(--space-4);
-}
-.review-request__unavailable {
-  margin: 0;
-  color: var(--gray);
-  font-size: var(--card-detail-size, 0.75rem);
-}
-.review-request__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-3);
-}
-</style>
