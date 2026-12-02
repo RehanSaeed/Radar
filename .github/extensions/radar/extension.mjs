@@ -21,6 +21,7 @@ import {
 } from "./github-review.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
+import { prepareHumanReviewRequest } from "./review-request.mjs";
 import { createCompletionController, createReadinessPolicyReader } from "./completion.mjs";
 import { createPublishController } from "./publish-controller.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
@@ -63,6 +64,7 @@ const refreshController = createRefreshController(load, save, fetchProject, disc
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
+const guardReviewRequest = createChatRequestGuard("review");
 const guardSummaryRequest = createChatRequestGuard("summary");
 const githubReviewRequester = createGithubReviewRequester(
     (toolName, args) =>
@@ -167,6 +169,18 @@ async function requestFix(dashboardId, input) {
     });
 }
 
+async function requestHumanReview(dashboardId, input) {
+    return guardReviewRequest(input, async (requestInput, markAttempted) => {
+        const metadata = await session.rpc.tools.getCurrentMetadata();
+        if (!metadata.tools?.some(tool => tool.name === "send_session_message")) throw new Error("This Copilot host does not expose chat messaging.");
+        const snapshot = await load(dashboardId);
+        snapshot.groups = await discoverProjects();
+        const request = prepareHumanReviewRequest(snapshot, requestInput);
+        markAttempted();
+        return await deliverChatRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
+    });
+}
+
 async function startServer(dashboardId) {
     cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"), fetchAvatarSource);
     const html = await readFile(new URL("./web/index.html", import.meta.url), "utf8");
@@ -186,8 +200,9 @@ async function startServer(dashboardId) {
         dashboardId, html, estimateMessagingAvailable, githubReviewAvailable,
         syntheticPreview: process.env.RADAR_SYNTHETIC_PREVIEW === "true", filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
-        load, refresh, githubActivity, readActivity, setAutocomplete, completion, publish,
-        requestEstimates, requestFix, requestSummary, requestGithubReview,
+        load, refresh, githubActivity, readActivity, setAutocomplete,
+        completion, publish, requestEstimates, requestFix, requestSummary,
+        requestGithubReview, requestHumanReview,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
     });
