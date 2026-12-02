@@ -651,6 +651,7 @@ try {
         repository: "synthetic",
       },
       commentAuthors: [],
+      reviewers: undefined,
       evidence: { threads: { active: 0, other: 0 } },
       workItemIds: [],
     });
