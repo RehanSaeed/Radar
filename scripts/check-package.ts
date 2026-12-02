@@ -406,7 +406,7 @@ try {
       project: "project",
       repository: "repo",
       prs: [{ id: 1, sessions: [chat] }],
-      workItemIds: [17],
+      workItemIds: [],
     },
     columns,
     rows: [
@@ -505,7 +505,7 @@ try {
                 repository: "repo",
               },
               sessions: [githubChat],
-              workItemIds: [],
+              workItemIds: [17],
               evidence: { reviewers: [], reviewRequestsKnown: true },
               checks: Object.fromEntries(
                 columns.map(([key]) => [

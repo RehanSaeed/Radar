@@ -36,6 +36,24 @@ export function workItemIdentity(item: WorkItem): string {
     );
 }
 
+export function workItemMatchesRow(
+    item: WorkItem,
+    row: Omit<Row, "workItemIds"> & { workItemIds?: number[] },
+): boolean {
+    return (
+        row.workItemIds?.includes(item.id) === true &&
+        (!item.scope ||
+            !row.scope ||
+            (organizationKey(item.scope) === organizationKey(row.scope) &&
+                providerKey(item.scope) === providerKey(row.scope) &&
+                (row.scope.provider !== "github" ||
+                    (item.scope.repository.toLowerCase() ===
+                        row.scope.repository.toLowerCase() &&
+                        item.scope.account?.toLowerCase() ===
+                            row.scope.account?.toLowerCase()))))
+    );
+}
+
 export function linkedChatWorkItems(
     rows: (Omit<Row, "workItemIds"> & { workItemIds?: number[] })[],
     items: WorkItem[],
@@ -44,19 +62,7 @@ export function linkedChatWorkItems(
         [...new Set(row.workItemIds || [])].map(
             (id) =>
                 items.find(
-                    (item) =>
-                        item.id === id &&
-                        (!item.scope ||
-                            !row.scope ||
-                            (organizationKey(item.scope) ===
-                                organizationKey(row.scope) &&
-                                providerKey(item.scope) ===
-                                    providerKey(row.scope) &&
-                                (row.scope.provider !== "github" ||
-                                    (item.scope.repository.toLowerCase() ===
-                                        row.scope.repository.toLowerCase() &&
-                                        item.scope.account?.toLowerCase() ===
-                                            row.scope.account?.toLowerCase())))),
+                    (item) => item.id === id && workItemMatchesRow(item, row),
                 ) || { id, scope: row.scope },
         ),
     );
