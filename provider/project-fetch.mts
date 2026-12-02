@@ -55,6 +55,7 @@ const buildSchema = z.looseObject({
     url: z.string(),
 });
 const evidenceSchema = z.looseObject({
+    requiredPoliciesPassed: z.optional(z.boolean()),
     events: z.nullish(z.array(eventSchema)),
     threads: z.nullish(
         z.looseObject({ active: z.number(), other: z.number() }),
