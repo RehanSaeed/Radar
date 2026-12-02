@@ -28,6 +28,7 @@ declare module 'vue' {
     PortfolioChart: typeof import('./components/PortfolioChart.vue')['default']
     ProgressMark: typeof import('./components/ProgressMark.vue')['default']
     ProjectActivity: typeof import('./components/ProjectActivity.vue')['default']
+    PublishButton: typeof import('./components/PublishButton.vue')['default']
     PullRequestPanel: typeof import('./components/PullRequestPanel.vue')['default']
     PullRequestTabs: typeof import('./components/PullRequestTabs.vue')['default']
     RadarNavigation: typeof import('./components/RadarNavigation.vue')['default']
