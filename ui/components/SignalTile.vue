@@ -40,7 +40,6 @@ const hasControl = computed(
       statusClass(evidence.check.color),
       {
         'signal-tile--has-control': hasControl,
-        'signal-tile--github': row.scope?.provider === 'github',
       },
     ]"
     :data-signal="signal"
@@ -118,14 +117,6 @@ const hasControl = computed(
   display: flex;
   flex-direction: column;
   position: relative;
-}
-.signal-tile--github {
-  border: 1px solid var(--line);
-  border-radius: 0.375rem;
-  background: var(--surface);
-}
-.signal-tile--github .signal-tile__status {
-  color: var(--status);
 }
 .signal-tile__details {
   flex: 1;

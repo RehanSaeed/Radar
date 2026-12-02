@@ -31,7 +31,7 @@ it("GitHub cards explain unavailable issue links without claiming no links", () 
   expect(card.text()).not.toContain("No directly linked work items");
 });
 
-it("updates the PR section styling when selecting a provider without guessing from its URL", async () => {
+it("updates the provider icon and badge when selecting a PR without guessing from its URL", async () => {
   const scope = {
     organization: "example",
     project: "repo",
@@ -76,27 +76,32 @@ it("updates the PR section styling when selecting a provider without guessing fr
   expect(card.get(".pull-request-panel").classes()).not.toContain(
     "pull-request-panel--github",
   );
-  expect(card.find(".signal-tile--github").exists()).toBe(false);
+  expect(
+    card.get(".pull-request-panel__provider-icon").attributes("aria-label"),
+  ).toBe("Azure DevOps");
   await tabs[1].trigger("click");
   expect(badge()).toBe("Open");
   expect(card.get(".pull-request-panel").classes()).toContain(
     "pull-request-panel--github",
   );
-  expect(card.findAll(".signal-tile--github")).toHaveLength(
-    card.findAll(".signal-tile").length,
-  );
+  expect(
+    card.get(".pull-request-panel__provider-icon").attributes("aria-label"),
+  ).toBe("GitHub");
   for (const index of [2, 3]) {
     await tabs[index].trigger("click");
     expect(badge()).toBe("Active");
     expect(card.get(".pull-request-panel").classes()).not.toContain(
       "pull-request-panel--github",
     );
-    expect(card.find(".signal-tile--github").exists()).toBe(false);
+    expect(card.find(".pull-request-panel__provider-icon").exists()).toBe(
+      false,
+    );
   }
   await tabs[4].trigger("click");
   expect(badge()).toBe("Active");
-  expect(card.find(".signal-tile--github").exists()).toBe(false);
-  expect(card.find(".pull-request-panel__provider").exists()).toBe(false);
+  expect(
+    card.get(".pull-request-panel__provider-icon").attributes("aria-label"),
+  ).toBe("Azure DevOps");
   expect(card.classes()).not.toContain("chat-card--github");
 });
 

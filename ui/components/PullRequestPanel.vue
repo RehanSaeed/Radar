@@ -16,6 +16,11 @@ const presentation = computed(() =>
   prPresentation(props.row.status, props.row.mergeStatus),
 );
 const github = computed(() => props.row.scope?.provider === "github");
+const azureDevops = computed(
+  () =>
+    props.row.scope?.provider === "azure-devops" ||
+    props.row.scope?.provider === "ado",
+);
 const statusLabel = computed(() => {
   if (!github.value) return presentation.value.label;
   switch (presentation.value.tone) {
@@ -43,6 +48,33 @@ const columns = computed(() =>
     :class="{ 'pull-request-panel--github': github }"
   >
     <div class="pull-request-panel__title">
+      <svg
+        v-if="github"
+        class="pull-request-panel__provider-icon"
+        viewBox="0 0 16 16"
+        role="img"
+        aria-label="GitHub"
+      >
+        <title>GitHub</title>
+        <circle cx="8" cy="8" r="7" fill="currentColor" />
+        <path
+          class="pull-request-panel__provider-cutout"
+          d="M4.3 7 4 4.2l2.4 1.1a7 7 0 0 1 3.2 0L12 4.2 11.7 7c.5.6.7 1.2.7 2 0 2-1.6 3.2-4.4 3.2S3.6 11 3.6 9c0-.8.2-1.4.7-2Z"
+        />
+      </svg>
+      <svg
+        v-else-if="azureDevops"
+        class="pull-request-panel__provider-icon"
+        viewBox="0 0 16 16"
+        role="img"
+        aria-label="Azure DevOps"
+      >
+        <title>Azure DevOps</title>
+        <path
+          d="M2 5 6 3V1l7 3v8l-4 3-5-2v-2l5 1V5L3 7v4l-1-1Z"
+          fill="currentColor"
+        />
+      </svg>
       <span
         class="pull-request-panel__badge"
         :class="'pull-request-panel__badge--' + presentation.tone"
@@ -83,20 +115,6 @@ const columns = computed(() =>
 .pull-request-panel {
   container-type: inline-size;
 }
-.pull-request-panel--github {
-  --green: #1a7f37;
-  --amber: #9a6700;
-  --red: #cf222e;
-  --gray: #59636e;
-}
-@media (prefers-color-scheme: dark) {
-  .pull-request-panel--github {
-    --green: #3fb950;
-    --amber: #e3b341;
-    --red: #ff7b72;
-    --gray: #9198a1;
-  }
-}
 .pull-request-panel__title {
   display: flex;
   flex-wrap: wrap;
@@ -117,8 +135,20 @@ const columns = computed(() =>
 .pull-request-panel__link:hover {
   text-decoration: underline;
 }
-.pull-request-panel--github .pull-request-panel__link {
-  color: var(--refresh-accent);
+.pull-request-panel__provider-icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex: none;
+  color: var(--canvas-text);
+  align-self: center;
+}
+.pull-request-panel__provider-cutout {
+  fill: var(--canvas-background);
+}
+@media (forced-colors: active) {
+  .pull-request-panel__provider-cutout {
+    fill: Canvas;
+  }
 }
 .pull-request-panel--github .pull-request-panel__badge {
   font-family: var(--font-sans, system-ui, sans-serif);
@@ -175,13 +205,6 @@ const columns = computed(() =>
   block-size: 0.625rem;
   background: var(--surface);
 }
-.pull-request-panel--github .pull-request-panel__meter {
-  inline-size: calc(100% - 2 * var(--card-inset, 1.375rem));
-  block-size: 0.5rem;
-  margin: 0 var(--card-inset, 1.375rem) var(--space-4);
-  overflow: hidden;
-  border-radius: 0.375rem;
-}
 .pull-request-panel__checks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -189,12 +212,6 @@ const columns = computed(() =>
   background: var(--line);
   border-block-start: 1px solid var(--line);
   border-block-end: 1px solid var(--line);
-}
-.pull-request-panel--github .pull-request-panel__checks {
-  gap: var(--space-2);
-  margin: 0 var(--card-inset, 1.375rem) var(--space-4);
-  border: 0;
-  background: transparent;
 }
 .pull-request-panel__check:last-child:nth-child(odd) {
   grid-column: 1 / -1;

@@ -953,7 +953,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           await page.locator(".pull-request-panel--github").count(),
           1,
         );
-        assert.ok((await page.locator(".signal-tile--github").count()) > 0);
+        assert.equal(
+          await page
+            .locator(".pull-request-panel__provider-icon")
+            .getAttribute("aria-label"),
+          "GitHub",
+        );
         assert.match(
           await page
             .locator('[data-signal="build"] .signal-tile__status')
