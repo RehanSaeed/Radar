@@ -1407,6 +1407,53 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(opened.url);
       assert.equal(await page.title(), "GitHub Copilot Radar");
+      const projectToggle = page
+        .locator(".conversation-list__group-toggle")
+        .first();
+      const chatToggle = page.locator(".chat-card__collapse").first();
+      await chatToggle.waitFor();
+      const chatSaved = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await chatToggle.click();
+      await chatSaved;
+      const projectSaved = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await projectToggle.click();
+      await projectSaved;
+      await page.reload();
+      await projectToggle.waitFor();
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector(".conversation-list__group-toggle")
+            ?.getAttribute("aria-expanded") === "false",
+      );
+      const projectRestored = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await projectToggle.click();
+      await projectRestored;
+      await chatToggle.waitFor();
+      assert.equal(await chatToggle.getAttribute("aria-expanded"), "false");
+      const chatRestored = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await chatToggle.click();
+      await chatRestored;
       await page
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })
