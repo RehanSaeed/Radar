@@ -357,19 +357,36 @@ try {
         title: "Synthetic change",
         url: "https://example.test/pr/1",
         status: "Active",
-        mergeStatus: "conflicts",
-        head: "synthetic-revision",
+        mergeStatus: preview ? "succeeded" : "conflicts",
+        head: "a".repeat(40),
+        ...(preview
+          ? {
+              scope: {
+                provider: "azure-devops",
+                organization: "synthetic",
+                project: "Synthetic project",
+                repository: "synthetic",
+              },
+            }
+          : {}),
         sessions: [chat],
         workItemIds: preview ? [1, 2, 3] : [1],
-        commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
-        evidence: { threads: { active: 1, other: 0 } },
+        commentAuthors: preview
+          ? []
+          : [{ name: "Synthetic reviewer", count: 2 }],
+        evidence: { threads: { active: preview ? 0 : 1, other: 0 } },
         checks: Object.fromEntries(
           columns.map(([key]) => [
             key,
             {
-              color: key === "build" || key === "comments" ? "red" : "green",
-              text:
-                key === "build"
+              color: preview
+                ? "green"
+                : key === "build" || key === "comments"
+                  ? "red"
+                  : "green",
+              text: preview
+                ? "Verified"
+                : key === "build"
                   ? "1 failed"
                   : key === "comments"
                     ? "2 active comments"
@@ -1223,6 +1240,97 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await assertCount(page.locator("dialog"), 0);
+      const completionPage = await browser.newPage({
+        viewport: { width: 1280, height: 900 },
+      });
+      try {
+        const writes: string[] = [];
+        await completionPage.route("**/completion/prepare", (route) => {
+          writes.push("prepare");
+          return route.fulfill({
+            json: {
+              requestId: "11111111-1111-4111-8111-111111111111",
+              identity: "Synthetic user",
+              organization: "synthetic",
+              project: "project",
+              repository: "repo",
+              strategy: "squash",
+              title: "Synthetic change",
+              id: 1,
+              source: "refs/heads/source",
+              target: "refs/heads/target",
+              head: "a".repeat(40),
+            },
+          });
+        });
+        await completionPage.route("**/completion/complete", (route) => {
+          writes.push("complete");
+          return route.fulfill({ json: { status: "completed" } });
+        });
+        await completionPage.route("**/state", (route) =>
+          route.fulfill({
+            json: {
+              ...syntheticSnapshot,
+              rows: syntheticSnapshot.rows.map((row) => ({
+                ...row,
+                mergeStatus: "succeeded",
+                checks: Object.fromEntries(
+                  Object.entries(row.checks).map(([key, check]) => [
+                    key,
+                    { ...check, color: "green", text: "Verified" },
+                  ]),
+                ),
+              })),
+            },
+          }),
+        );
+        await completionPage.goto(opened.url);
+        const completion = completionPage.getByRole("button", {
+          name: "Complete PR #1",
+        });
+        await completion.waitFor();
+        assert.equal(await completion.isEnabled(), true);
+        const title = completionPage.locator(".pull-request-panel__title");
+        const titleBounds = await title.boundingBox();
+        const buttonBounds = await completion.boundingBox();
+        assert.ok(titleBounds && buttonBounds);
+        assert.ok(
+          Math.abs(
+            titleBounds.x +
+              titleBounds.width -
+              buttonBounds.x -
+              buttonBounds.width,
+          ) < 24,
+          "Completion is right-aligned with the PR title",
+        );
+        await completion.click();
+        assert.match(
+          await completionPage.getByRole("dialog").innerText(),
+          /Synthetic user/,
+        );
+        assert.deepEqual(writes, ["prepare"]);
+        await completionPage
+          .getByRole("button", { name: "Complete PR", exact: true })
+          .click();
+        assert.match(
+          await completionPage.getByRole("dialog").innerText(),
+          /reports this PR completed/,
+        );
+        assert.deepEqual(writes, ["prepare", "complete"]);
+        await completionPage
+          .getByRole("button", { name: "Close", exact: true })
+          .click();
+        await completionPage.setViewportSize({ width: 320, height: 900 });
+        assert.equal(
+          await completionPage.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+          true,
+          "The completion title row reflows on a narrow screen",
+        );
+      } finally {
+        await completionPage.close();
+      }
       await page.evaluate(() => {
         window.scrollTo({ top: 0, behavior: "instant" });
       });
