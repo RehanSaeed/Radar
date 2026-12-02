@@ -623,6 +623,11 @@ try {
                 name: "Synthetic unlinked chat",
                 url: "ghapp://session/unlinked",
               },
+              ...Array.from({ length: 4 }, (_, index) => ({
+                id: `masonry-preview-${String(index)}`,
+                name: `Synthetic layout chat ${String(index + 1)}`,
+                url: `ghapp://session/masonry-preview-${String(index)}`,
+              })),
             ]
           : [chat],
       },
