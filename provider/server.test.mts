@@ -34,6 +34,8 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         publish,
         requestEstimates: () => Promise.resolve({}),
         requestFix: () => Promise.resolve({}),
+        requestSummary: (id, input) =>
+            Promise.resolve({ id, request: input, status: "submitted" }),
         avatarRequest: () => Promise.resolve(),
         cachedAvatar,
         pending: new Map(),
@@ -108,6 +110,21 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             body: JSON.stringify({ autoRefreshEnabled: false, extra: true }),
         });
         expect(invalid.status).toBe(500);
+        const summary = await fetch(new URL("request-summary", entry.url), {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+                chatUrl: "ghapp://session/synthetic",
+                expectedPrompt: "Report only",
+                requestId: "11111111-1111-1111-1111-111111111111",
+            }),
+        });
+        expect(summary.status).toBe(200);
+        expect(await summary.json()).toMatchObject({
+            id: "dashboard",
+            request: { expectedPrompt: "Report only" },
+            status: "submitted",
+        });
         const allowed = await fetch(
             new URL("avatar?url=" + encodeURIComponent(source), entry.url),
             { headers },
