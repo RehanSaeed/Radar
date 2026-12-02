@@ -44,6 +44,7 @@ const canPublish = computed(
         :href="row.url"
         >#{{ row.id }} · {{ row.title }}</SafeLink
       >
+      <CopyPrLinkButton :key="row.url" :url="row.url" />
       <PublishButton
         v-if="canPublish"
         class="pull-request-panel__publish"
@@ -82,6 +83,7 @@ const canPublish = computed(
 }
 .pull-request-panel__title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-2);
   padding-inline: var(--card-inset, 1.375rem);

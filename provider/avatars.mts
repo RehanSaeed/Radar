@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
+import {
+    commentAvatarThread,
+    type CommentAvatarReference,
+} from "./evidence.mjs";
 
 const execute = promisify(execFile);
 const tokenSchema = z.object({
@@ -22,9 +26,11 @@ const processErrorSchema = z.object({
     signal: z.string().nullish(),
     stderr: z.string().optional(),
 });
+const threadPageSchema = z.object({ value: z.array(z.unknown()) });
 type Token = z.infer<typeof tokenSchema>;
 type CachedImage = z.infer<typeof cacheSchema>;
 type FetchImage = (source: string, options?: RequestInit) => Promise<Response>;
+class AvatarMetadataSizeError extends Error {}
 
 function fetchAvatarImage(source: string, options: RequestInit = {}) {
     const timeout = AbortSignal.timeout(8000);
@@ -187,6 +193,88 @@ export function avatarUrl(value: string) {
     return url.href;
 }
 
+async function readResponseBytes(
+    body: ReadableStream<Uint8Array>,
+    maximum: number,
+    failure: Error,
+) {
+    const reader = body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+        for (;;) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            size += chunk.value.length;
+            if (size > maximum) {
+                await reader.cancel();
+                throw failure;
+            }
+            chunks.push(chunk.value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+    return Buffer.concat(chunks);
+}
+
+async function readAvatarMetadata(source: string, fetchImage: FetchImage) {
+    const response = await fetchImage(avatarUrl(source), {
+        redirect: "manual",
+        headers: { Accept: "application/json" },
+    });
+    const type = response.headers.get("content-type")?.split(";")[0].trim();
+    if (!response.ok || type !== "application/json") {
+        await response.body?.cancel();
+        throw new Error(
+            `Comment photo metadata returned HTTP ${String(response.status)} (${type || "missing content type"}). An authenticated Azure DevOps connection is required.`,
+        );
+    }
+    if (!response.body)
+        throw new Error("Comment photo metadata has no response body.");
+    const bytes = await readResponseBytes(
+        response.body,
+        2097152,
+        new AvatarMetadataSizeError("Comment photo metadata exceeds 2 MiB."),
+    );
+    return JSON.parse(bytes.toString("utf8")) as unknown;
+}
+
+export async function readAvatarThreads(
+    source: string,
+    fetchImage: FetchImage,
+    references: CommentAvatarReference[] = [],
+) {
+    try {
+        return threadPageSchema.parse(
+            await readAvatarMetadata(source, fetchImage),
+        ).value;
+    } catch (error) {
+        if (!(error instanceof AvatarMetadataSizeError) || !references.length)
+            throw error;
+    }
+    const threads = [];
+    for (const reference of references) {
+        if (
+            ![reference.threadId, reference.commentId].every((id) =>
+                /^\d+$/.test(id),
+            )
+        )
+            throw new Error(
+                "Comment photo metadata requires numeric thread/comment identifiers.",
+            );
+        const url = new URL(source);
+        url.pathname += `/${encodeURIComponent(reference.threadId)}/comments/${encodeURIComponent(reference.commentId)}`;
+        threads.push(
+            commentAvatarThread(
+                reference,
+                await readAvatarMetadata(url.href, fetchImage),
+            ),
+        );
+    }
+    return threads;
+}
+
 export function createAvatarCache(
     directory: string,
     fetchImage: FetchImage = fetchAvatarImage,
@@ -235,7 +323,9 @@ export function createAvatarCache(
         await mkdir(directory, { recursive: true });
         const response = await fetchImage(source, {
             redirect: "manual",
-            headers: { Accept: "image/png,image/jpeg,image/webp,image/gif" },
+            headers: {
+                Accept: "image/png,image/jpeg,image/webp,image/gif,image/svg+xml",
+            },
         });
         const type = response.headers
             .get("content-type")
@@ -266,24 +356,11 @@ export function createAvatarCache(
         }
         if (!response.body)
             throw new Error("Avatar response has no image body.");
-        const reader = response.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let size = 0;
-        try {
-            for (;;) {
-                const chunk = await reader.read();
-                if (chunk.done) break;
-                size += chunk.value.length;
-                if (size > 524288) {
-                    await reader.cancel();
-                    throw new Error("Avatar image exceeds 512 KiB.");
-                }
-                chunks.push(chunk.value);
-            }
-        } finally {
-            reader.releaseLock();
-        }
-        const bytes = Buffer.concat(chunks);
+        const bytes = await readResponseBytes(
+            response.body,
+            524288,
+            new Error("Avatar image exceeds 512 KiB."),
+        );
         if (!validate(bytes))
             throw new Error("Avatar response is not a valid image.");
         const cached = {
