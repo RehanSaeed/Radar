@@ -1331,6 +1331,67 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .filter({ hasText: /^Working$/ })
         .first()
         .waitFor();
+      const workingCard = lifecyclePage
+        .locator(".chat-card")
+        .filter({ has: lifecyclePage.getByText("Working", { exact: true }) })
+        .first();
+      const indicator = await workingCard
+        .locator(".chat-card__heading")
+        .getByRole("progressbar")
+        .boundingBox();
+      const titleLink = await workingCard
+        .locator(".chat-card__heading .chat-card__link")
+        .boundingBox();
+      const subtitle = await workingCard
+        .locator(".chat-card__subtitle")
+        .boundingBox();
+      const action = await workingCard
+        .locator(".chat-card__summary-action")
+        .boundingBox();
+      assert.ok(indicator && titleLink && subtitle && action);
+      assert.ok(
+        Math.abs(
+          indicator.y +
+            indicator.height / 2 -
+            (titleLink.y + titleLink.height / 2),
+        ) < 1,
+        "Activity indicator and chat title must be vertically centered",
+      );
+      assert.ok(
+        Math.abs(
+          subtitle.y + subtitle.height / 2 - (action.y + action.height / 2),
+        ) < 1 && action.x > subtitle.x + subtitle.width,
+        "Activity text and agent action must share a row, with the action on the right",
+      );
+      assert.ok(subtitle.y - (titleLink.y + titleLink.height) < 12);
+      for (const selector of [
+        ".conversation-list__group-link",
+        ".chat-card__heading .chat-card__link",
+        ".pull-request-panel__link",
+      ]) {
+        const link = lifecyclePage.locator(selector).first();
+        await link.hover();
+        assert.equal(
+          await link.evaluate(
+            (element) => getComputedStyle(element).textDecorationLine,
+          ),
+          "none",
+          `${selector} must not be underlined on hover`,
+        );
+      }
+      const chatTitleSize = await lifecyclePage
+        .locator(".chat-card__heading")
+        .first()
+        .evaluate((element) =>
+          Number.parseFloat(getComputedStyle(element).fontSize),
+        );
+      const rootSize = await lifecyclePage.evaluate(() =>
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      );
+      assert.ok(
+        chatTitleSize > rootSize,
+        "Chat titles must be larger than 1rem",
+      );
       assert.equal(
         await lifecyclePage
           .getByRole("alert")

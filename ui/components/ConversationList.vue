@@ -298,7 +298,4 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   color: inherit;
   text-decoration: none;
 }
-.conversation-list__group-link:hover {
-  text-decoration: underline;
-}
 </style>
