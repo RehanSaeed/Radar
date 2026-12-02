@@ -9,6 +9,30 @@ import { provided } from "../test/component-test-setup";
 import type { Row } from "../contracts";
 afterEach(() => vi.unstubAllGlobals());
 
+it.each([
+  ["Active", "Open"],
+  ["Completed", "Merged"],
+  ["Abandoned", "Closed"],
+  ["Draft", "Draft"],
+  ["Unavailable", "Unavailable"],
+])("shows the GitHub state label for %s", (status, label) => {
+  const record = row({
+    status,
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+  });
+  const data = snapshot({ rows: [record] });
+  const panel = mount(PullRequestPanel, {
+    ...provided(data),
+    props: { row: record, chat, state: data },
+  });
+  expect(panel.get(".pull-request-panel__badge").text()).toBe(label);
+});
+
 it("PR panels own unique evidence controls and preserve open details across row refreshes", async () => {
   const data = snapshot();
   const current = ref(row({ mergeStatus: "conflicts" }));

@@ -61,6 +61,7 @@ test("a rotating refresh requests only the selected PR and retains other PRs and
                 z.object({
                     observedAt: z.string().optional(),
                     title: z.string(),
+                    scope: z.object({ provider: z.literal("azure-devops") }),
                 }),
             ),
             workItems: z.array(z.object({ id: z.number() })),
@@ -94,6 +95,10 @@ test("a rotating refresh requests only the selected PR and retains other PRs and
     );
     assert.equal(workItemReads, 0);
     assert.equal(result.rows.length, 2);
+    expect(result.rows.map((row) => row.scope.provider)).toEqual([
+        "azure-devops",
+        "azure-devops",
+    ]);
     assert.equal(result.rows[0].observedAt, previous.rows[0].observedAt);
     assert.equal(result.rows[1].title, "Updated PR");
     assert.equal(result.workItems[0].id, 10);

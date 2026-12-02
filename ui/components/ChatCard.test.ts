@@ -31,6 +31,80 @@ it("GitHub cards explain unavailable issue links without claiming no links", () 
   expect(card.text()).not.toContain("No directly linked work items");
 });
 
+it("updates the provider icon and badge when selecting a PR without guessing from its URL", async () => {
+  const scope = {
+    organization: "example",
+    project: "repo",
+    repository: "repo",
+  };
+  const prs = [
+    row({ scope: { ...scope, provider: "azure-devops" } }),
+    row({
+      id: 2,
+      url: "https://example.test/pr/2",
+      scope: { ...scope, provider: "github" },
+    }),
+    row({
+      id: 3,
+      url: "https://github.com/example/repo/pull/3",
+      scope,
+    }),
+    row({
+      id: 4,
+      url: "https://example.test/pr/4",
+      scope: { ...scope, provider: "other" },
+    }),
+    row({
+      id: 5,
+      url: "https://example.test/pr/5",
+      scope: { ...scope, provider: "ado" },
+    }),
+  ];
+  const data = snapshot({ rows: prs });
+  const card = mount(ChatCard, {
+    ...provided(data),
+    props: {
+      card: { groupId: "project", chat, chats: [chat], prs },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+  });
+  const badge = () => card.get(".pull-request-panel__badge").text();
+  const tabs = card.findAll('[role="tab"]');
+  expect(badge()).toBe("Active");
+  expect(card.get(".pull-request-panel").classes()).not.toContain(
+    "pull-request-panel--github",
+  );
+  expect(
+    card.get(".pull-request-panel__provider-icon").attributes("aria-label"),
+  ).toBe("Azure DevOps");
+  await tabs[1].trigger("click");
+  expect(badge()).toBe("Open");
+  expect(card.get(".pull-request-panel").classes()).toContain(
+    "pull-request-panel--github",
+  );
+  expect(
+    card.get(".pull-request-panel__provider-icon").attributes("aria-label"),
+  ).toBe("GitHub");
+  for (const index of [2, 3]) {
+    await tabs[index].trigger("click");
+    expect(badge()).toBe("Active");
+    expect(card.get(".pull-request-panel").classes()).not.toContain(
+      "pull-request-panel--github",
+    );
+    expect(card.find(".pull-request-panel__provider-icon").exists()).toBe(
+      false,
+    );
+  }
+  await tabs[4].trigger("click");
+  expect(badge()).toBe("Active");
+  expect(
+    card.get(".pull-request-panel__provider-icon").attributes("aria-label"),
+  ).toBe("Azure DevOps");
+  expect(card.classes()).not.toContain("chat-card--github");
+});
+
 it("offers a compact report action below the title without an unavailable-reply message", async () => {
   const data = snapshot();
   const { actions, global } = provided(data);
