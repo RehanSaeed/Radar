@@ -100,29 +100,38 @@ const select = (day: Day, event: MouseEvent) => {
 .activity-calendar__grid {
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(7, 0.875rem);
-  grid-auto-columns: 0.875rem;
+  grid-template-rows: repeat(7, var(--target-size-min));
+  grid-auto-columns: var(--target-size-min);
   gap: var(--space-1);
   inline-size: max-content;
 }
 .activity-calendar__day {
+  display: grid;
+  place-items: center;
   padding: 0;
+  inline-size: var(--target-size-min);
+  block-size: var(--target-size-min);
+  border: 0;
+  background: transparent;
+}
+.activity-calendar__day::before {
+  content: "";
   border-radius: 0.1875rem;
   inline-size: 0.875rem;
   block-size: 0.875rem;
   border: 1px solid #1f23281a;
   background: var(--surface);
 }
-.activity-calendar__day[data-level="1"] {
+.activity-calendar__day[data-level="1"]::before {
   background: #aceebb;
 }
-.activity-calendar__day[data-level="2"] {
+.activity-calendar__day[data-level="2"]::before {
   background: #4ac26b;
 }
-.activity-calendar__day[data-level="3"] {
+.activity-calendar__day[data-level="3"]::before {
   background: #2da44e;
 }
-.activity-calendar__day[data-level="4"] {
+.activity-calendar__day[data-level="4"]::before {
   background: #116329;
 }
 .activity-calendar__day[aria-pressed="true"] {
@@ -137,6 +146,10 @@ const select = (day: Day, event: MouseEvent) => {
   font-size: 0.6875rem;
   color: var(--gray);
 }
+.activity-calendar__calendar-key .activity-calendar__day {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
 .activity-calendar {
   border: 1px solid var(--line);
   border-radius: 0.375rem;
@@ -146,7 +159,7 @@ const select = (day: Day, event: MouseEvent) => {
 .activity-calendar__calendar-months {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1.125rem;
+  grid-auto-columns: calc(var(--target-size-min) + var(--space-1));
   block-size: 1.5rem;
   padding-inline-start: 1.875rem;
   font-size: 0.6875rem;
@@ -158,7 +171,8 @@ const select = (day: Day, event: MouseEvent) => {
 }
 .activity-calendar__calendar-weekdays {
   display: grid;
-  grid-template-rows: repeat(7, 0.875rem);
+  grid-template-rows: repeat(7, var(--target-size-min));
+  align-items: center;
   gap: var(--space-1);
   font-size: 0.625rem;
   color: var(--gray);

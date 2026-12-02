@@ -63,6 +63,8 @@ const toggle = (groupId: string, event: Event) => {
 }
 .group-selector__option {
   display: inline-flex;
+  min-inline-size: var(--target-size-min);
+  min-block-size: var(--target-size-min);
   align-items: center;
   gap: var(--space-2);
   padding: 0.375rem 0.625rem;
