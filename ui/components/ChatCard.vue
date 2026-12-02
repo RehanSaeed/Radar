@@ -264,7 +264,8 @@ const requestSummary = (button: HTMLButtonElement) => {
   block-size: 1.75rem;
   flex: none;
   display: grid;
-  place-items: center;
+  align-items: center;
+  justify-items: start;
   padding: 0;
   border: 0;
   border-radius: 0.25rem;

@@ -1364,6 +1364,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         "Activity text and agent action must share a row, with the action on the right",
       );
       assert.ok(subtitle.y - (titleLink.y + titleLink.height) < 12);
+      const toggleAlignment = await workingCard.evaluate((card) => {
+        const toggle = card.querySelector(".chat-card__collapse");
+        const divider = card.querySelector(".chat-card__pr-divider");
+        if (!toggle?.firstChild || !divider)
+          throw new Error("Missing card content");
+        const range = document.createRange();
+        range.selectNodeContents(toggle);
+        const glyph = range.getBoundingClientRect();
+        return {
+          glyphLeft: glyph.left,
+          contentLeft: divider.getBoundingClientRect().left,
+        };
+      });
+      assert.ok(
+        Math.abs(toggleAlignment.glyphLeft - toggleAlignment.contentLeft) < 1,
+        "Collapse toggle glyph must align with the content below",
+      );
       for (const selector of [
         ".conversation-list__group-link",
         ".chat-card__heading .chat-card__link",
