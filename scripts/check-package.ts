@@ -355,11 +355,23 @@ try {
       {
         id: 1,
         title: "Synthetic change",
-        url: "https://example.test/pr/1",
+        url: preview
+          ? "https://github.com/synthetic/repo/pull/42"
+          : "https://example.test/pr/1",
         status: "Active",
         mergeStatus: "conflicts",
         head: "synthetic-revision",
         sessions: [chat],
+        ...(preview
+          ? {
+              scope: {
+                provider: "github",
+                organization: "synthetic",
+                project: "repo",
+                repository: "repo",
+              },
+            }
+          : {}),
         workItemIds: preview ? [1, 2, 3] : [1],
         commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
         evidence: { threads: { active: 1, other: 0 } },
@@ -375,6 +387,11 @@ try {
                     ? "2 active comments"
                     : "Verified",
               detail: "Synthetic evidence",
+              ...(preview && key === "build"
+                ? {
+                    url: "https://github.com/synthetic/repo/actions/runs/10/job/2",
+                  }
+                : {}),
             },
           ]),
         ),
@@ -467,9 +484,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
       if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
       if (args.method === "get_status") return {structuredContent:{sha:"a".repeat(40),state:"pending",total_count:0,statuses:[]}};
-      if (args.method === "get_check_runs") return {structuredContent:{total_count:1,check_runs:[{id:1,name:"Synthetic build",status:"completed",conclusion:"success"}]}};
+      if (args.method === "get_check_runs") return {structuredContent:{total_count:2,check_runs:[{id:1,name:"Synthetic build",status:"completed",conclusion:"success"},{id:2,name:"Synthetic failed job",status:"completed",conclusion:"failure",html_url:"https://github.com/synthetic/repo/actions/runs/10/job/2"}]}};
       if (args.method === "get_reviews") return {structuredContent:[{user:{login:"synthetic-reviewer"},state:"APPROVED",commit_id:"a".repeat(40)}]};
-      if (args.method === "get_review_comments") return {structuredContent:{pageInfo:{hasNextPage:false},review_threads:[{is_resolved:false,total_count:2}]}};
+      if (args.method === "get_review_comments") return {structuredContent:{pageInfo:{hasNextPage:false},review_threads:[{is_resolved:false,total_count:2,comments:[{path:"synthetic/example.ts",html_url:"https://github.com/synthetic/repo/pull/42#discussion_r123"}]}]}};
     }
     return denied();
   }
@@ -835,7 +852,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           await page
             .locator('[data-signal="build"] .signal-tile__status')
             .innerText(),
-          /1 check passed/,
+          /Checks failing/,
         );
         assert.match(
           await page
@@ -848,6 +865,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .locator('[data-signal="comments"] .signal-tile__status')
             .innerText(),
           /2 active comments/,
+        );
+        assert.equal(
+          await page
+            .locator('[data-signal="build"] summary')
+            .getByRole("link", {
+              name: "Open evidence source for Build status",
+            })
+            .getAttribute("href"),
+          "https://github.com/synthetic/repo/actions/runs/10/job/2",
         );
         await page
           .getByText("Linked GitHub issues are not exposed by this connector", {
