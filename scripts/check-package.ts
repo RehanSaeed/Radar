@@ -1372,14 +1372,22 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const range = document.createRange();
         range.selectNodeContents(toggle);
         const glyph = range.getBoundingClientRect();
+        const button = toggle.getBoundingClientRect();
         return {
           glyphLeft: glyph.left,
+          glyphCenter: glyph.left + glyph.width / 2,
+          buttonCenter: button.left + button.width / 2,
           contentLeft: divider.getBoundingClientRect().left,
         };
       });
       assert.ok(
         Math.abs(toggleAlignment.glyphLeft - toggleAlignment.contentLeft) < 1,
         "Collapse toggle glyph must align with the content below",
+      );
+      assert.ok(
+        Math.abs(toggleAlignment.glyphCenter - toggleAlignment.buttonCenter) <
+          1,
+        "Collapse toggle glyph must be centered inside its button",
       );
       for (const selector of [
         ".conversation-list__group-link",
