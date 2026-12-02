@@ -18,6 +18,7 @@
         class="pull-request-panel__publish"
         :row="row"
       />
+      <CompletionButton v-if="!canPublish" :row="row" :columns="columns" />
     </div>
     <div v-if="presentation.conflict" class="pull-request-panel__warning">
       <SignalIcon kind="diff" /><span>Merge conflicts</span>
@@ -88,7 +89,7 @@ const canPublish = computed(
 .pull-request-panel__title {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: start;
   gap: var(--space-2);
   padding-inline: var(--card-inset, 1.375rem);
   margin-block-end: var(--space-4);
@@ -96,6 +97,7 @@ const canPublish = computed(
   line-height: var(--card-line-height, 1.5);
 }
 .pull-request-panel__link {
+  flex: 1 1 10rem;
   min-inline-size: 0;
   overflow-wrap: anywhere;
   text-decoration: none;

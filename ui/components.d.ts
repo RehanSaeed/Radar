@@ -17,6 +17,7 @@ declare module 'vue' {
     BuildEvidence: typeof import('./components/BuildEvidence.vue')['default']
     ChatActivity: typeof import('./components/ChatActivity.vue')['default']
     ChatCard: typeof import('./components/ChatCard.vue')['default']
+    CompletionButton: typeof import('./components/CompletionButton.vue')['default']
     ConfirmationDialog: typeof import('./components/ConfirmationDialog.vue')['default']
     ConversationList: typeof import('./components/ConversationList.vue')['default']
     CopyPrLinkButton: typeof import('./components/CopyPrLinkButton.vue')['default']

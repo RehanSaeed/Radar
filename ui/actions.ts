@@ -6,15 +6,25 @@ import {
 import { prepareFixRequest } from "../provider/fixes.mjs";
 import { prepareSummaryRequest } from "../provider/summaries.mjs";
 import { errorMessage, request } from "./client";
-import type { Chat, FixKind, Row, Snapshot, WorkItem } from "./contracts";
+import type {
+  Chat,
+  Column,
+  FixKind,
+  Row,
+  Snapshot,
+  WorkItem,
+} from "./contracts";
+import { completionReason } from "./presentation";
 import { hideTooltip } from "./tooltip";
 import {
   autocompleteSchema,
+  completionPlanSchema,
+  completionResultSchema,
   publishSchema,
   receiptSchema,
   snapshotSchema,
 } from "./schemas";
-export interface Confirmation {
+interface ConfirmationBase {
   /** Confirmation heading describing the exact proposed action. */
   title: string;
   /** Scope and consequences reviewed before explicit confirmation. */
@@ -31,15 +41,20 @@ export interface Confirmation {
   finished: boolean;
   /** Invoking control to restore focus to after closing. */
   returnId: string;
+}
+/** Reviewed action state for the confirmation dialog. */
+export type Confirmation = ConfirmationBase & {
   /** Local authenticated provider route for the guarded mutation. */
   path: string;
   /** Reviewed request payload, including expected revision or item scope. */
   body: object;
   /** Supported control, icon or issue kind selecting its behavior. */
-  kind: "estimates" | "fix" | "summary" | "autocomplete" | "publish";
+  kind:
+    "estimates" | "fix" | "summary" | "autocomplete" | "publish" | "completion";
   /** Indicates the Azure DevOps publish confirmation. */
   provider?: "azure-devops";
-}
+};
+/** Creates dashboard actions with reviewed confirmations for writes. */
 export const createActions = (
   state: Ref<Snapshot | undefined>,
   mutationOpen: Ref<boolean>,
@@ -168,6 +183,46 @@ export const createActions = (
         },
       });
     },
+    async complete(
+      row: Row,
+      button: HTMLButtonElement,
+      definitions?: Column[],
+    ) {
+      if (actions.busy || actions.dialog) return;
+      const reason = completionReason(row, definitions);
+      if (reason) {
+        actions.error = reason;
+        return;
+      }
+      actions.busy = true;
+      try {
+        const plan = await request(
+          "/completion/prepare",
+          completionPlanSchema,
+          "POST",
+          { url: row.url, expectedHead: row.head },
+        );
+        actions.busy = false;
+        open({
+          kind: "completion",
+          title: `Complete PR #${String(plan.id)}?`,
+          description:
+            `${plan.organization} / ${plan.project} / ${plan.repository}: ${plan.title}. Complete ${plan.source} into ${plan.target} at ${plan.head} using merge strategy ${plan.strategy} and the separate Azure CLI avatar sign-in: ${plan.identity}. ` +
+            "Azure DevOps will enforce required policies without bypass. The source branch and linked work items will not be changed. " +
+            "Radar sends the reviewed commit to Azure DevOps, but stale-head enforcement has not been independently verified. Azure CLI may refresh its sign-in cache.",
+          result: "",
+          confirmLabel: "Complete PR",
+          finished: false,
+          returnId: button.id,
+          path: "/completion/complete",
+          body: { requestId: plan.requestId },
+        });
+      } catch (error) {
+        actions.error = errorMessage(error);
+      } finally {
+        actions.busy = false;
+      }
+    },
     publish(row: Row, button: HTMLButtonElement) {
       open({
         kind: "publish",
@@ -190,13 +245,23 @@ export const createActions = (
       if (!dialog || actions.busy || dialog.finished) return;
       actions.busy = true;
       dialog.result =
-        dialog.kind === "publish"
-          ? "Requesting the update through the PR provider..."
-          : dialog.kind === "autocomplete"
-            ? "Requesting the update through your Azure DevOps connection..."
-            : "Submitting the request to Copilot...";
+        dialog.kind === "completion"
+          ? "Requesting completion from Azure DevOps..."
+          : dialog.kind === "publish"
+            ? "Requesting the update through the PR provider..."
+            : dialog.kind === "autocomplete"
+              ? "Requesting the update through your Azure DevOps connection..."
+              : "Submitting the request to Copilot...";
       try {
-        if (dialog.kind === "autocomplete") {
+        if (dialog.kind === "completion") {
+          await request(
+            dialog.path,
+            completionResultSchema,
+            "POST",
+            dialog.body,
+          );
+          dialog.result = "Azure DevOps now reports this PR completed.";
+        } else if (dialog.kind === "autocomplete") {
           await request(dialog.path, autocompleteSchema, "POST", dialog.body);
           // Read the confirmed setting rather than guessing from the request.
           state.value = await request("/state", snapshotSchema);
@@ -233,9 +298,11 @@ export const createActions = (
       } catch (error) {
         dialog.result =
           errorMessage(error) +
-          (dialog.kind === "autocomplete" || dialog.kind === "publish"
-            ? " No automatic retry will be made. Verify the PR in its provider before another attempt."
-            : " No automatic retry will be made. Check the target chat before sending another request.");
+          (dialog.kind === "completion"
+            ? " No automatic retry will be made. Check the PR in Azure DevOps before trying again."
+            : dialog.kind === "autocomplete" || dialog.kind === "publish"
+              ? " No automatic retry will be made. Verify the PR in its provider before another attempt."
+              : " No automatic retry will be made. Check the target chat before sending another request.");
       } finally {
         actions.busy = false;
         dialog.finished = true;

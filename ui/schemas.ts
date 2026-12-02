@@ -166,6 +166,22 @@ export const autocompleteSchema = z.object({
   enabled: z.boolean(),
   verified: z.literal(true),
 });
+export const completionPlanSchema = z.object({
+  requestId: z.uuid(),
+  identity: z.string().min(1),
+  organization: z.string(),
+  project: z.string(),
+  repository: z.string(),
+  strategy: z.string(),
+  title: z.string(),
+  id: z.number(),
+  source: z.string(),
+  target: z.string(),
+  head: z.string(),
+});
+export const completionResultSchema = z.object({
+  status: z.literal("completed"),
+});
 export const publishSchema = z.object({ verified: z.literal(true) });
 export const receiptSchema = z.object({
   status: z.string(),

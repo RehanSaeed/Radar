@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { row, snapshot, chat } from "../test/fixtures";
 import { defineComponent, h, ref } from "vue";
@@ -6,6 +6,8 @@ import AutocompleteButton from "./AutocompleteButton.vue";
 import PullRequestPanel from "./PullRequestPanel.vue";
 import PublishButton from "./PublishButton.vue";
 import { provided } from "../test/component-test-setup";
+import type { Row } from "../contracts";
+afterEach(() => vi.unstubAllGlobals());
 
 it("PR panels own unique evidence controls and preserve open details across row refreshes", async () => {
   const data = snapshot();
@@ -59,6 +61,78 @@ it("PR panels own unique evidence controls and preserve open details across row 
   ).toBe(false);
 });
 
+it("offers an ADO Complete button only for green current checks", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      Response.json({
+        requestId: "11111111-1111-4111-8111-111111111111",
+        identity: "Synthetic user",
+        organization: "synthetic",
+        project: "project",
+        repository: "repo",
+        strategy: "squash",
+        title: "Synthetic PR",
+        id: 1,
+        source: "refs/heads/source",
+        target: "refs/heads/target",
+        head: "revision",
+      }),
+    ),
+  );
+  const eligible = row({
+    mergeStatus: "succeeded",
+    scope: {
+      provider: "azure-devops",
+      organization: "synthetic",
+      project: "project",
+      repository: "repo",
+    },
+    checks: Object.fromEntries(
+      Object.entries(row().checks).map(([key, check]) => [
+        key,
+        check.text === "Not applicable"
+          ? check
+          : { ...check, color: "green" as const, stale: false },
+      ]),
+    ) as Row["checks"],
+  });
+  const data = snapshot({ rows: [eligible] });
+  const context = provided(data);
+  const wrapper = mount(PullRequestPanel, {
+    props: { row: eligible, chat, state: data },
+    global: context.global,
+  });
+  const button = wrapper.get<HTMLButtonElement>(
+    'button[aria-label="Complete PR #1"]',
+  );
+  expect(
+    wrapper.get(".pull-request-panel__title").element.contains(button.element),
+  ).toBe(true);
+  expect(button.element.disabled).toBe(false);
+  expect(button.text()).toBe("Complete");
+  expect(button.attributes("title")).toContain("Review completion");
+  await button.trigger("click");
+  await flushPromises();
+  expect(context.actions.dialog?.kind).toBe("completion");
+  expect(context.actions.dialog?.description).toContain("Synthetic user");
+});
+
+it("keeps the unavailable reason accessible without displaying extra text", () => {
+  const data = snapshot();
+  const wrapper = mount(PullRequestPanel, {
+    props: { row: data.rows[0], chat, state: data },
+    ...provided(data),
+  });
+  const control = wrapper.get(".completion-button");
+  expect(control.attributes("tabindex")).toBe("0");
+  expect(control.attributes("aria-describedby")).toBe(
+    control.get("span.u-visually-hidden").attributes("id"),
+  );
+  expect(control.get("span.u-visually-hidden").text()).toContain(
+    "must be green and current",
+  );
+});
 it("shows Publish only for Azure DevOps drafts", async () => {
   const scope = {
     organization: "synthetic",
@@ -70,6 +144,7 @@ it("shows Publish only for Azure DevOps drafts", async () => {
     ...provided(),
   });
   expect(panel.getComponent(PublishButton).text()).toContain("Publish");
+  expect(panel.find(".completion-button").exists()).toBe(false);
   expect(panel.getComponent(PublishButton).classes()).toContain(
     "pull-request-panel__publish",
   );
