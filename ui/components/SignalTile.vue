@@ -66,6 +66,13 @@
       :card-id="cardId"
       kind="review"
     />
+    <ReviewRequestButton
+      v-if="humanReviewActionAvailable"
+      :row="row"
+      :chat="chat"
+      :state="state"
+      :card-id="cardId"
+    />
     <GithubReviewButton
       v-if="githubReviewActionVisible"
       :row="row"
@@ -81,6 +88,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { fixAvailable } from "../../provider/fixes.mjs";
+import { humanReviewAvailable } from "../../provider/review-request.mjs";
 import type { Chat, Row, Signal, Snapshot } from "../contracts";
 import { evidenceSource, statusClass } from "../presentation";
 import { signalEvidence } from "../signal-evidence";
@@ -105,6 +113,9 @@ const evidence = computed(() =>
 const reviewActionAvailable = computed(
   () => props.signal === "comments" && fixAvailable(props.row, "review"),
 );
+const humanReviewActionAvailable = computed(
+  () => props.signal === "reviewers" && humanReviewAvailable(props.row),
+);
 const githubReviewActionVisible = computed(
   () => props.signal === "requested" && props.row.scope?.provider === "github",
 );
@@ -114,6 +125,7 @@ const hasControl = computed(
     (props.signal === "autocomplete" &&
       props.row.scope?.provider !== "github") ||
     reviewActionAvailable.value ||
+    humanReviewActionAvailable.value ||
     githubReviewActionVisible.value,
 );
 </script>

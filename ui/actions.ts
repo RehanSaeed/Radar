@@ -4,6 +4,7 @@ import {
   workItemIdentity,
 } from "../provider/estimates.mjs";
 import { prepareFixRequest } from "../provider/fixes.mjs";
+import { prepareHumanReviewRequest } from "../provider/review-request.mjs";
 import {
   githubReviewUnavailableReason,
   prepareGithubReviewRequest,
@@ -56,6 +57,7 @@ export type Confirmation = ConfirmationBase & {
   kind:
     | "estimates"
     | "fix"
+    | "review-request"
     | "summary"
     | "autocomplete"
     | "github-review"
@@ -181,6 +183,34 @@ export const createActions = (
           result:
             "This submits a request; it does not confirm the issue is resolved.",
           path: "/request-fix",
+          body: { ...input, requestId: crypto.randomUUID() },
+          returnId: button.id,
+          confirmLabel: "Send request",
+          finished: false,
+        });
+      } catch (error) {
+        actions.error = errorMessage(error);
+      }
+    },
+    requestHumanReview(row: Row, chat: Chat, button: HTMLButtonElement) {
+      try {
+        if (!state.value) throw Error("The dashboard has not loaded.");
+        const input = {
+          chatUrl: chat.url,
+          prUrl: row.url,
+          expectedHead: row.head || "",
+        };
+        const prepared = prepareHumanReviewRequest(state.value, input);
+        const provider =
+          row.scope?.provider === "github" ? "GitHub" : "Azure DevOps";
+        open({
+          kind: "review-request",
+          title: "Ask agent to request a human review?",
+          description: `Send a request to ${chat.name} to use WorkIQ MCP to identify an appropriate person, then request their review for PR #${String(row.id)} through ${provider}. The provider may notify the person. No review request is sent until the agent verifies the identity, PR state and permissions; it must report a blocker instead of guessing.`,
+          prompt: prepared.message,
+          result:
+            "This submits a request to the agent; it does not confirm that a reviewer was selected or that the provider sent a review request.",
+          path: "/request-review",
           body: { ...input, requestId: crypto.randomUUID() },
           returnId: button.id,
           confirmLabel: "Send request",
@@ -355,11 +385,13 @@ export const createActions = (
           dialog.result =
             dialog.kind === "estimates"
               ? `Request submitted for ${String(receipt.count)} work items. This does not confirm estimate updates. The chat will report its results; updated work-item values appear after a dashboard refresh.`
-              : dialog.kind === "github-review"
-                ? "GitHub accepted the Copilot review request. This does not confirm that a review is complete. Refresh the dashboard to verify the outstanding request."
-                : dialog.kind === "summary"
-                  ? "The host accepted the request. This does not mean the agent completed the summary; check the target chat for its report."
-                  : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
+              : dialog.kind === "review-request"
+                ? "Request submitted. The agent has been asked to use WorkIQ to identify a suitable reviewer and request their review if identity, PR state and permissions are verified. This does not confirm that a review was requested or completed."
+                : dialog.kind === "github-review"
+                  ? "GitHub accepted the Copilot review request. This does not confirm that a review is complete. Refresh the dashboard to verify the outstanding request."
+                  : dialog.kind === "summary"
+                    ? "The host accepted the request. This does not mean the agent completed the summary; check the target chat for its report."
+                    : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
         }
       } catch (error) {
         dialog.result =

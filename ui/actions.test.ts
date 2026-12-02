@@ -114,6 +114,40 @@ it("review feedback requires confirmation and reports submission rather than com
   expect(actions.dialog?.result).toContain("Request submitted");
   expect(actions.dialog?.result).toContain("agent will report");
 });
+it("human review requests explain WorkIQ and notifications before sending a linked-agent message", async () => {
+  const review = row({
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+  });
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(JSON.stringify({ status: "submitted" })));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, state, button } = setup();
+  state.value = snapshot({ rows: [review] });
+  actions.requestHumanReview(review, chat, button);
+  expect(actions.dialog?.description).toContain("WorkIQ MCP");
+  expect(actions.dialog?.description).toContain("may notify the person");
+  expect(actions.dialog?.prompt).toContain("Do not guess");
+  expect(actions.dialog?.prompt).toContain(
+    "provider account and request permissions",
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+  await actions.confirm();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0][0]).toBe("/request-review");
+  expect(requestBody(fetcher.mock.calls[0])).toMatchObject({
+    chatUrl: chat.url,
+    prUrl: review.url,
+    expectedHead: review.head,
+  });
+  expect(actions.dialog?.result).toContain("does not confirm");
+  expect(actions.dialog?.result).not.toContain("request was requested");
+});
 it("requests a GitHub Copilot review only after confirmation and consumes the attempt", async () => {
   const github = row({
     id: 42,

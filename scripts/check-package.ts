@@ -340,6 +340,15 @@ try {
     /<script[^>]+src=|<link[^>]+(?:href=.*\.css|rel="modulepreload")|@microsoft\/copilot-sdk|sourceMappingURL/,
   );
   assert.doesNotMatch(html, /localhost:5173|\/@vite|\/main\.ts/);
+  if (preview) {
+    const previewHtml = html.replace(
+      /(<body(?:\s[^>]*)?>)/i,
+      '$1<style>.radar-synthetic-preview{margin:0;padding:.75rem 1rem;border-block-end:2px solid #9a6700;background:#fff3cd;color:#24292f;text-align:center;font:600 .875rem/1.4 "Segoe UI",sans-serif}@media(forced-colors:active){.radar-synthetic-preview{border-block-end-color:CanvasText;background:Canvas;color:CanvasText}}</style><aside class="radar-synthetic-preview" role="note">Synthetic preview: provider writes and agent messages are simulated; no external requests are sent.</aside>',
+    );
+    if (previewHtml === html)
+      throw new Error("Unable to add the synthetic preview notice.");
+    await writeFile(join(installed, "web", "index.html"), previewHtml);
+  }
   await mkdir(join(workspace, "radar-dashboards"), { recursive: true });
   const chat = {
     id: "chat",
@@ -489,11 +498,18 @@ try {
                 columns.map(([key]) => [
                   key,
                   {
-                    color: key === "requested" ? "amber" : "gray",
+                    color:
+                      key === "requested"
+                        ? "amber"
+                        : key === "reviewers"
+                          ? "green"
+                          : "gray",
                     text:
                       key === "requested"
                         ? "No user requests"
-                        : "Synthetic preview evidence",
+                        : key === "reviewers"
+                          ? "Verified"
+                          : "Synthetic preview evidence",
                     detail: "Synthetic GitHub review preview",
                   },
                 ]),
@@ -646,6 +662,7 @@ try {
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
+globalThis.__radarPackageMessages = [];
 let syntheticDraft = true;
 export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (preview && serverName === "azure-devops" && args.orgName === "synthetic" && args.project === "project" && args.repositoryId === "repo" && args.pullRequestId === 2) {
@@ -680,7 +697,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[{status:"Active",comments:[{author:${JSON.stringify(syntheticAuthor)},content:"Synthetic linked-avatar finding"}]}]};
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
   return denied();
-} }, tools: { execute: async ({name}) => {
+} }, tools: { execute: async ({name, arguments: args}) => {
+  if(name === "send_session_message" && args.session_id === "chat" && typeof args.message === "string") {
+    globalThis.__radarPackageMessages.push({session_id: args.session_id, message: args.message});
+    return {resultType:"success",textResultForLlm:'{"status":"accepted"}'};
+  }
   if(name === "get_sessions_status") return JSON.stringify({scope:"coordinated_sessions",sessions:[{id:"chat", activity:{status:"busy"}}]});
   if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
   return denied();
@@ -1183,10 +1204,45 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .count(),
           0,
         );
+        const reviewerTile = page.locator('[data-signal="reviewers"]');
+        await reviewerTile
+          .getByRole("button", {
+            name: "Ask agent to request human review for PR #42",
+          })
+          .click();
+        await page
+          .getByRole("heading", {
+            name: "Ask agent to request a human review?",
+          })
+          .waitFor();
+        await page
+          .locator("dialog")
+          .getByText(/WorkIQ MCP/)
+          .first()
+          .waitFor();
+        await page
+          .locator("dialog")
+          .getByText(/may notify the person/)
+          .first()
+          .waitFor();
+        await page.getByText("Request text").click();
+        await page.getByText(/Do not guess/).waitFor();
+        await page.getByRole("button", { name: "Send request" }).click();
+        await page.getByText(/agent has been asked to use WorkIQ/).waitFor();
+        await page.getByRole("button", { name: "Close", exact: true }).click();
+        const messages = Reflect.get(globalThis, "__radarPackageMessages") as {
+          session_id: string;
+          message: string;
+        }[];
+        const reviewMessage = messages.at(-1);
+        assert.ok(reviewMessage);
+        assert.equal(reviewMessage.session_id, "chat");
+        assert.match(reviewMessage.message, /WorkIQ MCP/);
       } finally {
         await browser.close();
       }
     }
+    const githubCallsBeforeThrottle = globalThis.__radarGithubMock.calls;
     await ageSnapshot();
     globalThis.__radarGithubMock.throttle = true;
     await refresh.handler({ instanceId: "github-test" });
@@ -1195,7 +1251,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     );
     assert.equal(githubSnapshot.rows[0]?.stale, true);
     assert.match(githubSnapshot.errors.join(" "), /cooldown/);
-    assert.equal(globalThis.__radarGithubMock.calls, 2);
+    assert.equal(
+      globalThis.__radarGithubMock.calls,
+      githubCallsBeforeThrottle + 1,
+    );
     await ageSnapshot();
     await refresh.handler({ instanceId: "github-test" });
     githubSnapshot = providerSnapshotSchema.parse(
@@ -1204,7 +1263,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     assert.equal(githubSnapshot.rows[0]?.stale, true);
     assert.equal(
       globalThis.__radarGithubMock.calls,
-      2,
+      githubCallsBeforeThrottle + 1,
       "Manual refresh respects the GitHub cooldown",
     );
     await configure.handler({
@@ -1578,7 +1637,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         /Synthetic conversation/,
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await assertCount(page.locator("dialog"), 0);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
+      await page.waitForFunction(
+        () =>
+          document.activeElement?.getAttribute("aria-label") ===
+          "Update estimates",
+      );
       const work = page.locator(".work-mosaic .work-link");
       await work.focus();
       const evidence = page.getByRole("dialog", {
@@ -1658,7 +1722,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page.getByRole("dialog").waitFor();
       assert.match(await page.getByRole("dialog").innerText(), /not merge it/);
       await page.keyboard.press("Escape");
-      await assertCount(page.locator("dialog"), 0);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
       const reviewAction = page.getByRole("button", {
         name: "Ask agent to address review feedback for PR #1",
       });
@@ -1668,7 +1732,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         /include replies/,
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await assertCount(page.locator("dialog"), 0);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
       assert.equal(
         await reviewAction.evaluate(
           (element) => element === document.activeElement,
@@ -2469,7 +2533,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   if (preview) {
     process.stdout.write(
-      `Synthetic compiled-provider preview: ${opened.url}\nGitHub review requests use a synthetic local mock; no GitHub account or remote request is used. Press Ctrl+C to stop.\n`,
+      `Synthetic compiled-provider preview: ${opened.url}\nProvider writes and agent messages are simulated; GitHub review actions use only a local mock. No external requests are sent. Press Ctrl+C to stop.\n`,
     );
     await new Promise<void>((resolve) => {
       // The mock SDK has no host RPC connection to keep this preview alive.

@@ -8,6 +8,8 @@ import { startDashboardServer } from "./server.mjs";
 test("protects the loopback API and restricts avatar sources to the dashboard", async () => {
     const directory = await mkdtemp(join(tmpdir(), "radar-server-"));
     const source = "https://avatars.githubusercontent.com/u/123";
+    const humanReviewRequests: unknown[] = [];
+    const githubReviewRequests: unknown[] = [];
     const publish = vi.fn(() => Promise.resolve({ verified: true }));
     const cachedAvatar = Object.assign(
         () => Promise.resolve({ type: "image/png", content: "YWJj" }),
@@ -16,7 +18,6 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             invalidate: () => Promise.resolve(),
         },
     );
-    let reviewRequests = 0;
     const entry = await startDashboardServer({
         dashboardId: "dashboard",
         html: '<html>__REQUEST_TOKEN__ __ESTIMATE_MESSAGING_AVAILABLE__ __GITHUB_REVIEW_AVAILABLE__ <meta name="dashboard-preview" content="__SYNTHETIC_PREVIEW__"></html>',
@@ -41,8 +42,12 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         publish,
         requestEstimates: () => Promise.resolve({}),
         requestFix: () => Promise.resolve({}),
-        requestGithubReview: () => {
-            reviewRequests++;
+        requestHumanReview: (_id, input) => {
+            humanReviewRequests.push(input);
+            return Promise.resolve({ status: "submitted" });
+        },
+        requestGithubReview: (_id, input) => {
+            githubReviewRequests.push(input);
             return Promise.resolve({ status: "submitted" });
         },
         requestSummary: (id, input) =>
@@ -64,6 +69,13 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             '<meta name="dashboard-preview" content="true">',
         );
         expect((await fetch(new URL("state", entry.url))).status).toBe(403);
+        expect(
+            (
+                await fetch(new URL("request-review", entry.url), {
+                    method: "POST",
+                })
+            ).status,
+        ).toBe(403);
         const invalidHost = await new Promise<number | undefined>(
             (resolve, reject) => {
                 const request = get(
@@ -103,6 +115,16 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         expect(
             (await fetch(new URL("state", entry.url), { headers })).status,
         ).toBe(200);
+        const reviewRequest = await fetch(
+            new URL("request-review", entry.url),
+            {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ requestId: "synthetic" }),
+            },
+        );
+        expect(await reviewRequest.json()).toEqual({ status: "submitted" });
+        expect(humanReviewRequests).toEqual([{ requestId: "synthetic" }]);
         const review = await fetch(new URL("github-review", entry.url), {
             method: "POST",
             headers,
@@ -113,7 +135,13 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             }),
         });
         expect(await review.json()).toEqual({ status: "submitted" });
-        expect(reviewRequests).toBe(1);
+        expect(githubReviewRequests).toEqual([
+            {
+                prUrl: "https://github.com/example/repo/pull/42",
+                expectedHead: "a".repeat(40),
+                requestId: "11111111-1111-1111-1111-111111111111",
+            },
+        ]);
         const preferences = await fetch(new URL("preferences", entry.url), {
             method: "POST",
             headers,
