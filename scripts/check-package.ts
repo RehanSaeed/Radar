@@ -1388,6 +1388,25 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     const browser = await chromium.launch();
     try {
       const lifecyclePage = await browser.newPage();
+      let releaseGithub = () => {};
+      const githubGate = new Promise<void>((resolve) => {
+        releaseGithub = resolve;
+      });
+      await lifecyclePage.route("**/github-activity", async (route) => {
+        await githubGate;
+        await route.fulfill({
+          json: {
+            sources: [
+              {
+                organization: "synthetic",
+                login: "synthetic",
+                url: "https://example.test/org",
+                days: [{ date: "2026-01-01", count: 1 }],
+              },
+            ],
+          },
+        });
+      });
       await lifecyclePage.route("**/state", (route) =>
         route.fulfill({
           json: {
@@ -1421,37 +1440,56 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .locator(".chat-card")
         .filter({ has: lifecyclePage.getByText("Working", { exact: true }) })
         .first();
-      const indicator = await workingCard
-        .locator(".chat-card__heading")
-        .getByRole("progressbar")
-        .boundingBox();
-      const titleLink = await workingCard
-        .locator(".chat-card__heading .chat-card__link")
-        .boundingBox();
-      const subtitle = await workingCard
-        .locator(".chat-card__subtitle")
-        .boundingBox();
-      const action = await workingCard
-        .locator(".chat-card__summary-action")
-        .boundingBox();
-      assert.ok(indicator && titleLink && subtitle && action);
+      const assertActivityGeometry = async () => {
+        // Read one layout frame: the contributions response can move the card.
+        const geometry = await workingCard.evaluate((card) => {
+          const bounds = (selector: string) => {
+            const element = card.querySelector(selector);
+            if (!element)
+              throw new Error(`Missing activity geometry target: ${selector}`);
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return { x, y, width, height };
+          };
+          return {
+            indicator: bounds('.chat-card__heading [role="progressbar"]'),
+            titleLink: bounds(".chat-card__heading .chat-card__link"),
+            subtitle: bounds(".chat-card__subtitle"),
+            action: bounds(".chat-card__summary-action"),
+          };
+        });
+        const { indicator, titleLink, subtitle, action } = geometry;
+        assert.ok(
+          Math.abs(
+            indicator.y +
+              indicator.height / 2 -
+              (titleLink.y + titleLink.height / 2),
+          ) < 1,
+          "Activity indicator and chat title must be vertically centered",
+        );
+        assert.ok(
+          Math.abs(
+            subtitle.y + subtitle.height / 2 - (action.y + action.height / 2),
+          ) < 1 && action.x > subtitle.x + subtitle.width,
+          `Activity text and agent action must share a row, with the action on the right: ${JSON.stringify(geometry)}`,
+        );
+        assert.ok(
+          subtitle.y - (titleLink.y + titleLink.height) < 12,
+          `Activity label gap must be under 12px: ${JSON.stringify(geometry)}`,
+        );
+        return geometry;
+      };
+      const beforeContributions = await assertActivityGeometry();
+      releaseGithub();
+      await lifecyclePage
+        .getByLabel("Microsoft GitHub contributions calendar", { exact: true })
+        .locator(".activity-calendar")
+        .waitFor();
+      const afterContributions = await assertActivityGeometry();
       assert.ok(
         Math.abs(
-          indicator.y +
-            indicator.height / 2 -
-            (titleLink.y + titleLink.height / 2),
-        ) < 1,
-        "Activity indicator and chat title must be vertically centered",
-      );
-      assert.ok(
-        Math.abs(
-          subtitle.y + subtitle.height / 2 - (action.y + action.height / 2),
-        ) < 1 && action.x > subtitle.x + subtitle.width,
-        "Activity text and agent action must share a row, with the action on the right",
-      );
-      assert.ok(
-        subtitle.y - (titleLink.y + titleLink.height) < 12,
-        `Activity label gap must be under 12px: ${JSON.stringify({ indicator, titleLink, subtitle, action })}`,
+          afterContributions.subtitle.y - beforeContributions.subtitle.y,
+        ) > 1,
+        "The delayed contributions calendar must exercise a real card reflow",
       );
       for (const selector of [
         ".conversation-list__group-link",
