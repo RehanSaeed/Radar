@@ -31,7 +31,7 @@ it("GitHub cards explain unavailable issue links without claiming no links", () 
   expect(card.text()).not.toContain("No directly linked work items");
 });
 
-it("shows the summary status below the title and offers a compact report action", async () => {
+it("offers a compact report action below the title without an unavailable-reply message", async () => {
   const data = snapshot();
   const { actions, global } = provided(data);
   const card = mount(ChatCard, {
@@ -43,9 +43,7 @@ it("shows the summary status below the title and offers a compact report action"
     },
     global,
   });
-  expect(card.get(".chat-card__summary-text").text()).toBe(
-    "Agent reply text unavailable.",
-  );
+  expect(card.find(".chat-card__summary-text").exists()).toBe(false);
   const action = card.get(".chat-card__summary-action");
   const button = action.get("button");
   expect(button.attributes("aria-label")).toBe(

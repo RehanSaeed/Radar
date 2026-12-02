@@ -56,7 +56,7 @@ const summaryMessage = computed(() =>
     ? "Chat messaging unavailable."
     : !summaryTargetVerified.value
       ? "Refresh to verify this chat."
-      : "Agent reply text unavailable.",
+      : "",
 );
 const summaryTip = computed<Tooltip>(() => ({
   source: "Agent action",
@@ -175,7 +175,9 @@ const requestSummary = (button: HTMLButtonElement) => {
           {{ activityLabel }}
         </p>
         <div class="chat-card__summary">
-          <p class="chat-card__summary-text">{{ summaryMessage }}</p>
+          <p v-if="summaryMessage" class="chat-card__summary-text">
+            {{ summaryMessage }}
+          </p>
           <ActionButton
             :id="id + '-summary'"
             class="chat-card__summary-action"
