@@ -441,13 +441,16 @@ button through a public root layout class.
 Conversation searches use the same scoped work-item associations as card
 summaries and estimate requests. A numeric work-item ID is not a cross-organization
 identity; do not rebuild that relationship with an ID-only filter.
-Each project's chat list uses CSS columns with a preferred minimum width of
-27.5rem and unfragmented list items for masonry packing. Reading and keyboard
-order run down each column, then across, retaining the existing PR-first DOM
-order within each group. Native column balancing reflows expanded/collapsed
-cards and refreshed content without observers, fixed heights or inline styles;
-narrow containers fall back to one column. Groups containing just one or two
-cards cap the column count so unused columns do not waste their available width.
+Each project's chat list uses a responsive CSS grid with a preferred minimum
+card width of 27.5rem. Masonry placement follows the existing PR-first DOM order
+across the top row from left to right, then into the next available space below.
+The `v-masonry` directive observes natural item sizes and supplies integer row
+spans through data attributes, without inline styles or moving card DOM nodes.
+Resize callbacks are batched into an animation frame; removed cards and unmounted
+lists release their observers. CSS typed `attr()` consumes these spans in the
+Chromium host. Browsers without typed attributes or `ResizeObserver` retain an
+ordinary row-major grid rather than overlapping cards. Native `auto-fit` handles
+one-/two-card groups and narrow containers without empty columns.
 Native ungrouped/coordinator-without-link records use a nullable group URL.
 Validate that representation without inventing a destination or dropping chats;
 `SafeLink` renders the heading as text when no link is exposed.

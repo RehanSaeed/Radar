@@ -87,7 +87,7 @@
             >
           </h3>
         </div>
-        <ul v-if="state" class="conversation-list__cards">
+        <ul v-if="state" v-masonry class="conversation-list__cards">
           <li
             v-for="card in group.cards"
             :key="card.chat.id || card.chat.url"
@@ -125,6 +125,7 @@ import type {
 } from "../contracts";
 import { statusClass } from "../presentation";
 import { hideTooltip } from "../tooltip";
+import { vMasonry } from "../masonry";
 const props = defineProps<{
   /** Selected native coordination groups, retaining their project identities. */
   groups: Group[];
@@ -268,27 +269,25 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   list-style: none;
 }
 .conversation-list__cards {
-  columns: 27.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27.5rem), 1fr));
+  grid-auto-flow: row;
+  row-gap: 1.25rem;
   column-gap: 1.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.conversation-list__cards:has(> .conversation-list__item:only-child) {
-  column-count: 1;
-}
-.conversation-list__cards:has(
-  > .conversation-list__item:nth-child(2):last-child
-) {
-  column-count: 2;
+.conversation-list__cards[data-masonry-ready] {
+  grid-auto-rows: 1px;
+  row-gap: 0;
 }
 .conversation-list__item {
-  display: flow-root;
-  break-inside: avoid;
-  margin-block-end: 1.25rem;
+  align-self: start;
+  min-inline-size: 0;
 }
-.conversation-list__item:last-child {
-  margin-block-end: 0;
+.conversation-list__cards[data-masonry-ready] > .conversation-list__item {
+  grid-row-end: span attr(data-masonry-span type(<integer>), 1);
 }
 .conversation-list__error {
   border: 1px solid var(--red);

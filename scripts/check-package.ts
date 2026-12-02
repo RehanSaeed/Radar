@@ -1411,6 +1411,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           .waitFor();
         const cards = masonryPage.locator(".conversation-list__cards").first();
         const assertMasonry = async (columnCount: number) => {
+          await masonryPage.evaluate(
+            () =>
+              new Promise<void>((resolve) => {
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => {
+                    resolve();
+                  }),
+                );
+              }),
+          );
+          assert.equal(await cards.getAttribute("data-masonry-ready"), "");
           const layout = await cards.evaluate((list) => {
             const bounds = list.getBoundingClientRect();
             return {
@@ -1420,6 +1431,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               gap:
                 Number.parseFloat(getComputedStyle(list).columnGap) *
                 (bounds.width / list.clientWidth),
+              scale: bounds.width / list.clientWidth,
               cards: [...list.children].map((item) => {
                 const card = item.firstElementChild;
                 if (!card) throw new Error("Missing masonry card");
@@ -1451,7 +1463,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             const previous = column.at(-1);
             if (previous)
               assert.ok(
-                Math.abs(card.y - previous.bottom - layout.gap) <= 1,
+                card.y - previous.bottom >= layout.gap - 0.1 &&
+                  card.y - previous.bottom < layout.gap + layout.scale + 0.1,
                 "Each card must pack directly below its column predecessor without overlap or row-sized gaps",
               );
             column.push(card);
@@ -1459,11 +1472,19 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           }
           assert.equal(columns.size, columnCount);
           assert.deepEqual(
-            [...columns.entries()]
-              .sort(([a], [b]) => a - b)
-              .flatMap(([, column]) => column.map((card) => card.name)),
+            [...layout.cards]
+              .sort((a, b) =>
+                Math.abs(a.y - b.y) <= 1 ? a.x - b.x : a.y - b.y,
+              )
+              .map((card) => card.name),
             chats.slice(0, layout.cards.length).map((chat) => chat.name),
-            "Visual column order must match the existing DOM order",
+            "Cards must read left to right across each available row, not down columns",
+          );
+          assert.equal(
+            new Set(layout.cards.slice(0, columnCount).map((card) => card.y))
+              .size,
+            1,
+            "The first cards must fill the top row from left to right",
           );
           const following = await masonryPage
             .getByRole("heading", {
@@ -1501,6 +1522,22 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await assertMasonry(3);
         await firstToggle.press("Enter");
         assert.equal(await firstToggle.getAttribute("aria-expanded"), "true");
+        await assertMasonry(3);
+        const growth = await masonryPage.addStyleTag({
+          content:
+            ".conversation-list__group:first-child .conversation-list__item:first-child .chat-card__body { min-block-size: 2200px; }",
+        });
+        await assertMasonry(3);
+        const grown = await firstCard.boundingBox();
+        assert.ok(
+          grown && grown.height > 2200,
+          "Late content can exceed 2000px without overlapping cards",
+        );
+        await growth.evaluate((style) => {
+          if (!(style instanceof HTMLStyleElement))
+            throw new Error("Missing synthetic growth stylesheet");
+          style.remove();
+        });
         await assertMasonry(3);
         await masonryPage
           .getByRole("button", { name: "Collapse all", exact: true })
@@ -1698,7 +1735,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await projectsLink
         .and(nav.locator('[aria-current="location"]'))
         .waitFor();
-      assert.equal(await projectsLink.getAttribute("aria-current"), "location");
       await page
         .locator("#chats")
         .getByRole("group", {
@@ -1713,10 +1749,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await workItemsLink
         .and(nav.locator('[aria-current="location"]'))
         .waitFor();
-      assert.equal(
-        await workItemsLink.getAttribute("aria-current"),
-        "location",
-      );
       assert.deepEqual(
         await page.evaluate(
           async (source) => {
