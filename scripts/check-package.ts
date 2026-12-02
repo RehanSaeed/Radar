@@ -1800,25 +1800,94 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await tabsPage.goto(opened.url);
         const tabs = tabsPage.getByRole("tablist");
         await tabs.waitFor();
+        const card = tabsPage.locator(".chat-card").filter({ has: tabs });
+        const collapse = card.locator(".chat-card__collapse");
+        for (const expanded of [true, false]) {
+          assert.equal(
+            await collapse.getAttribute("aria-expanded"),
+            String(expanded),
+          );
+          for (const hovered of [false, true]) {
+            if (hovered) await collapse.hover();
+            else
+              await card
+                .locator(".chat-card__top")
+                .hover({ position: { x: 1, y: 1 } });
+            const alignment = await card.evaluate((element) => {
+              const triangle = element.querySelector(
+                ".chat-card__collapse-icon path",
+              );
+              const title = element.querySelector(".chat-card__title");
+              const button = element.querySelector(".chat-card__collapse");
+              if (!triangle || !title || !button)
+                throw new Error("Missing card heading controls");
+              const triangleBounds = triangle.getBoundingClientRect();
+              const buttonBounds = button.getBoundingClientRect();
+              return {
+                inset: Math.abs(
+                  triangle.getBoundingClientRect().left -
+                    title.getBoundingClientRect().left,
+                ),
+                center: Math.abs(
+                  triangleBounds.left +
+                    triangleBounds.width / 2 -
+                    buttonBounds.left -
+                    buttonBounds.width / 2,
+                ),
+              };
+            });
+            assert.ok(
+              alignment.inset <= 1,
+              "The collapse triangle itself aligns with the content inset, with and without hover",
+            );
+            assert.ok(
+              alignment.center <= 1,
+              "The collapse triangle remains centered inside its full button target",
+            );
+          }
+          await collapse.click();
+        }
         for (const width of [1280, 640, 360]) {
           await tabsPage.setViewportSize({ width, height: 900 });
           for (const zoom of [1, 2]) {
             await tabsPage.evaluate((value) => {
               document.documentElement.style.zoom = String(value);
             }, zoom);
-            const layout = await tabs.evaluate((element) => ({
-              overflow: element.scrollWidth > element.clientWidth,
-              rows: new Set(
-                [...element.children].map(
-                  (child) => child.getBoundingClientRect().top,
+            const layout = await tabs.evaluate((element) => {
+              const card = element.closest(".chat-card");
+              if (!(card instanceof HTMLElement))
+                throw new Error("Missing PR tab card");
+              const bounds = element.getBoundingClientRect();
+              const cardBounds = card.getBoundingClientRect();
+              const scale = cardBounds.width / card.offsetWidth;
+              const style = getComputedStyle(card);
+              return {
+                leftInset:
+                  bounds.left -
+                  cardBounds.left -
+                  parseFloat(style.borderLeftWidth) * scale,
+                rightInset:
+                  cardBounds.right -
+                  bounds.right -
+                  parseFloat(style.borderRightWidth) * scale,
+                overflow: element.scrollWidth > element.clientWidth,
+                rows: new Set(
+                  [...element.children].map(
+                    (child) => child.getBoundingClientRect().top,
+                  ),
+                ).size,
+                clipped: [...element.children].some(
+                  (child) =>
+                    child.getBoundingClientRect().right >
+                    element.getBoundingClientRect().right + 1,
                 ),
-              ).size,
-              clipped: [...element.children].some(
-                (child) =>
-                  child.getBoundingClientRect().right >
-                  element.getBoundingClientRect().right + 1,
-              ),
-            }));
+              };
+            });
+            assert.ok(
+              Math.abs(layout.leftInset) <= 1 &&
+                Math.abs(layout.rightInset) <= 1,
+              "PR tabs extend to both card borders at every viewport and zoom",
+            );
             assert.equal(
               layout.overflow,
               false,

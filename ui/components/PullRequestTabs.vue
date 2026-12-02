@@ -94,7 +94,6 @@ const navigate = (event: KeyboardEvent, index: number) => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-inline: var(--card-inset, 1.375rem);
   border-block-end: 1px solid var(--line);
   padding-block: var(--space-4) 1px;
 }
