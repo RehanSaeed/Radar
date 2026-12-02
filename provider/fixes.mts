@@ -23,7 +23,9 @@ export function fixAvailable(
             : kind === "conflicts"
               ? prPresentation(row.status, row.mergeStatus).conflict
               : kind === "review" &&
-                (!row.scope?.provider || row.scope.provider === "ado") &&
+                (!row.scope?.provider ||
+                    row.scope.provider === "ado" ||
+                    row.scope.provider === "azure-devops") &&
                 row.checks?.comments?.color === "red" &&
                 (row.evidence?.threads?.active ?? 0) > 0 &&
                 !!row.commentAuthors?.some((author) => (author.count ?? 0) > 0))

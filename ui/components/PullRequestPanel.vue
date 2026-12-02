@@ -19,6 +19,7 @@ const provider = computed(() => {
   switch (props.row.scope?.provider) {
     case "github":
       return "GitHub";
+    case "ado":
     case "azure-devops":
       return "Azure DevOps";
     default:

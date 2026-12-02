@@ -54,6 +54,11 @@ it("updates the provider presentation when selecting a PR, without inferring an 
       url: "https://example.test/pr/4",
       scope: { ...scope, provider: "other" },
     }),
+    row({
+      id: 5,
+      url: "https://example.test/pr/5",
+      scope: { ...scope, provider: "ado" },
+    }),
   ];
   const data = snapshot({ rows: prs });
   const card = mount(ChatCard, {
@@ -83,6 +88,9 @@ it("updates the provider presentation when selecting a PR, without inferring an 
       "pull-request-panel--github",
     );
   }
+  await tabs[4].trigger("click");
+  expect(provider()).toBe("Azure DevOps");
+  expect(card.classes()).not.toContain("chat-card--github");
 });
 
 it("offers a compact report action below the title without an unavailable-reply message", async () => {
