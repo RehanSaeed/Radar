@@ -1402,17 +1402,14 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         0,
       );
       await lifecyclePage.close();
-      const page = await browser.newPage();
-      const errors: string[] = [];
-      page.on("pageerror", (error) => errors.push(error.message));
-      await page.goto(opened.url);
-      assert.equal(await page.title(), "GitHub Copilot Radar");
-      const projectToggle = page
+      const expansionPage = await browser.newPage();
+      await expansionPage.goto(opened.url);
+      const projectToggle = expansionPage
         .locator(".conversation-list__group-toggle")
         .first();
-      const chatToggle = page.locator(".chat-card__collapse").first();
+      const chatToggle = expansionPage.locator(".chat-card__collapse").first();
       await chatToggle.waitFor();
-      const chatSaved = page.waitForResponse(
+      const chatSaved = expansionPage.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/expansion" &&
           response.request().method() === "POST" &&
@@ -1420,7 +1417,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await chatToggle.click();
       await chatSaved;
-      const projectSaved = page.waitForResponse(
+      const projectSaved = expansionPage.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/expansion" &&
           response.request().method() === "POST" &&
@@ -1428,15 +1425,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await projectToggle.click();
       await projectSaved;
-      await page.reload();
+      await expansionPage.reload();
       await projectToggle.waitFor();
-      await page.waitForFunction(
+      await expansionPage.waitForFunction(
         () =>
           document
             .querySelector(".conversation-list__group-toggle")
             ?.getAttribute("aria-expanded") === "false",
       );
-      const projectRestored = page.waitForResponse(
+      const projectRestored = expansionPage.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/expansion" &&
           response.request().method() === "POST" &&
@@ -1446,7 +1443,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await projectRestored;
       await chatToggle.waitFor();
       assert.equal(await chatToggle.getAttribute("aria-expanded"), "false");
-      const chatRestored = page.waitForResponse(
+      const chatRestored = expansionPage.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/expansion" &&
           response.request().method() === "POST" &&
@@ -1454,8 +1451,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await chatToggle.click();
       await chatRestored;
-      await page.mouse.move(0, 0);
-      await page.keyboard.press("Escape");
+      await expansionPage.close();
+      const page = await browser.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(opened.url);
+      assert.equal(await page.title(), "GitHub Copilot Radar");
       await page
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })
