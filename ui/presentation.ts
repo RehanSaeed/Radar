@@ -107,9 +107,7 @@ export const fixOwner = (
       (item) =>
         item.id &&
         row.sessions?.some(
-          (owner) =>
-            (owner.id && owner.id === item.id) ||
-            (owner.url && owner.url === item.url),
+          (owner) => owner.id === item.id && owner.url === item.url,
         ),
     );
   return linked.find((item) => item.id === chat.id) || linked[0];

@@ -85,6 +85,12 @@ it("unconfirmed delivery status is not reported as a successful fix", async () =
 });
 it("review feedback requires confirmation and reports submission rather than completion", async () => {
   const review = row({
+    scope: {
+      provider: "azure-devops",
+      organization: "example",
+      project: "project",
+      repository: "repo",
+    },
     checks: {
       ...row().checks,
       comments: { color: "red", text: "2 active comments" },
@@ -98,8 +104,14 @@ it("review feedback requires confirmation and reports submission rather than com
   vi.stubGlobal("fetch", fetcher);
   const { actions, state, button } = setup();
   state.value = snapshot({ rows: [review] });
+  actions.messaging = false;
+  actions.fix(review, chat, button, "review");
+  expect(actions.dialog).toBeNull();
+  expect(actions.error).toContain("does not expose chat messaging");
+  actions.messaging = true;
   actions.fix(review, chat, button, "review");
   expect(actions.dialog?.description).toContain("may include replies");
+  expect(actions.dialog?.description).toContain("1 active review thread");
   expect(actions.dialog?.prompt).toContain("active review threads");
   actions.close();
   expect(fetcher).not.toHaveBeenCalled();
@@ -113,6 +125,9 @@ it("review feedback requires confirmation and reports submission rather than com
   });
   expect(actions.dialog?.result).toContain("Request submitted");
   expect(actions.dialog?.result).toContain("agent will report");
+  expect(actions.dialog?.result).toContain(
+    "does not mean feedback was addressed or threads were resolved",
+  );
 });
 it("requests a GitHub Copilot review only after confirmation and consumes the attempt", async () => {
   const github = row({

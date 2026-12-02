@@ -74,6 +74,12 @@ it("GitHub submitted verdicts stay separate from outstanding review requests", (
 
 it("shows the review action on the comments signal for active ADO threads", () => {
   const review = row({
+    scope: {
+      provider: "azure-devops",
+      organization: "example",
+      project: "project",
+      repository: "repo",
+    },
     checks: {
       ...row().checks,
       comments: { color: "red", text: "2 active comments" },
