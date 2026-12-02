@@ -1110,6 +1110,35 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         });
       await page.keyboard.press("Escape");
       await assertCount(refreshHelp, 0);
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const requested = page.locator('[data-signal="requested"] summary');
+        await requested.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        await requested.focus();
+        const richTip = page.locator("#workTooltip");
+        await richTip.waitFor();
+        const bounds = await richTip.boundingBox();
+        assert.ok(
+          bounds &&
+            bounds.width >= Math.min(360, width - 24) - 1 &&
+            bounds.x >= 0 &&
+            bounds.x + bounds.width <= width,
+          "Rich evidence must have readable width and fit the viewport",
+        );
+        assert.equal(
+          await richTip.evaluate((element) =>
+            [
+              ...element.querySelectorAll(".evidence-tooltip__field-value"),
+            ].every((field) => field.scrollWidth <= field.clientWidth + 1),
+          ),
+          true,
+          "Rich evidence fields must wrap without horizontal clipping",
+        );
+        await page.keyboard.press("Escape");
+        await requested.blur();
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
       assert.equal(await page.locator("#pr-setup").count(), 0);
       assert.equal(await page.locator(".portfolio-chart").count(), 0);
       assert.equal(
