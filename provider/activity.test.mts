@@ -1,6 +1,92 @@
 import { expect, test, vi } from "vitest";
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
 
+test("enriches root chats with host entity types before grouping, even without live status coverage", async () => {
+    const execute = vi.fn((name: string, args: Record<string, unknown>) =>
+        Promise.resolve(
+            JSON.stringify(
+                name === "list_sessions_and_chats"
+                    ? [
+                          {
+                              id: "project",
+                              type: "chat",
+                              title: "Synthetic root",
+                          },
+                          { id: "chat", type: "chat", title: "Synthetic root" },
+                          {
+                              id: "child",
+                              type: "session",
+                              coordinating_creator_session_id: "parent",
+                          },
+                          { id: "parent", type: "chat", session_type: "agent" },
+                          {
+                              id: "nested",
+                              type: "chat",
+                              parent_session_id: "parent",
+                          },
+                          { id: "mine", type: "chat", is_my_copilot: true },
+                      ]
+                    : {
+                          id: args.project_session_id,
+                          session_type:
+                              args.project_session_id === "project"
+                                  ? "agent"
+                                  : "general_chat",
+                      },
+            ),
+        ),
+    );
+    const discover = createProjectDiscoverer(
+        () =>
+            Promise.resolve({
+                tools: [
+                    { name: "list_sessions_and_chats" },
+                    { name: "get_session" },
+                ],
+            }),
+        execute,
+        () => "self",
+        createActivityReader(execute, () => "self"),
+    );
+    const data = await discover.data();
+    expect(data.groups.find((group) => group.id === "project")).toMatchObject({
+        chats: [],
+    });
+    expect(
+        data.groups.find((group) => group.id === "ungrouped")?.chats,
+    ).toMatchObject([{ id: "chat" }]);
+    expect(data.items[0]).toMatchObject({ session_type: "agent" });
+    expect(execute.mock.calls).toEqual([
+        ["list_sessions_and_chats", {}],
+        ["get_session", { project_session_id: "project" }],
+        ["get_session", { project_session_id: "chat" }],
+    ]);
+});
+
+test("rejects mismatched session detail identities instead of assigning another entity's type", async () => {
+    const execute = (name: string) =>
+        Promise.resolve(
+            JSON.stringify(
+                name === "list_sessions_and_chats"
+                    ? [{ id: "root", type: "chat" }]
+                    : { id: "different", session_type: "agent" },
+            ),
+        );
+    const discover = createProjectDiscoverer(
+        () =>
+            Promise.resolve({
+                tools: [
+                    { name: "list_sessions_and_chats" },
+                    { name: "get_session" },
+                ],
+            }),
+        execute,
+        () => "self",
+        createActivityReader(execute, () => "self"),
+    );
+    await expect(discover()).rejects.toThrow("different identity");
+});
+
 test("shares activity reads, excludes the current session and preserves status", async () => {
     let reads = 0;
     const read = createActivityReader(

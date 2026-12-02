@@ -8,6 +8,43 @@ import ConversationList from "./ConversationList.vue";
 import WorkInventory from "./WorkInventory.vue";
 import { provided } from "../test/component-test-setup";
 
+it("renders childless Projects as empty headings without counting them as chats", async () => {
+  const data = snapshot({
+    groups: [
+      {
+        id: "project",
+        name: "Empty project",
+        kind: "Copilot coordination group",
+        url: "ghapp://sessions/project",
+        chats: [],
+      },
+    ],
+    rows: [],
+  });
+  const list = mount(ConversationList, {
+    ...provided(data),
+    props: {
+      groups: dashboardGroups(data),
+      cards: [],
+      state: data,
+      now: Date.now(),
+      query: "",
+      metricFilter: null,
+      errors: [],
+    },
+  });
+  expect(list.get("h3").text()).toBe("Empty project (0)");
+  expect(list.get("h3 a").attributes("href")).toBe("ghapp://sessions/project");
+  expect(list.text()).toContain("No chats in this project.");
+  expect(list.text()).not.toContain("No matching chats");
+  expect(list.findAllComponents(ChatCard)).toHaveLength(0);
+  await list.setProps({ query: "not found" });
+  expect(list.find("h3").exists()).toBe(false);
+  await list.setProps({ query: "" });
+  await list.get("select").setValue("draft");
+  expect(list.find("h3").exists()).toBe(false);
+});
+
 it("orders PR-linked cards first within each group without disturbing peer order", async () => {
   const chats = ["No PR 1", "PR 1", "No PR 2", "PR 2", "Other group"].map(
     (name, index) => ({

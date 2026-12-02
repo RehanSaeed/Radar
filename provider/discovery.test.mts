@@ -10,6 +10,30 @@ import {
 } from "./discovery.mjs";
 
 describe("native discovery validation", () => {
+    it("keeps explicitly typed childless Projects out of ungrouped chats", () => {
+        const groups = groupSessions(
+            [
+                {
+                    id: "project",
+                    title: "Synthetic Project",
+                    session_type: "agent",
+                },
+                {
+                    id: "chat",
+                    title: "Synthetic Project",
+                    session_type: "general_chat",
+                },
+                { id: "unknown", title: "Unknown chat" },
+                { id: "mine", session_type: "agent", is_my_copilot: true },
+            ],
+            "self",
+        );
+        expect(groups).toMatchObject([
+            { id: "project", name: "Synthetic Project", chats: [] },
+            { id: "ungrouped", chats: [{ id: "chat" }, { id: "unknown" }] },
+        ]);
+    });
+
     it("rejects malformed session identities instead of grouping them", () => {
         expect(() => groupSessions([{ id: 7 }], "self")).toThrow();
     });
