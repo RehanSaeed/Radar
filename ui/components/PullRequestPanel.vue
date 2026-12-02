@@ -137,6 +137,7 @@ const canPublish = computed(
 <style scoped>
 .pull-request-panel {
   container-type: inline-size;
+  --pull-request-badge-height: max(1.375rem, 1.125rem + 4px);
 }
 .pull-request-panel__title {
   display: flex;
@@ -166,8 +167,8 @@ const canPublish = computed(
   margin-inline-start: auto;
 }
 .pull-request-panel__provider-icon {
-  inline-size: 1.1875rem;
-  block-size: 1.1875rem;
+  inline-size: var(--pull-request-badge-height);
+  block-size: var(--pull-request-badge-height);
   flex: none;
   color: var(--canvas-text);
   align-self: center;
@@ -187,7 +188,7 @@ const canPublish = computed(
   display: inline-flex;
   flex: none;
   align-items: center;
-  min-block-size: 1.375rem;
+  min-block-size: var(--pull-request-badge-height);
   padding: 2px 0.625rem;
   white-space: nowrap;
   border-radius: 0.75rem;

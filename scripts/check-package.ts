@@ -1218,6 +1218,25 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .getAttribute("aria-label"),
           "GitHub",
         );
+        for (const fontSize of ["12px", "16px", "32px"]) {
+          await page.locator("html").evaluate((element, size) => {
+            element.style.fontSize = size;
+          }, fontSize);
+          const icon = await page
+            .locator(".pull-request-panel__provider-icon")
+            .boundingBox();
+          const badge = await page
+            .locator(".pull-request-panel__badge")
+            .boundingBox();
+          assert.ok(icon && badge);
+          assert.ok(
+            Math.abs(icon.height - badge.height) < 0.1,
+            `GitHub icon matches badge height at ${fontSize} root font size`,
+          );
+        }
+        await page.locator("html").evaluate((element) => {
+          element.style.removeProperty("font-size");
+        });
         assert.match(
           await page
             .locator('[data-signal="build"] .signal-tile__status')
@@ -2573,8 +2592,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           "Azure DevOps",
         );
         const draftIconBounds = await draftIcon.boundingBox();
+        const draftBadgeBounds = await publishPage
+          .locator(".pull-request-panel__badge")
+          .boundingBox();
         const publishBounds = await publish.boundingBox();
-        assert.ok(draftIconBounds && publishBounds);
+        assert.ok(draftIconBounds && draftBadgeBounds && publishBounds);
+        assert.ok(
+          Math.abs(draftIconBounds.height - draftBadgeBounds.height) < 0.1,
+          "Azure DevOps icon matches badge height",
+        );
         assert.ok(
           Math.abs(
             draftIconBounds.y +
