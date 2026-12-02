@@ -3,6 +3,9 @@ import * as z from "zod/mini";
 const nullableString = z.nullish(z.string());
 const workItemRecordSchema = z.looseObject({
     id: z.number(),
+    relations: z.optional(
+        z.array(z.looseObject({ rel: z.string(), url: z.string() })),
+    ),
     fields: z.looseObject({
         "System.Title": nullableString,
         "System.State": nullableString,
@@ -37,6 +40,42 @@ const workItemRecordSchema = z.looseObject({
 const amount = (value: unknown): value is number =>
     typeof value === "number" && Number.isFinite(value) && value >= 0;
 
+const parentId = (
+    relations: { rel: string; url: string }[] | undefined,
+    organization: string,
+) => {
+    const parents = (relations || []).filter(
+        (relation) => relation.rel === "System.LinkTypes.Hierarchy-Reverse",
+    );
+    if (parents.length !== 1) return undefined;
+    try {
+        const url = new URL(parents[0].url);
+        const parts = url.pathname.split("/").filter(Boolean);
+        const modern = url.hostname.toLowerCase() === "dev.azure.com";
+        const legacy =
+            url.hostname.toLowerCase() ===
+            `${organization.toLowerCase()}.visualstudio.com`;
+        const path = modern ? parts.slice(1) : parts;
+        if (
+            url.protocol !== "https:" ||
+            (!legacy &&
+                (!modern ||
+                    decodeURIComponent(parts[0] || "").toLowerCase() !==
+                        organization.toLowerCase())) ||
+            path.length !== 4 ||
+            path[0].toLowerCase() !== "_apis" ||
+            path[1].toLowerCase() !== "wit" ||
+            path[2].toLowerCase() !== "workitems" ||
+            !/^[1-9]\d*$/.test(path[3])
+        )
+            return undefined;
+        const id = Number(path[3]);
+        return Number.isSafeInteger(id) ? id : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
 export function workItemRecord(input: unknown, organization: string) {
     const record = z.parse(workItemRecordSchema, input);
     const f = record.fields;
@@ -46,6 +85,7 @@ export function workItemRecord(input: unknown, organization: string) {
     const original = f["Microsoft.VSTS.Scheduling.OriginalEstimate"];
     return {
         id: record.id,
+        parentId: parentId(record.relations, organization),
         title: f["System.Title"],
         state: f["System.State"],
         type: f["System.WorkItemType"],
