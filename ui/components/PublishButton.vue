@@ -18,7 +18,7 @@ const unsupportedProvider = computed(
 const label = computed(() => "Publish PR #" + String(props.row.id));
 const reason = computed(() => {
   if (actions.busy) return "Wait for the current action to finish.";
-  if (props.row.stale) return "Refresh this PR before marking it ready.";
+  if (props.row.stale) return "Refresh this PR before publishing.";
   if (!props.row.head) return "A recorded PR revision is required.";
   if (!props.row.scope) return "The PR provider is unavailable.";
   if (unsupportedProvider.value) return "This PR provider is not supported.";
@@ -36,14 +36,14 @@ const disabled = computed(
 );
 const activate = (event: MouseEvent) => {
   if (event.currentTarget instanceof HTMLButtonElement)
-    actions.ready(props.row, event.currentTarget);
+    actions.publish(props.row, event.currentTarget);
 };
 </script>
 <template>
-  <span class="ready-control">
+  <span class="publish-control">
     <button
       :id="id"
-      class="ready-control__button"
+      class="publish-control__button"
       type="button"
       :disabled="!!disabled"
       :aria-label="label"
@@ -51,7 +51,7 @@ const activate = (event: MouseEvent) => {
       @click="activate"
     >
       <svg
-        class="ready-control__icon"
+        class="publish-control__icon"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -62,17 +62,17 @@ const activate = (event: MouseEvent) => {
       </svg>
       Publish
     </button>
-    <span v-if="reason" :id="id + '-reason'" class="ready-control__reason">{{
+    <span v-if="reason" :id="id + '-reason'" class="publish-control__reason">{{
       reason
     }}</span>
   </span>
 </template>
 <style scoped>
-.ready-control {
+.publish-control {
   display: grid;
   gap: var(--space-1);
 }
-.ready-control__button {
+.publish-control__button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -85,15 +85,15 @@ const activate = (event: MouseEvent) => {
   border-color: var(--ado-action-background);
   border-radius: 0.125rem;
 }
-.ready-control__button:hover:not(:disabled) {
+.publish-control__button:hover:not(:disabled) {
   background: var(--ado-action-hover);
 }
-.ready-control__icon {
+.publish-control__icon {
   inline-size: 1rem;
   block-size: 1rem;
   flex: none;
 }
-.ready-control__reason {
+.publish-control__reason {
   font-size: 0.75rem;
   max-inline-size: 12rem;
 }

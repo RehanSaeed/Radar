@@ -8,7 +8,7 @@ import { startDashboardServer } from "./server.mjs";
 test("protects the loopback API and restricts avatar sources to the dashboard", async () => {
     const directory = await mkdtemp(join(tmpdir(), "radar-server-"));
     const source = "https://avatars.githubusercontent.com/u/123";
-    const setReady = vi.fn(() => Promise.resolve({ verified: true }));
+    const publish = vi.fn(() => Promise.resolve({ verified: true }));
     const cachedAvatar = Object.assign(
         () => Promise.resolve({ type: "image/png", content: "YWJj" }),
         {
@@ -31,7 +31,7 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         githubActivity: () => Promise.resolve({}),
         readActivity: () => Promise.resolve({}),
         setAutocomplete: () => Promise.resolve({}),
-        setReady,
+        publish,
         requestEstimates: () => Promise.resolve({}),
         requestFix: () => Promise.resolve({}),
         avatarRequest: () => Promise.resolve(),
@@ -69,20 +69,20 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         };
         expect(
             (
-                await fetch(new URL("ready", entry.url), {
+                await fetch(new URL("publish", entry.url), {
                     method: "POST",
                     body: JSON.stringify({ url: "synthetic" }),
                 })
             ).status,
         ).toBe(403);
-        expect(setReady).not.toHaveBeenCalled();
-        const ready = await fetch(new URL("ready", entry.url), {
+        expect(publish).not.toHaveBeenCalled();
+        const publishResponse = await fetch(new URL("publish", entry.url), {
             method: "POST",
             headers,
             body: JSON.stringify({ url: "synthetic" }),
         });
-        expect(await ready.json()).toEqual({ verified: true });
-        expect(setReady).toHaveBeenCalledWith("dashboard", {
+        expect(await publishResponse.json()).toEqual({ verified: true });
+        expect(publish).toHaveBeenCalledWith("dashboard", {
             url: "synthetic",
         });
         expect(

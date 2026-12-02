@@ -47,7 +47,7 @@ type Dependencies = {
     githubActivity: (id: string) => Promise<unknown>;
     readActivity: () => Promise<unknown>;
     setAutocomplete: (id: string, input: unknown) => Promise<unknown>;
-    setReady: (id: string, input: unknown) => Promise<unknown>;
+    publish: (id: string, input: unknown) => Promise<unknown>;
     requestEstimates: (id: string, input: unknown) => Promise<unknown>;
     requestFix: (id: string, input: unknown) => Promise<unknown>;
     avatarRequest: (source: string) => Promise<unknown>;
@@ -68,7 +68,7 @@ export async function startDashboardServer({
     githubActivity,
     readActivity,
     setAutocomplete,
-    setReady,
+    publish,
     requestEstimates,
     requestFix,
     avatarRequest,
@@ -232,8 +232,8 @@ export async function startDashboardServer({
                 );
                 res.end(JSON.stringify(data));
                 return;
-            } else if (req.method === "POST" && path === "/ready") {
-                data = await setReady(
+            } else if (req.method === "POST" && path === "/publish") {
+                data = await publish(
                     dashboardId,
                     await readJsonBody(req, 4096),
                 );

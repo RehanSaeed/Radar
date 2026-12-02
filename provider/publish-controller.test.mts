@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { createReadyController } from "./ready-controller.mjs";
+import { createPublishController } from "./publish-controller.mjs";
 
 type Call = (
     server: string,
@@ -51,7 +51,7 @@ test("rechecks the draft and revision, sends only the draft update, and verifies
         }
         return Promise.resolve(ado(draft));
     });
-    const controller = createReadyController(
+    const controller = createPublishController(
         call,
         list,
         load,
@@ -87,7 +87,7 @@ test("rechecks the draft and revision, sends only the draft update, and verifies
 
 test("refuses an unavailable capability or changed head before any write", async () => {
     const call = vi.fn<Call>(() => Promise.resolve(ado(true, "b".repeat(40))));
-    const unsupported = createReadyController(
+    const unsupported = createPublishController(
         call,
         () => Promise.resolve({ tools: [] }),
         load,
@@ -99,7 +99,7 @@ test("refuses an unavailable capability or changed head before any write", async
         "does not advertise",
     );
     expect(call).not.toHaveBeenCalled();
-    const controller = createReadyController(
+    const controller = createPublishController(
         call,
         list,
         load,
@@ -119,7 +119,7 @@ test("does not retry or report success when the write is uncertain", async () =>
             ? Promise.reject(new Error("Connection lost"))
             : Promise.resolve(ado(true)),
     );
-    const controller = createReadyController(
+    const controller = createPublishController(
         call,
         list,
         load,
@@ -133,7 +133,7 @@ test("does not retry or report success when the write is uncertain", async () =>
 
 test("does not claim success when the provider still reports a draft", async () => {
     const call = vi.fn<Call>(() => Promise.resolve(ado(true)));
-    const controller = createReadyController(
+    const controller = createPublishController(
         call,
         list,
         load,
@@ -164,7 +164,7 @@ const githubRequest = { url: githubUrl, expectedHead: head };
 test("refuses GitHub PRs before any provider read or write", async () => {
     const call = vi.fn<Call>(() => Promise.resolve(ado(true)));
     const listTools = vi.fn(list);
-    const controller = createReadyController(
+    const controller = createPublishController(
         call,
         listTools,
         githubLoad,
@@ -197,7 +197,7 @@ test("serializes the same PR across dashboards while a write is pending", async 
         }
         return ado(draft);
     };
-    const controller = createReadyController(
+    const controller = createPublishController(
         call,
         list,
         load,

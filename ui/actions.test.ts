@@ -142,14 +142,14 @@ it("auto-complete explicitly warns about merging and reads the confirmed state a
   expect(fetcher.mock.calls[1][0]).toBe("/state");
   expect(state.value?.rows[0].checks.autocomplete.text).toBe("On");
 });
-it("requires confirmation and discloses notification and revision risks before marking ready", async () => {
+it("requires confirmation and discloses notification and revision risks before publishing", async () => {
   const fetcher = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(JSON.stringify({ verified: true })))
     .mockResolvedValueOnce(new Response(JSON.stringify(snapshot())));
   vi.stubGlobal("fetch", fetcher);
   const { actions, button } = setup();
-  actions.ready(
+  actions.publish(
     row({
       status: "Draft",
       scope: {
@@ -169,7 +169,7 @@ it("requires confirmation and discloses notification and revision risks before m
   await actions.confirm();
   await actions.confirm();
   expect(fetcher).toHaveBeenCalledTimes(2);
-  expect(fetcher.mock.calls[0][0]).toBe("/ready");
+  expect(fetcher.mock.calls[0][0]).toBe("/publish");
   expect(actions.dialog?.result).toContain(
     "Azure DevOps confirmed the PR is published",
   );

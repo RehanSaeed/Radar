@@ -2,7 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { expect, it } from "vitest";
 import { provided } from "../test/component-test-setup";
 import { row } from "../test/fixtures";
-import ReadyButton from "./ReadyButton.vue";
+import PublishButton from "./PublishButton.vue";
 
 it("opens a scoped confirmation and blocks stale, missing or non-draft PRs", async () => {
   const { actions, global } = provided();
@@ -14,7 +14,7 @@ it("opens a scoped confirmation and blocks stale, missing or non-draft PRs", asy
       repository: "repo",
     },
   });
-  const button = mount(ReadyButton, { props: { row: current }, global });
+  const button = mount(PublishButton, { props: { row: current }, global });
   await button.get("button").trigger("click");
   expect(actions.dialog?.body).toEqual({
     url: current.url,
@@ -52,7 +52,7 @@ it("labels the Azure DevOps action Publish", () => {
       repository: "repo",
     },
   });
-  const button = mount(ReadyButton, { props: { row: ado }, global });
+  const button = mount(PublishButton, { props: { row: ado }, global });
   expect(button.get("button").text()).toBe("Publish");
   expect(button.get("button").attributes("aria-label")).toBe("Publish PR #1");
 });

@@ -44,7 +44,7 @@ const canPublish = computed(
         :href="row.url"
         >#{{ row.id }} · {{ row.title }}</SafeLink
       >
-      <ReadyButton
+      <PublishButton
         v-if="canPublish"
         class="pull-request-panel__publish"
         :row="row"

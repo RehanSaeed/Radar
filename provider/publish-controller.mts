@@ -79,7 +79,7 @@ async function requireCapability(
         );
 }
 
-export function createReadyController(
+export function createPublishController(
     call: Call,
     list: List,
     load: Load,
@@ -92,7 +92,7 @@ export function createReadyController(
         const request = requestSchema.parse(input);
         if (mutations.has(request.url))
             throw new Error(
-                "A ready-for-review update is already pending for this PR. Wait for its result.",
+                "A publish update is already pending for this PR. Wait for its result.",
             );
         if (mutatingDashboards.has(dashboardId))
             throw new Error(
@@ -164,7 +164,7 @@ export function createReadyController(
                 await inspect(false);
             } catch (error) {
                 throw new Error(
-                    `The ready-for-review update was not confirmed: ${error instanceof Error ? error.message : String(error)}. Check the PR before retrying.`,
+                    `The publish update was not confirmed: ${error instanceof Error ? error.message : String(error)}. Check the PR before retrying.`,
                 );
             }
             try {
@@ -181,7 +181,7 @@ export function createReadyController(
                 }
             } catch (error) {
                 throw new Error(
-                    `The provider confirmed the PR is ready, but the dashboard could not save the result: ${error instanceof Error ? error.message : String(error)}. Refresh the dashboard.`,
+                    `Azure DevOps confirmed the PR is published, but the dashboard could not save the result: ${error instanceof Error ? error.message : String(error)}. Refresh the dashboard.`,
                 );
             }
             return { verified: true };

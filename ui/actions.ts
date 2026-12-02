@@ -9,7 +9,7 @@ import type { Chat, FixKind, Row, Snapshot, WorkItem } from "./contracts";
 import { hideTooltip } from "./tooltip";
 import {
   autocompleteSchema,
-  readySchema,
+  publishSchema,
   receiptSchema,
   snapshotSchema,
 } from "./schemas";
@@ -35,7 +35,7 @@ export interface Confirmation {
   /** Reviewed request payload, including expected revision or item scope. */
   body: object;
   /** Supported control, icon or issue kind selecting its behavior. */
-  kind: "estimates" | "fix" | "autocomplete" | "ready";
+  kind: "estimates" | "fix" | "autocomplete" | "publish";
   /** Indicates the Azure DevOps publish confirmation. */
   provider?: "azure-devops";
 }
@@ -143,9 +143,9 @@ export const createActions = (
         },
       });
     },
-    ready(row: Row, button: HTMLButtonElement) {
+    publish(row: Row, button: HTMLButtonElement) {
       open({
-        kind: "ready",
+        kind: "publish",
         provider: "azure-devops",
         title: "Publish pull request?",
         description:
@@ -156,7 +156,7 @@ export const createActions = (
         confirmLabel: "Publish",
         finished: false,
         returnId: button.id,
-        path: "/ready",
+        path: "/publish",
         body: { url: row.url, expectedHead: row.head },
       });
     },
@@ -165,7 +165,7 @@ export const createActions = (
       if (!dialog || actions.busy || dialog.finished) return;
       actions.busy = true;
       dialog.result =
-        dialog.kind === "ready"
+        dialog.kind === "publish"
           ? "Requesting the update through the PR provider..."
           : dialog.kind === "autocomplete"
             ? "Requesting the update through your Azure DevOps connection..."
@@ -176,8 +176,8 @@ export const createActions = (
           // Read the confirmed setting rather than guessing from the request.
           state.value = await request("/state", snapshotSchema);
           dialog.result = "Azure DevOps confirmed the auto-complete update.";
-        } else if (dialog.kind === "ready") {
-          await request(dialog.path, readySchema, "POST", dialog.body);
+        } else if (dialog.kind === "publish") {
+          await request(dialog.path, publishSchema, "POST", dialog.body);
           dialog.result =
             "Azure DevOps confirmed the PR is published. Refresh to update its evidence.";
           try {
@@ -206,7 +206,7 @@ export const createActions = (
       } catch (error) {
         dialog.result =
           errorMessage(error) +
-          (dialog.kind === "autocomplete" || dialog.kind === "ready"
+          (dialog.kind === "autocomplete" || dialog.kind === "publish"
             ? " No automatic retry will be made. Verify the PR in its provider before another attempt."
             : " No automatic retry will be made. Check the target chat before sending another request.");
       } finally {
