@@ -930,12 +930,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       try {
         const page = await browser.newPage();
         await page.goto(freshPanel.url);
-        await page
-          .getByRole("heading", {
-            name: "Z synthetic childless Project (0)",
-            exact: true,
-          })
-          .waitFor();
+        const emptyProject = page.getByRole("heading", {
+          name: "Z synthetic childless Project 0 chats",
+          exact: true,
+        });
+        await emptyProject.waitFor();
+        assert.equal(await emptyProject.locator("small").innerText(), "(0)");
         assert.equal(
           await page
             .getByText("No chats in this project.", { exact: true })
