@@ -325,6 +325,13 @@ export function classify(
                 detail,
                 url + "?_a=policies",
             );
+        else if (builds.some((item) => item.result !== "Succeeded"))
+            checks.build = light(
+                "gray",
+                "Unknown",
+                "A current-merge build has no confirmed successful result.",
+                url + "?_a=policies",
+            );
         else if (builds.length)
             checks.build = light(
                 buildPage.continuationToken ? "amber" : "green",
@@ -367,7 +374,9 @@ export function classify(
     };
     if (threads) {
         const active = threads.filter(
-            (item) => !item.isDeleted && item.status === "Active",
+            (item) =>
+                !item.isDeleted &&
+                (item.status === "Active" || item.status === "Pending"),
         );
         const comments = active
             .flatMap((item) => item.comments || [])
@@ -377,10 +386,24 @@ export function classify(
                     item.commentType !== "System" &&
                     item.content?.trim(),
             );
+        const unknown = threads.some(
+            (item) =>
+                !item.isDeleted &&
+                ![
+                    "Active",
+                    "Pending",
+                    "Fixed",
+                    "Closed",
+                    "WontFix",
+                    "ByDesign",
+                ].includes(item.status || ""),
+        );
         checks.comments = light(
-            active.length ? "red" : "green",
-            `${String(comments.length)} active comment${comments.length === 1 ? "" : "s"}`,
-            `${String(active.length)} active threads. Non-deleted comments in Active threads, excluding system comments. Replies are included; this is not a count of distinct findings.`,
+            active.length ? "red" : unknown ? "gray" : "green",
+            unknown && !active.length
+                ? "Unknown"
+                : `${String(comments.length)} active comment${comments.length === 1 ? "" : "s"}`,
+            `${String(active.length)} active or pending threads. Non-deleted comments in those threads, excluding system comments. Replies are included; this is not a count of distinct findings.`,
             url + "?_a=overview",
         );
     }

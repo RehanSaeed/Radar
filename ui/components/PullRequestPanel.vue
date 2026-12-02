@@ -1,13 +1,43 @@
 <template>
-  <div class="pull-request-panel">
+  <div
+    class="pull-request-panel"
+    :class="{ 'pull-request-panel--github': github }"
+  >
     <div
       class="pull-request-panel__title"
       :class="{ 'pull-request-panel__title--with-publish': canPublish }"
     >
+      <svg
+        v-if="github"
+        class="pull-request-panel__provider-icon"
+        viewBox="0 0 16 16"
+        role="img"
+        aria-label="GitHub"
+      >
+        <title>GitHub</title>
+        <circle cx="8" cy="8" r="7" fill="currentColor" />
+        <path
+          class="pull-request-panel__provider-cutout"
+          d="M4.3 7 4 4.2l2.4 1.1a7 7 0 0 1 3.2 0L12 4.2 11.7 7c.5.6.7 1.2.7 2 0 2-1.6 3.2-4.4 3.2S3.6 11 3.6 9c0-.8.2-1.4.7-2Z"
+        />
+      </svg>
+      <svg
+        v-else-if="azureDevops"
+        class="pull-request-panel__provider-icon"
+        viewBox="0 0 16 16"
+        role="img"
+        aria-label="Azure DevOps"
+      >
+        <title>Azure DevOps</title>
+        <path
+          d="M2 5 6 3V1l7 3v8l-4 3-5-2v-2l5 1V5L3 7v4l-1-1Z"
+          fill="currentColor"
+        />
+      </svg>
       <span
         class="pull-request-panel__badge"
         :class="'pull-request-panel__badge--' + presentation.tone"
-        >{{ presentation.label }}</span><SafeLink
+        >{{ statusLabel }}</span><SafeLink
         class="pull-request-panel__link"
         :href="row.url"
         >#{{ row.id }} · {{ row.title }}</SafeLink
@@ -21,7 +51,10 @@
       <CompletionButton v-if="!canPublish" :row="row" :columns="columns" />
     </div>
     <div v-if="presentation.conflict" class="pull-request-panel__warning">
-      <SignalIcon kind="diff" /><span>Merge conflicts</span>
+      <SignalIcon class="pull-request-panel__warning-icon" kind="diff" /><span
+        class="pull-request-panel__warning-text"
+        >Merge conflicts</span
+      >
       <FixButton
         :row="row"
         :chat="chat"
@@ -67,6 +100,25 @@ const id = useId();
 const presentation = computed(() =>
   prPresentation(props.row.status, props.row.mergeStatus),
 );
+const github = computed(() => props.row.scope?.provider === "github");
+const azureDevops = computed(
+  () =>
+    props.row.scope?.provider === "azure-devops" ||
+    props.row.scope?.provider === "ado",
+);
+const statusLabel = computed(() => {
+  if (!github.value) return presentation.value.label;
+  switch (presentation.value.tone) {
+    case "active":
+      return "Open";
+    case "completed":
+      return "Merged";
+    case "abandoned":
+      return "Closed";
+    default:
+      return presentation.value.label;
+  }
+});
 const parts = computed(() => {
   const counts = distribution(props.row);
   return colors.map((color) => ({ color, count: counts[color] }));
@@ -117,6 +169,24 @@ const canPublish = computed(
 .pull-request-panel__link:hover {
   text-decoration: underline;
 }
+.pull-request-panel__provider-icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex: none;
+  color: var(--canvas-text);
+  align-self: center;
+}
+.pull-request-panel__provider-cutout {
+  fill: var(--canvas-background);
+}
+@media (forced-colors: active) {
+  .pull-request-panel__provider-cutout {
+    fill: Canvas;
+  }
+}
+.pull-request-panel--github .pull-request-panel__badge {
+  font-family: var(--font-sans, system-ui, sans-serif);
+}
 .pull-request-panel__badge {
   display: inline-flex;
   flex: none;
@@ -140,6 +210,15 @@ const canPublish = computed(
 .pull-request-panel__badge--abandoned {
   background: #605e5c;
 }
+.pull-request-panel--github .pull-request-panel__badge--active {
+  background: #1a7f37;
+}
+.pull-request-panel--github .pull-request-panel__badge--completed {
+  background: #8250df;
+}
+.pull-request-panel--github .pull-request-panel__badge--abandoned {
+  background: #cf222e;
+}
 .pull-request-panel__warning {
   display: flex;
   flex-wrap: wrap;
@@ -150,7 +229,7 @@ const canPublish = computed(
   border: 1px solid var(--red);
   border-radius: 0.25rem;
   background: color-mix(in srgb, var(--red) 9%, var(--canvas-background));
-  color: var(--red);
+  color: var(--canvas-text);
   font-size: var(--card-text-size, 0.875rem);
   line-height: var(--card-line-height, 1.5);
   font-weight: 600;

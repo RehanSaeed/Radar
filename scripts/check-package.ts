@@ -399,16 +399,12 @@ try {
         status: "Active",
         mergeStatus: preview ? "succeeded" : "conflicts",
         head: "a".repeat(40),
-        ...(preview
-          ? {
-              scope: {
-                provider: "azure-devops",
-                organization: "synthetic",
-                project: "Synthetic project",
-                repository: "synthetic",
-              },
-            }
-          : {}),
+        scope: {
+          provider: "azure-devops",
+          organization: "synthetic",
+          project: preview ? "Synthetic project" : "project",
+          repository: preview ? "synthetic" : "repo",
+        },
         sessions: [chat],
         workItemIds: preview ? [1, 2, 3] : [1],
         commentAuthors: preview
@@ -585,6 +581,24 @@ try {
       },
     ],
   };
+  if (preview) {
+    syntheticSnapshot.rows.push({
+      ...syntheticSnapshot.rows[0],
+      id: 3,
+      title: "Synthetic merge conflict",
+      url: "https://dev.azure.com/synthetic/project/_git/repo/pullrequest/3",
+      mergeStatus: "conflicts",
+      scope: {
+        provider: "azure-devops",
+        organization: "synthetic",
+        project: "Synthetic project",
+        repository: "synthetic",
+      },
+      commentAuthors: [],
+      evidence: { threads: { active: 0, other: 0 } },
+      workItemIds: [],
+    });
+  }
   await writeFile(
     join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify(syntheticSnapshot),
@@ -1025,6 +1039,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(githubFreshPanel.url);
         await page.getByText("Synthetic GitHub PR").first().waitFor();
+        assert.equal(
+          await page.locator(".pull-request-panel__badge").innerText(),
+          "Open",
+        );
+        assert.equal(
+          await page.locator(".pull-request-panel--github").count(),
+          1,
+        );
+        assert.equal(
+          await page
+            .locator(".pull-request-panel__provider-icon")
+            .getAttribute("aria-label"),
+          "GitHub",
+        );
         assert.match(
           await page
             .locator('[data-signal="build"] .signal-tile__status')
@@ -1185,6 +1213,35 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         });
       await page.keyboard.press("Escape");
       await assertCount(refreshHelp, 0);
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const requested = page.locator('[data-signal="requested"] summary');
+        await requested.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        await requested.focus();
+        const richTip = page.locator("#workTooltip");
+        await richTip.waitFor();
+        const bounds = await richTip.boundingBox();
+        assert.ok(
+          bounds &&
+            bounds.width >= Math.min(360, width - 24) - 1 &&
+            bounds.x >= 0 &&
+            bounds.x + bounds.width <= width,
+          "Rich evidence must have readable width and fit the viewport",
+        );
+        assert.equal(
+          await richTip.evaluate((element) =>
+            [
+              ...element.querySelectorAll(".evidence-tooltip__field-value"),
+            ].every((field) => field.scrollWidth <= field.clientWidth + 1),
+          ),
+          true,
+          "Rich evidence fields must wrap without horizontal clipping",
+        );
+        await page.keyboard.press("Escape");
+        await requested.blur();
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
       assert.equal(await page.locator("#pr-setup").count(), 0);
       assert.equal(await page.locator(".portfolio-chart").count(), 0);
       assert.equal(
@@ -1416,6 +1473,27 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           colorScheme === "dark" ? "rgb(13, 17, 23)" : "rgb(255, 255, 255)",
         );
         assert.notEqual(colors.color, colors.background);
+        const conflict = page.locator(".pull-request-panel__warning");
+        assert.equal(
+          await conflict
+            .locator(".pull-request-panel__warning-icon")
+            .evaluate((element) => getComputedStyle(element).color),
+          colors.color,
+        );
+        assert.equal(
+          await conflict
+            .locator(".pull-request-panel__warning-text")
+            .evaluate((element) => getComputedStyle(element).color),
+          colors.color,
+        );
+        assert.equal(
+          await conflict
+            .getByRole("button", {
+              name: "Ask agent to fix merge conflicts for PR #1",
+            })
+            .evaluate((element) => getComputedStyle(element).color),
+          colors.color,
+        );
       }
       await page.emulateMedia({
         colorScheme: "light",
@@ -1500,6 +1578,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               rows: syntheticSnapshot.rows.map((row) => ({
                 ...row,
                 mergeStatus: "succeeded",
+                evidence: {
+                  ...row.evidence,
+                  requiredPoliciesPassed: true,
+                  requiredPoliciesObservedAt: new Date().toISOString(),
+                  requiredPoliciesHead: row.head,
+                },
                 checks: Object.fromEntries(
                   Object.entries(row.checks).map(([key, check]) => [
                     key,

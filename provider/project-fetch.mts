@@ -55,6 +55,7 @@ const buildSchema = z.looseObject({
     url: z.string(),
 });
 const evidenceSchema = z.looseObject({
+    requiredPoliciesPassed: z.optional(z.boolean()),
     events: z.nullish(z.array(eventSchema)),
     threads: z.nullish(
         z.looseObject({ active: z.number(), other: z.number() }),
@@ -94,6 +95,7 @@ const prSchema = z.looseObject({
     mergeStatus: text,
     isDraft: z.nullish(z.boolean()),
     lastMergeSourceCommit: z.nullish(z.looseObject({ commitId: text })),
+    lastMergeCommit: z.nullish(z.looseObject({ commitId: text })),
     workItemRefs: z.nullish(
         z.array(z.looseObject({ id: z.union([z.number(), z.string()]) })),
     ),
@@ -123,6 +125,12 @@ export function createProjectFetcher(
         source: string,
         references: CommentAvatarReference[],
     ) => Promise<unknown>,
+    readPolicies?: (input: {
+        id: number;
+        scope: { organization: string; project: string; repository: string };
+        head: string;
+        merge: string;
+    }) => Promise<boolean>,
 ) {
     return async function fetchProject(
         configInput: unknown,
@@ -358,8 +366,41 @@ export function createProjectFetcher(
                             config,
                             url,
                         );
+                        let requiredPoliciesPassed = false;
+                        if (
+                            readPolicies &&
+                            pr.lastMergeSourceCommit?.commitId &&
+                            pr.lastMergeCommit?.commitId &&
+                            ["build", "reviewers", "comments"].every(
+                                (key) =>
+                                    checks[key]?.color === "green" &&
+                                    !checks[key].stale,
+                            )
+                        ) {
+                            try {
+                                requiredPoliciesPassed = await readPolicies({
+                                    id: options.id,
+                                    scope: config,
+                                    head: pr.lastMergeSourceCommit.commitId,
+                                    merge: pr.lastMergeCommit.commitId,
+                                });
+                            } catch (error) {
+                                errors.push(
+                                    `PR #${String(options.id)} policies: ${errorMessage(error)}`,
+                                );
+                            }
+                        }
                         const evidence = {
                             ...freshEvidence,
+                            requiredPoliciesPassed,
+                            ...(requiredPoliciesPassed
+                                ? {
+                                      requiredPoliciesObservedAt:
+                                          new Date().toISOString(),
+                                      requiredPoliciesHead:
+                                          pr.lastMergeSourceCommit?.commitId,
+                                  }
+                                : {}),
                             events: [
                                 ...new Map(
                                     [
@@ -455,7 +496,10 @@ export function createProjectFetcher(
             repository: config.repository,
         };
         return {
-            rows: rows.map((row) => ({ ...row, scope })),
+            rows: rows.map((row) => ({
+                ...row,
+                scope: { ...scope, provider: "azure-devops" },
+            })),
             workItems: workItems
                 .filter((item) => ids.includes(item.id))
                 .map((item) => ({ ...item, scope })),

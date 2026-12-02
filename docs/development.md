@@ -82,6 +82,11 @@ rechecks the PR and required policies, sends the reviewed source commit without
 policy bypass, and never retries an uncertain completion. Azure DevOps' atomic
 stale-head behavior has not been independently verified by this project.
 If Azure CLI or its sign-in is unavailable, completion fails closed.
+Before showing Complete, refresh also verifies blocking policies using that
+profile against the current source and merge revisions. A failed or unavailable
+policy read keeps the button hidden and appears in refresh errors; the existing
+completion confirmation still rechecks policies before writing. Policy evidence
+expires after ten minutes, even when automatic refresh is off.
 
 After a temporary avatar failure, **Refresh now** retries failed portraits even
 when the PR refresh is in cooldown or automatic refresh is off. Successfully
