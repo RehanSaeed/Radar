@@ -38,12 +38,31 @@ const toolsSchema = z.looseObject({
     tools: z.array(z.looseObject({ name: z.string() })),
 });
 
+// The host connects MCP servers asynchronously, so a dashboard opened at
+// startup can observe a configured server before it has connected.
+const startupRetryDelays = [1000, 2000, 4000];
+const notConnected = (error: unknown) =>
+    /\bnot connected\b/i.test(errorMessage(error));
+
 export function createConnectorDiagnostics(
     listTools: (serverName: string) => Promise<unknown>,
     dependencies: Partial<
         Record<string, { serverName: string; readTools: string[] }>
     >,
+    pause: (milliseconds: number) => Promise<void> = (milliseconds) =>
+        new Promise((resolve) => setTimeout(resolve, milliseconds)),
 ) {
+    const discover = async (serverName: string) => {
+        for (const delay of startupRetryDelays) {
+            try {
+                return await listTools(serverName);
+            } catch (error) {
+                if (!notConnected(error)) throw error;
+                await pause(delay);
+            }
+        }
+        return listTools(serverName);
+    };
     return async (providers: string[]) =>
         Promise.all(
             [...new Set(providers)].map(async (provider) => {
@@ -55,13 +74,15 @@ export function createConnectorDiagnostics(
                 try {
                     const { tools } = z.parse(
                         toolsSchema,
-                        await listTools(dependency.serverName),
+                        await discover(dependency.serverName),
                     );
                     const names = new Set(tools.map((tool) => tool.name));
                     const missingTools = dependency.readTools.filter(
                         (name) => !names.has(name),
                     );
                     return {
+                        provider,
+                        available: true,
                         serverName: dependency.serverName,
                         missingTools,
                         authentication: "unverified",
@@ -80,6 +101,8 @@ export function createConnectorDiagnostics(
                             ? "Use this server's Sign in action in Customize > Installed or the project's Repository customizations > MCP servers."
                             : "Check this server in Customize > Installed or the project's Repository customizations > MCP servers.";
                     return {
+                        provider,
+                        available: false,
                         serverName: dependency.serverName,
                         authentication: "unverified",
                         errors: [

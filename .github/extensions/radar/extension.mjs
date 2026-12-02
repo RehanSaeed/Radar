@@ -61,7 +61,7 @@ const fetchGithubProject = createGithubProjectFetcher((toolName, args) => sessio
 const refreshController = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
     sessionPrs: (source, items) => discoverGithubPrs(source, items, session.sessionId),
     fetchProject: fetchGithubProject,
-}, discoverProjects.data, async providers => (await inspectConnectors(providers)).flatMap(result => result.errors));
+}, discoverProjects.data, inspectConnectors);
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
