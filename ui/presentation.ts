@@ -1,6 +1,7 @@
 import { visibleColumns, workTypePresentation } from "../provider/model.mjs";
 import type {
   Color,
+  Column,
   Day,
   GithubSource,
   Row,
@@ -43,6 +44,29 @@ export const distribution = (row: Row): Record<Color, number> => {
   for (const [key] of visibleColumns(row.checks))
     counts[row.checks[key].color]++;
   return counts;
+};
+export const completionReason = (
+  row: Row,
+  definitions?: Column[],
+): string | undefined => {
+  if (row.scope?.provider === "github")
+    return "Completion is only available for Azure DevOps pull requests.";
+  if (row.status.toLowerCase() !== "active")
+    return "Only active pull requests can be completed.";
+  if (row.stale) return "Refresh the dashboard to verify current PR status.";
+  if (!row.head) return "Refresh the dashboard to identify the PR revision.";
+  const checks = visibleColumns(row.checks, definitions).map(
+    ([key]) => row.checks[key],
+  );
+  if (!checks.length)
+    return "No current status checks are available for this pull request.";
+  if (checks.some((check) => check.stale))
+    return "Refresh the dashboard to verify current status checks.";
+  if (checks.some((check) => check.color !== "green"))
+    return "All displayed status checks must be green and current.";
+  if (row.mergeStatus?.toLowerCase() !== "succeeded")
+    return "A successful merge-status check is required.";
+  return undefined;
 };
 export const evidenceSource = (row: Row, key: string, state: Snapshot) => {
   const scope = row.scope || state.config;

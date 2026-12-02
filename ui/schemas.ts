@@ -34,6 +34,8 @@ export const groupSchema = z.object({
 });
 export const scopeSchema = z.object({
   provider: z.string().optional(),
+  /** Selected GitHub login used to guard repository mutations. */
+  account: z.string().optional(),
   organization: z.string(),
   project: z.string(),
   repository: z.string(),
@@ -86,6 +88,8 @@ export const rowSchema = z.object({
     .object({
       builds: z.array(buildSchema).optional(),
       reviewers: z.array(personSchema).optional(),
+      /** Whether GitHub returned the outstanding user-reviewer list. */
+      reviewRequestsKnown: z.boolean().optional(),
       events: z.array(eventSchema).optional(),
       activityPartial: z.boolean().optional(),
       threads: z.object({ active: z.number(), other: z.number() }).nullish(),
@@ -97,6 +101,8 @@ export const rowSchema = z.object({
 export const workItemSchema = z.object({
   ...freshness,
   id: z.number(),
+  /** Confirmed parent work item ID returned by the source relationship metadata. */
+  parentId: z.number().int().positive().optional(),
   url: z.string().optional(),
   title: z.string().optional(),
   type: z.string().optional(),
@@ -166,6 +172,23 @@ export const autocompleteSchema = z.object({
   enabled: z.boolean(),
   verified: z.literal(true),
 });
+export const completionPlanSchema = z.object({
+  requestId: z.uuid(),
+  identity: z.string().min(1),
+  organization: z.string(),
+  project: z.string(),
+  repository: z.string(),
+  strategy: z.string(),
+  title: z.string(),
+  id: z.number(),
+  source: z.string(),
+  target: z.string(),
+  head: z.string(),
+});
+export const completionResultSchema = z.object({
+  status: z.literal("completed"),
+});
+export const publishSchema = z.object({ verified: z.literal(true) });
 export const receiptSchema = z.object({
   status: z.string(),
   count: z.number().optional(),

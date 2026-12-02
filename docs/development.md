@@ -75,6 +75,14 @@ authentication after the dashboard authorizes the source. Neither connection
 creates a sign-in automatically; a sign-in redirect or unavailable browser
 session is not an image decoding failure.
 
+Azure DevOps PR completion uses that separate Azure CLI profile, not the MCP
+identity. The confirmation identifies the account, PR, branches and reviewed
+commit. Azure CLI may refresh its sign-in cache when acquiring a token. Radar
+rechecks the PR and required policies, sends the reviewed source commit without
+policy bypass, and never retries an uncertain completion. Azure DevOps' atomic
+stale-head behavior has not been independently verified by this project.
+If Azure CLI or its sign-in is unavailable, completion fails closed.
+
 After a temporary avatar failure, **Refresh now** retries failed portraits even
 when the PR refresh is in cooldown or automatic refresh is off. Successfully
 loaded portraits are retained. Undisplayable portraits are removed from the

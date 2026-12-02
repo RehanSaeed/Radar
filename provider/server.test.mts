@@ -2,12 +2,13 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { get } from "node:http";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { startDashboardServer } from "./server.mjs";
 
 test("protects the loopback API and restricts avatar sources to the dashboard", async () => {
     const directory = await mkdtemp(join(tmpdir(), "radar-server-"));
     const source = "https://avatars.githubusercontent.com/u/123";
+    const publish = vi.fn(() => Promise.resolve({ verified: true }));
     const cachedAvatar = Object.assign(
         () => Promise.resolve({ type: "image/png", content: "YWJj" }),
         {
@@ -15,10 +16,13 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             invalidate: () => Promise.resolve(),
         },
     );
+    let reviewRequests = 0;
     const entry = await startDashboardServer({
         dashboardId: "dashboard",
-        html: "<html>__REQUEST_TOKEN__ __ESTIMATE_MESSAGING_AVAILABLE__</html>",
+        html: '<html>__REQUEST_TOKEN__ __ESTIMATE_MESSAGING_AVAILABLE__ __GITHUB_REVIEW_AVAILABLE__ <meta name="dashboard-preview" content="__SYNTHETIC_PREVIEW__"></html>',
         estimateMessagingAvailable: true,
+        githubReviewAvailable: true,
+        syntheticPreview: true,
         filePath: () => join(directory, "dashboard.json"),
         directory: () => directory,
         load: () =>
@@ -30,8 +34,17 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         githubActivity: () => Promise.resolve({}),
         readActivity: () => Promise.resolve({}),
         setAutocomplete: () => Promise.resolve({}),
+        completion: {
+            prepare: () => Promise.resolve({}),
+            complete: () => Promise.resolve({}),
+        },
+        publish,
         requestEstimates: () => Promise.resolve({}),
         requestFix: () => Promise.resolve({}),
+        requestGithubReview: () => {
+            reviewRequests++;
+            return Promise.resolve({ status: "submitted" });
+        },
         requestSummary: (id, input) =>
             Promise.resolve({ id, request: input, status: "submitted" }),
         avatarRequest: () => Promise.resolve(),
@@ -47,7 +60,9 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         const html = await page.text();
         const token = html.match(/[a-f0-9]{48}/)?.[0];
         expect(token).toBeDefined();
-        expect(html).toContain("true");
+        expect(html).toContain(
+            '<meta name="dashboard-preview" content="true">',
+        );
         expect((await fetch(new URL("state", entry.url))).status).toBe(403);
         const invalidHost = await new Promise<number | undefined>(
             (resolve, reject) => {
@@ -68,8 +83,37 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             "content-type": "application/json",
         };
         expect(
+            (
+                await fetch(new URL("publish", entry.url), {
+                    method: "POST",
+                    body: JSON.stringify({ url: "synthetic" }),
+                })
+            ).status,
+        ).toBe(403);
+        expect(publish).not.toHaveBeenCalled();
+        const publishResponse = await fetch(new URL("publish", entry.url), {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ url: "synthetic" }),
+        });
+        expect(await publishResponse.json()).toEqual({ verified: true });
+        expect(publish).toHaveBeenCalledWith("dashboard", {
+            url: "synthetic",
+        });
+        expect(
             (await fetch(new URL("state", entry.url), { headers })).status,
         ).toBe(200);
+        const review = await fetch(new URL("github-review", entry.url), {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+                prUrl: "https://github.com/example/repo/pull/42",
+                expectedHead: "a".repeat(40),
+                requestId: "11111111-1111-1111-1111-111111111111",
+            }),
+        });
+        expect(await review.json()).toEqual({ status: "submitted" });
+        expect(reviewRequests).toBe(1);
         const preferences = await fetch(new URL("preferences", entry.url), {
             method: "POST",
             headers,

@@ -1,3 +1,86 @@
+<template>
+  <article :id="id" class="chat-card">
+    <div class="chat-card__top">
+      <div>
+        <h4 class="chat-card__title chat-card__heading">
+          <button
+            class="chat-card__collapse"
+            type="button"
+            :aria-controls="bodyId"
+            :aria-expanded="!collapsed"
+            :aria-label="collapseLabel"
+            @click="collapse"
+          >
+            {{ collapseSymbol }}</button><ChatActivity :chat="chat" /><SafeLink
+            class="chat-card__link"
+            :href="card.chat.url"
+            >{{ card.chat.name }}</SafeLink
+          >
+        </h4>
+        <p class="chat-card__subtitle" :title="activityDetail">
+          {{ activityLabel }}
+        </p>
+        <div class="chat-card__summary">
+          <p v-if="summaryMessage" class="chat-card__summary-text">
+            {{ summaryMessage }}
+          </p>
+          <ActionButton
+            :id="id + '-summary'"
+            class="chat-card__summary-action"
+            label="Ask agent for a status and blocker summary"
+            kind="comments"
+            :reason="summaryReason"
+            :tip="summaryTip"
+            inline
+            @activate="requestSummary"
+          />
+        </div>
+        <div v-if="card.chats.length > 1" class="chat-card__related-chats">
+          <span>Other chat linked to this PR:</span
+          ><template v-for="other in card.chats" :key="other.url"
+            ><SafeLink
+              v-if="other.url !== card.chat.url"
+              class="chat-card__link"
+              :href="other.url"
+              title="Copilot reports a distinct session linked to the same PR, not a second copy of this card."
+              >{{ other.name }}</SafeLink
+            ></template
+          >
+        </div>
+      </div>
+      <ReadinessRing v-if="active" :counts="counts" />
+    </div>
+    <div :id="bodyId" class="chat-card__body" :hidden="collapsed">
+      <template v-if="active">
+        <LinkedWorkSummary
+          :items="items"
+          :chat="card.chat"
+          :card-id="id"
+          :empty-label="emptyWorkLabel"
+        />
+        <hr class="chat-card__pr-divider" />
+        <PullRequestTabs
+          v-if="card.prs.length > 1"
+          :rows="card.prs"
+          :selected="active.url"
+          :card-id="id"
+          :chat-name="card.chat.name"
+          @select="selected = $event"
+        />
+        <PullRequestPanel
+          :id="id + '-pr-panel'"
+          v-bind="panelAttrs"
+          :row="active"
+          :chat="card.chat"
+          :state="state"
+        />
+      </template>
+      <p v-else class="chat-card__empty u-muted">
+        No linked pull request. PR checks unavailable.
+      </p>
+    </div>
+  </article>
+</template>
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import { linkedChatWorkItems } from "../../provider/estimates.mjs";
@@ -152,89 +235,6 @@ const requestSummary = (button: HTMLButtonElement) => {
   actions.summary(props.card.chat, button);
 };
 </script>
-<template>
-  <article :id="id" class="chat-card">
-    <div class="chat-card__top">
-      <div>
-        <h4 class="chat-card__title chat-card__heading">
-          <button
-            class="chat-card__collapse"
-            type="button"
-            :aria-controls="bodyId"
-            :aria-expanded="!collapsed"
-            :aria-label="collapseLabel"
-            @click="collapse"
-          >
-            {{ collapseSymbol }}</button><ChatActivity :chat="chat" /><SafeLink
-            class="chat-card__link"
-            :href="card.chat.url"
-            >{{ card.chat.name }}</SafeLink
-          >
-        </h4>
-        <p class="chat-card__subtitle" :title="activityDetail">
-          {{ activityLabel }}
-        </p>
-        <div class="chat-card__summary">
-          <p v-if="summaryMessage" class="chat-card__summary-text">
-            {{ summaryMessage }}
-          </p>
-          <ActionButton
-            :id="id + '-summary'"
-            class="chat-card__summary-action"
-            label="Ask agent for a status and blocker summary"
-            kind="comments"
-            :reason="summaryReason"
-            :tip="summaryTip"
-            inline
-            @activate="requestSummary"
-          />
-        </div>
-        <div v-if="card.chats.length > 1" class="chat-card__related-chats">
-          <span>Other chat linked to this PR:</span
-          ><template v-for="other in card.chats" :key="other.url"
-            ><SafeLink
-              v-if="other.url !== card.chat.url"
-              class="chat-card__link"
-              :href="other.url"
-              title="Copilot reports a distinct session linked to the same PR, not a second copy of this card."
-              >{{ other.name }}</SafeLink
-            ></template
-          >
-        </div>
-      </div>
-      <ReadinessRing v-if="active" :counts="counts" />
-    </div>
-    <div :id="bodyId" class="chat-card__body" :hidden="collapsed">
-      <template v-if="active">
-        <LinkedWorkSummary
-          :items="items"
-          :chat="card.chat"
-          :card-id="id"
-          :empty-label="emptyWorkLabel"
-        />
-        <hr class="chat-card__pr-divider" />
-        <PullRequestTabs
-          v-if="card.prs.length > 1"
-          :rows="card.prs"
-          :selected="active.url"
-          :card-id="id"
-          :chat-name="card.chat.name"
-          @select="selected = $event"
-        />
-        <PullRequestPanel
-          :id="id + '-pr-panel'"
-          v-bind="panelAttrs"
-          :row="active"
-          :chat="card.chat"
-          :state="state"
-        />
-      </template>
-      <p v-else class="chat-card__empty u-muted">
-        No linked pull request. PR checks unavailable.
-      </p>
-    </div>
-  </article>
-</template>
 <style scoped>
 .chat-card {
   --card-inset: 1.375rem;

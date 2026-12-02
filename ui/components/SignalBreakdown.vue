@@ -1,3 +1,50 @@
+<template>
+  <span v-if="showFaces" :class="facesClass">
+    <span
+      v-for="(face, index) in faces"
+      :key="index"
+      :class="face.classes"
+      tabindex="0"
+      :aria-label="face.label"
+    >
+      <PersonAvatar :person="face.person" :size="face.size" /><b
+        v-if="signal === 'comments'"
+        class="signal-breakdown__count"
+        >{{ face.person.count }}</b
+      >
+    </span>
+  </span>
+  <span v-if="total" class="signal-breakdown__mini">
+    <span role="img" :aria-label="partsLabel"
+      ><ValueBar class="mini-track" :parts="visibleParts"
+    /></span>
+    <span v-if="signal !== 'comments'" class="signal-breakdown__mini-labels"
+      ><span v-for="part in visibleParts" :key="part.label"
+        >{{ part.count }} {{ part.label }}</span
+      ></span
+    >
+  </span>
+  <span v-if="signal === 'requested'" class="signal-breakdown__mini">{{
+    assignedLabel
+  }}</span>
+  <span
+    v-if="signal === 'comments' && row.evidence?.threads"
+    class="signal-breakdown__mini"
+    >{{ threadsLabel }}</span
+  >
+  <span
+    v-if="
+      signal === 'screenshots' && Number.isFinite(row.evidence?.screenshotCount)
+    "
+    class="signal-breakdown__mini"
+    >{{ row.evidence?.screenshotCount }} image references</span
+  >
+  <span
+    v-if="signal === 'autocomplete' && row.evidence?.autoCompleteBy"
+    class="signal-breakdown__mini"
+    >Enabled by {{ row.evidence.autoCompleteBy }}</span
+  >
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Person, Row, Signal } from "../contracts";
@@ -70,53 +117,6 @@ const threadsLabel = computed(() =>
     : "No other threads",
 );
 </script>
-<template>
-  <span v-if="showFaces" :class="facesClass">
-    <span
-      v-for="(face, index) in faces"
-      :key="index"
-      :class="face.classes"
-      tabindex="0"
-      :aria-label="face.label"
-    >
-      <PersonAvatar :person="face.person" :size="face.size" /><b
-        v-if="signal === 'comments'"
-        class="signal-breakdown__count"
-        >{{ face.person.count }}</b
-      >
-    </span>
-  </span>
-  <span v-if="total" class="signal-breakdown__mini">
-    <span role="img" :aria-label="partsLabel"
-      ><ValueBar class="mini-track" :parts="visibleParts"
-    /></span>
-    <span v-if="signal !== 'comments'" class="signal-breakdown__mini-labels"
-      ><span v-for="part in visibleParts" :key="part.label"
-        >{{ part.count }} {{ part.label }}</span
-      ></span
-    >
-  </span>
-  <span v-if="signal === 'requested'" class="signal-breakdown__mini">{{
-    assignedLabel
-  }}</span>
-  <span
-    v-if="signal === 'comments' && row.evidence?.threads"
-    class="signal-breakdown__mini"
-    >{{ threadsLabel }}</span
-  >
-  <span
-    v-if="
-      signal === 'screenshots' && Number.isFinite(row.evidence?.screenshotCount)
-    "
-    class="signal-breakdown__mini"
-    >{{ row.evidence?.screenshotCount }} image references</span
-  >
-  <span
-    v-if="signal === 'autocomplete' && row.evidence?.autoCompleteBy"
-    class="signal-breakdown__mini"
-    >Enabled by {{ row.evidence.autoCompleteBy }}</span
-  >
-</template>
 <style scoped>
 .signal-breakdown__mini {
   display: grid;

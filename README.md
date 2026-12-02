@@ -21,16 +21,14 @@ connections and is not a shared dashboard service.
 ## Install
 
 Radar is distributed through a **private** marketplace, not the public
-Copilot marketplace. You need a current GitHub Copilot desktop app with plugin
-canvas support and an account with read access to this repository. Enterprise
+Copilot marketplace. You need read access to this repository. Enterprise
 account or plugin policies may prevent installation.
 
-1. In Copilot, open **Customize** and the marketplace settings beside the
-   marketplace dropdown.
-2. Add `RehanSaeed/Radar#radar-distribution` as a marketplace repository.
-3. Find **radar** in **radar-marketplace**, select **Install**, and review and
-   approve the prompts. Confirm the plugin is enabled in **Installed**.
-4. Start a new local session and ask Copilot:
+1. In Copilot, open **Customize** > marketplace settings and add
+   `RehanSaeed/Radar#radar-distribution`.
+2. In **radar-marketplace**, install **radar** and review and approve the
+   prompts.
+3. Start a new local session and ask Copilot:
 
    > Open the Radar canvas (`canvasId: radar`) with `dashboardId: default`.
 

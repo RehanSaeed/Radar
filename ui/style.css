@@ -16,6 +16,9 @@
   --canvas-background: var(--background-color-default, #fff);
   --canvas-text: var(--text-color-default, #1f2328);
   --refresh-accent: var(--true-color-blue, #0969da);
+  --ado-action-background: #0078d4;
+  --ado-action-hover: #106ebe;
+  --ado-action-text: #fff;
 }
 @media (prefers-color-scheme: dark) {
   :root {

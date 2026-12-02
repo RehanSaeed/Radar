@@ -1,3 +1,22 @@
+<template>
+  <div class="copy-pr-link">
+    <ActionButton
+      :id="id + '-copy-pr-link'"
+      label="Copy PR link"
+      kind="copy"
+      inline
+      :reason="reason"
+      :tip="tip"
+      @activate="copy"
+    />
+    <span
+      class="copy-pr-link__feedback"
+      :class="{ 'copy-pr-link__feedback--error': failed }"
+      role="status"
+      >{{ feedback }}</span
+    >
+  </div>
+</template>
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import type { Tooltip } from "../contracts";
@@ -46,25 +65,6 @@ const copy = async () => {
   }
 };
 </script>
-<template>
-  <div class="copy-pr-link">
-    <ActionButton
-      :id="id + '-copy-pr-link'"
-      label="Copy PR link"
-      kind="copy"
-      inline
-      :reason="reason"
-      :tip="tip"
-      @activate="copy"
-    />
-    <span
-      class="copy-pr-link__feedback"
-      :class="{ 'copy-pr-link__feedback--error': failed }"
-      role="status"
-      >{{ feedback }}</span
-    >
-  </div>
-</template>
 <style scoped>
 .copy-pr-link {
   display: flex;
