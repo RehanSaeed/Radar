@@ -28,6 +28,9 @@ const active = computed<Row | undefined>(
     props.card.prs.find((row) => row.url === selected.value) ||
     props.card.prs[0],
 );
+const githubSelected = computed(
+  () => active.value?.scope?.provider === "github",
+);
 const instanceId = useId();
 const id = computed(
   () => instanceId + "-card-" + encodeURIComponent(props.card.chat.url),
@@ -153,7 +156,11 @@ const requestSummary = (button: HTMLButtonElement) => {
 };
 </script>
 <template>
-  <article :id="id" class="chat-card">
+  <article
+    :id="id"
+    class="chat-card"
+    :class="{ 'chat-card--github': githubSelected }"
+  >
     <div class="chat-card__top">
       <div>
         <h4 class="chat-card__title chat-card__heading">
@@ -246,6 +253,14 @@ const requestSummary = (button: HTMLButtonElement) => {
   border-radius: 0.75rem;
   overflow: hidden;
   background: var(--canvas-background);
+}
+.chat-card--github {
+  border-inline-start: 0.25rem solid var(--github-card-border, #59636e);
+}
+@media (prefers-color-scheme: dark) {
+  .chat-card--github {
+    --github-card-border: #9198a1;
+  }
 }
 .chat-card__top {
   padding: var(--card-inset) var(--card-inset) var(--space-3);

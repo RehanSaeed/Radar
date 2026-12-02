@@ -391,6 +391,12 @@ try {
         status: "Active",
         mergeStatus: "conflicts",
         head: "synthetic-revision",
+        scope: {
+          provider: "azure-devops",
+          organization: "synthetic",
+          project: "project",
+          repository: "repo",
+        },
         sessions: [chat],
         workItemIds: preview ? [1, 2, 3] : [1],
         commentAuthors: commentAuthors(
@@ -494,6 +500,22 @@ try {
       },
     ],
   };
+  if (preview) {
+    syntheticSnapshot.rows.push({
+      ...syntheticSnapshot.rows[0],
+      id: 2,
+      title: "Synthetic GitHub change",
+      url: "https://github.com/synthetic/repo/pull/2",
+      mergeStatus: "Succeeded",
+      scope: {
+        provider: "github",
+        organization: "synthetic",
+        project: "repo",
+        repository: "repo",
+      },
+      workItemIds: [],
+    });
+  }
   await writeFile(
     join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify(syntheticSnapshot),
@@ -923,6 +945,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(githubFreshPanel.url);
         await page.getByText("Synthetic GitHub PR").first().waitFor();
+        assert.equal(
+          await page.locator(".pull-request-panel__provider").innerText(),
+          "GitHub",
+        );
+        assert.equal(await page.locator(".chat-card--github").count(), 1);
         assert.match(
           await page
             .locator('[data-signal="build"] .signal-tile__status')

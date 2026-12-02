@@ -15,6 +15,17 @@ const id = useId();
 const presentation = computed(() =>
   prPresentation(props.row.status, props.row.mergeStatus),
 );
+const provider = computed(() => {
+  switch (props.row.scope?.provider) {
+    case "github":
+      return "GitHub";
+    case "azure-devops":
+      return "Azure DevOps";
+    default:
+      return "Provider unknown";
+  }
+});
+const github = computed(() => props.row.scope?.provider === "github");
 const parts = computed(() => {
   const counts = distribution(props.row);
   return colors.map((color) => ({ color, count: counts[color] }));
@@ -24,8 +35,12 @@ const columns = computed(() =>
 );
 </script>
 <template>
-  <div class="pull-request-panel">
+  <div
+    class="pull-request-panel"
+    :class="{ 'pull-request-panel--github': github }"
+  >
     <div class="pull-request-panel__title">
+      <span class="pull-request-panel__provider">{{ provider }}</span>
       <span
         class="pull-request-panel__badge"
         :class="'pull-request-panel__badge--' + presentation.tone"
@@ -86,6 +101,14 @@ const columns = computed(() =>
 .pull-request-panel__link:hover {
   text-decoration: underline;
 }
+.pull-request-panel__provider {
+  color: var(--canvas-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.pull-request-panel--github .pull-request-panel__link {
+  color: var(--refresh-accent);
+}
 .pull-request-panel__badge {
   display: inline-flex;
   flex: none;
@@ -108,6 +131,15 @@ const columns = computed(() =>
 }
 .pull-request-panel__badge--abandoned {
   background: #605e5c;
+}
+.pull-request-panel--github .pull-request-panel__badge--active {
+  background: #1a7f37;
+}
+.pull-request-panel--github .pull-request-panel__badge--completed {
+  background: #8250df;
+}
+.pull-request-panel--github .pull-request-panel__badge--abandoned {
+  background: #cf222e;
 }
 .pull-request-panel__warning {
   display: flex;

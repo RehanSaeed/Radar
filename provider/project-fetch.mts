@@ -455,7 +455,10 @@ export function createProjectFetcher(
             repository: config.repository,
         };
         return {
-            rows: rows.map((row) => ({ ...row, scope })),
+            rows: rows.map((row) => ({
+                ...row,
+                scope: { ...scope, provider: "azure-devops" },
+            })),
             workItems: workItems
                 .filter((item) => ids.includes(item.id))
                 .map((item) => ({ ...item, scope })),
