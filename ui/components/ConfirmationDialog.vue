@@ -1,23 +1,3 @@
-<script setup lang="ts">
-import { computed, onMounted, ref, useId } from "vue";
-import { useActions } from "../actions";
-const actions = useActions();
-const dialog = ref<HTMLDialogElement>();
-const cancel = ref<HTMLButtonElement>();
-const id = useId();
-const titleId = id + "-title";
-const descriptionId = id + "-description";
-const cancelLabel = computed(() =>
-  actions.dialog?.finished ? "Close" : "Cancel",
-);
-onMounted(() => {
-  dialog.value?.showModal();
-  cancel.value?.focus();
-});
-const cancelEvent = (event: Event) => {
-  if (actions.busy) event.preventDefault();
-};
-</script>
 <template>
   <dialog
     ref="dialog"
@@ -59,6 +39,10 @@ const cancelEvent = (event: Event) => {
         <button
           v-if="!actions.dialog.finished"
           class="confirmation-dialog__primary"
+          :class="{
+            'confirmation-dialog__primary--ado':
+              actions.dialog.provider === 'azure-devops',
+          }"
           type="button"
           :disabled="actions.busy"
           @click="actions.confirm"
@@ -69,6 +53,26 @@ const cancelEvent = (event: Event) => {
     </template>
   </dialog>
 </template>
+<script setup lang="ts">
+import { computed, onMounted, ref, useId } from "vue";
+import { useActions } from "../actions";
+const actions = useActions();
+const dialog = ref<HTMLDialogElement>();
+const cancel = ref<HTMLButtonElement>();
+const id = useId();
+const titleId = id + "-title";
+const descriptionId = id + "-description";
+const cancelLabel = computed(() =>
+  actions.dialog?.finished ? "Close" : "Cancel",
+);
+onMounted(() => {
+  dialog.value?.showModal();
+  cancel.value?.focus();
+});
+const cancelEvent = (event: Event) => {
+  if (actions.busy) event.preventDefault();
+};
+</script>
 <style scoped>
 .confirmation-dialog__estimate-items {
   max-block-size: 10rem;
@@ -93,5 +97,11 @@ const cancelEvent = (event: Event) => {
   background: #1f883d;
   color: #fff;
   border-color: #1f883d;
+}
+.confirmation-dialog__primary--ado {
+  background: var(--ado-action-background);
+  border-color: var(--ado-action-background);
+  color: var(--ado-action-text);
+  border-radius: 0.125rem;
 }
 </style>

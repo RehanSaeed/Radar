@@ -16,6 +16,7 @@ import { createGithubActivityCache } from "./github-cache.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
+import { createPublishController } from "./publish-controller.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { startDashboardServer } from "./server.mjs";
@@ -40,6 +41,7 @@ const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ 
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const fetchProject = createProjectFetcher(call, fetchWorkItems, (source, references) => readAvatarThreads(source, fetchAvatarSource, references));
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
+const publish = createPublishController(async (_serverName, toolName, args) => ({ structuredContent: await call(toolName, args) }), serverName => session.rpc.mcp.listTools({ serverName }), load, save, pending, mutatingDashboards);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.mcp.listTools({ serverName }), dependencies);
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
@@ -115,7 +117,7 @@ async function startServer(dashboardId) {
     return startDashboardServer({
         dashboardId, html, estimateMessagingAvailable, filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
-        load, refresh, githubActivity, readActivity, setAutocomplete,
+        load, refresh, githubActivity, readActivity, setAutocomplete, publish,
         requestEstimates, requestFix, requestSummary,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,

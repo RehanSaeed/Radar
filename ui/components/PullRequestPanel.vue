@@ -1,3 +1,54 @@
+<template>
+  <div class="pull-request-panel">
+    <div
+      class="pull-request-panel__title"
+      :class="{ 'pull-request-panel__title--with-publish': canPublish }"
+    >
+      <span
+        class="pull-request-panel__badge"
+        :class="'pull-request-panel__badge--' + presentation.tone"
+        >{{ presentation.label }}</span><SafeLink
+        class="pull-request-panel__link"
+        :href="row.url"
+        >#{{ row.id }} · {{ row.title }}</SafeLink
+      >
+      <CopyPrLinkButton :key="row.url" :url="row.url" />
+      <PublishButton
+        v-if="canPublish"
+        class="pull-request-panel__publish"
+        :row="row"
+      />
+    </div>
+    <div v-if="presentation.conflict" class="pull-request-panel__warning">
+      <SignalIcon kind="diff" /><span>Merge conflicts</span>
+      <FixButton
+        :row="row"
+        :chat="chat"
+        :state="state"
+        :card-id="id"
+        kind="conflicts"
+      />
+    </div>
+    <ValueBar class="pull-request-panel__meter" :parts="parts" />
+    <ul class="pull-request-panel__checks" aria-label="Pull request signals">
+      <li
+        v-for="[key, label] in columns"
+        :key="row.url + key"
+        class="pull-request-panel__check"
+      >
+        <SignalTile
+          class="pull-request-panel__check-content"
+          :row="row"
+          :signal="key"
+          :label="label"
+          :chat="chat"
+          :state="state"
+          :card-id="id"
+        />
+      </li>
+    </ul>
+  </div>
+</template>
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import { prPresentation, visibleColumns } from "../../provider/model.mjs";
@@ -22,46 +73,14 @@ const parts = computed(() => {
 const columns = computed(() =>
   visibleColumns(props.row.checks, props.state.columns),
 );
+const canPublish = computed(
+  () =>
+    props.row.status.toLowerCase() === "draft" &&
+    (!props.row.scope?.provider ||
+      props.row.scope.provider === "ado" ||
+      props.row.scope.provider === "azure-devops"),
+);
 </script>
-<template>
-  <div class="pull-request-panel">
-    <div class="pull-request-panel__title">
-      <span
-        class="pull-request-panel__badge"
-        :class="'pull-request-panel__badge--' + presentation.tone"
-        >{{ presentation.label }}</span><SafeLink
-        class="pull-request-panel__link"
-        :href="row.url"
-        >#{{ row.id }} · {{ row.title }}</SafeLink
-      >
-      <CopyPrLinkButton :key="row.url" :url="row.url" />
-    </div>
-    <div v-if="presentation.conflict" class="pull-request-panel__warning">
-      <SignalIcon kind="diff" /><span>Merge conflicts</span>
-      <FixButton
-        :row="row"
-        :chat="chat"
-        :state="state"
-        :card-id="id"
-        kind="conflicts"
-      />
-    </div>
-    <ValueBar class="pull-request-panel__meter" :parts="parts" />
-    <div class="pull-request-panel__checks">
-      <SignalTile
-        v-for="[key, label] in columns"
-        :key="row.url + key"
-        class="pull-request-panel__check"
-        :row="row"
-        :signal="key"
-        :label="label"
-        :chat="chat"
-        :state="state"
-        :card-id="id"
-      />
-    </div>
-  </div>
-</template>
 <style scoped>
 .pull-request-panel {
   container-type: inline-size;
@@ -82,6 +101,16 @@ const columns = computed(() =>
   text-decoration: none;
   font-weight: 600;
   line-height: inherit;
+}
+.pull-request-panel__title--with-publish {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pull-request-panel__title--with-publish .pull-request-panel__link {
+  flex: 1 1 10rem;
+}
+.pull-request-panel__publish {
+  margin-inline-start: auto;
 }
 .pull-request-panel__link:hover {
   text-decoration: underline;
@@ -133,12 +162,21 @@ const columns = computed(() =>
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   background: var(--line);
   border-block-start: 1px solid var(--line);
   border-block-end: 1px solid var(--line);
 }
 .pull-request-panel__check:last-child:nth-child(odd) {
   grid-column: 1 / -1;
+}
+.pull-request-panel__check {
+  min-inline-size: 0;
+}
+.pull-request-panel__check-content {
+  block-size: 100%;
 }
 @container (max-width: 22rem) {
   .pull-request-panel__checks {

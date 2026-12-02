@@ -1,3 +1,21 @@
+<template>
+  <svg
+    class="value-bar"
+    :viewBox="viewBox"
+    preserveAspectRatio="none"
+    aria-hidden="true"
+  >
+    <rect
+      v-for="(segment, index) in segments"
+      :key="index"
+      :x="segment.offset"
+      y="0"
+      :width="segment.count"
+      height="1"
+      :fill="tint(segment.color)"
+    />
+  </svg>
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Color } from "../contracts";
@@ -29,24 +47,6 @@ const extent = computed(() =>
 );
 const viewBox = computed(() => `0 0 ${String(extent.value)} 1`);
 </script>
-<template>
-  <svg
-    class="value-bar"
-    :viewBox="viewBox"
-    preserveAspectRatio="none"
-    aria-hidden="true"
-  >
-    <rect
-      v-for="(segment, index) in segments"
-      :key="index"
-      :x="segment.offset"
-      y="0"
-      :width="segment.count"
-      height="1"
-      :fill="tint(segment.color)"
-    />
-  </svg>
-</template>
 <style scoped>
 .value-bar {
   display: block;

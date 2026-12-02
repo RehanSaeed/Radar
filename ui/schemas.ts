@@ -168,6 +168,7 @@ export const autocompleteSchema = z.object({
   enabled: z.boolean(),
   verified: z.literal(true),
 });
+export const publishSchema = z.object({ verified: z.literal(true) });
 export const receiptSchema = z.object({
   status: z.string(),
   count: z.number().optional(),

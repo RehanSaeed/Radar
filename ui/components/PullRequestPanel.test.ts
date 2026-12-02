@@ -4,6 +4,7 @@ import { row, snapshot, chat } from "../test/fixtures";
 import { defineComponent, h, ref } from "vue";
 import AutocompleteButton from "./AutocompleteButton.vue";
 import PullRequestPanel from "./PullRequestPanel.vue";
+import PublishButton from "./PublishButton.vue";
 import { provided } from "../test/component-test-setup";
 
 it("PR panels own unique evidence controls and preserve open details across row refreshes", async () => {
@@ -24,6 +25,12 @@ it("PR panels own unique evidence controls and preserve open details across row 
   expect(new Set(ids).size).toBe(ids.length);
   expect(first.text()).toContain("Merge conflicts");
   expect(second.text()).not.toContain("Merge conflicts");
+  const signals = first.get('ul[aria-label="Pull request signals"]');
+  expect(signals.findAll(":scope > li")).toHaveLength(
+    signals.findAll("[data-signal]").length,
+  );
+  expect(signals.findAll(":scope > li")).not.toHaveLength(0);
+  expect(signals.findAll("section[aria-label]")).toHaveLength(0);
   const evidence = first.get<HTMLDetailsElement>(
     '[data-signal="build"] details',
   );
@@ -50,4 +57,26 @@ it("PR panels own unique evidence controls and preserve open details across row 
     second.getComponent(AutocompleteButton).get<HTMLButtonElement>("button")
       .element.disabled,
   ).toBe(false);
+});
+
+it("shows Publish only for Azure DevOps drafts", async () => {
+  const scope = {
+    organization: "synthetic",
+    project: "project",
+    repository: "repo",
+  };
+  const panel = mount(PullRequestPanel, {
+    props: { row: row({ status: "Draft", scope }), chat, state: snapshot() },
+    ...provided(),
+  });
+  expect(panel.getComponent(PublishButton).text()).toContain("Publish");
+  expect(panel.getComponent(PublishButton).classes()).toContain(
+    "pull-request-panel__publish",
+  );
+  await panel.setProps({
+    row: row({ status: "Draft", scope: { ...scope, provider: "github" } }),
+  });
+  expect(panel.findComponent(PublishButton).exists()).toBe(false);
+  await panel.setProps({ row: row({ status: "Active", scope }) });
+  expect(panel.findComponent(PublishButton).exists()).toBe(false);
 });

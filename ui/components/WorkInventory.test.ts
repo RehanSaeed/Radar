@@ -60,6 +60,9 @@ it("state chips show scope counts and toggle independently of work-item search",
   await active.trigger("click");
   expect(active.attributes("aria-pressed")).toBe("true");
   expect(inventory.findAll("article")).toHaveLength(2);
+  expect(
+    inventory.findAll(".work-inventory__inventory > li > article"),
+  ).toHaveLength(2);
   await inventory.setProps({ query: "SECOND" });
   expect(inventory.findAll("article")).toHaveLength(1);
   expect(inventory.get("article").text()).toContain("Second task");

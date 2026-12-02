@@ -1,41 +1,3 @@
-<script setup lang="ts">
-import { computed } from "vue";
-import { remainingWorkTotal, storyTaskGroups } from "../../provider/model.mjs";
-import type { Chat, WorkItem } from "../contracts";
-import { formatWork } from "../presentation";
-const props = defineProps<{
-  /** Work items directly linked to the card's verified PRs. */
-  items: WorkItem[];
-  /** Owning conversation used by the existing estimate action. */
-  chat: Chat;
-  /** Stable card identity used by the estimate action and focus return. */
-  cardId: string;
-  /** Explains unavailable provider link evidence instead of asserting no links. */
-  emptyLabel?: string;
-}>();
-const grouped = computed(() => storyTaskGroups(props.items));
-const total = computed(() => remainingWorkTotal(grouped.value.estimateItems));
-const totalsLabel = computed(() =>
-  grouped.value.other.length
-    ? "Task and other work estimates"
-    : "Task estimates",
-);
-const summary = computed(
-  () =>
-    `${String(props.items.length)} work items · project work units${total.value.unknown || total.value.originalUnknown ? " · partial estimates" : ""}. Parent stories with linked tasks are excluded from totals. ≥ indicates a partial total; ? means no estimate was returned. Missing estimates are never counted as zero.`,
-);
-const remaining = computed(() =>
-  total.value.estimated
-    ? (total.value.unknown ? "≥ " : "") + formatWork(total.value.value)
-    : "?",
-);
-const original = computed(() =>
-  total.value.originalEstimated
-    ? (total.value.originalUnknown ? "≥ " : "") +
-      formatWork(total.value.originalEstimate)
-    : "?",
-);
-</script>
 <template>
   <div
     class="linked-work-summary"
@@ -83,6 +45,44 @@ const original = computed(() =>
     </div>
   </div>
 </template>
+<script setup lang="ts">
+import { computed } from "vue";
+import { remainingWorkTotal, storyTaskGroups } from "../../provider/model.mjs";
+import type { Chat, WorkItem } from "../contracts";
+import { formatWork } from "../presentation";
+const props = defineProps<{
+  /** Work items directly linked to the card's verified PRs. */
+  items: WorkItem[];
+  /** Owning conversation used by the existing estimate action. */
+  chat: Chat;
+  /** Stable card identity used by the estimate action and focus return. */
+  cardId: string;
+  /** Explains unavailable provider link evidence instead of asserting no links. */
+  emptyLabel?: string;
+}>();
+const grouped = computed(() => storyTaskGroups(props.items));
+const total = computed(() => remainingWorkTotal(grouped.value.estimateItems));
+const totalsLabel = computed(() =>
+  grouped.value.other.length
+    ? "Task and other work estimates"
+    : "Task estimates",
+);
+const summary = computed(
+  () =>
+    `${String(props.items.length)} work items · project work units${total.value.unknown || total.value.originalUnknown ? " · partial estimates" : ""}. Parent stories with linked tasks are excluded from totals. ≥ indicates a partial total; ? means no estimate was returned. Missing estimates are never counted as zero.`,
+);
+const remaining = computed(() =>
+  total.value.estimated
+    ? (total.value.unknown ? "≥ " : "") + formatWork(total.value.value)
+    : "?",
+);
+const original = computed(() =>
+  total.value.originalEstimated
+    ? (total.value.originalUnknown ? "≥ " : "") +
+      formatWork(total.value.originalEstimate)
+    : "?",
+);
+</script>
 <style scoped>
 .linked-work-summary--populated {
   display: grid;

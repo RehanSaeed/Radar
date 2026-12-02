@@ -1,3 +1,32 @@
+<template>
+  <nav id="top" class="radar-navigation" aria-label="Page navigation">
+    <a class="radar-navigation__brand radar-navigation__link" href="#overview">
+      <img :src="radarIcon" width="32" height="32" alt="" />
+      Radar
+    </a>
+    <ul class="radar-navigation__links">
+      <li v-for="link in navigation" :key="link.id">
+        <a
+          class="radar-navigation__link"
+          :href="'#' + link.id"
+          :aria-current="link.current"
+          @click="currentSection = link.id"
+          >{{ link.label }}</a
+        >
+      </li>
+    </ul>
+    <RefreshControls
+      :loaded="loaded"
+      :enabled="enabled"
+      :refreshing="refreshing"
+      :saving="saving"
+      :timestamp="timestamp"
+      :activity-freshness="activityFreshness"
+      @toggle="emit('toggle')"
+      @refresh="emit('refresh')"
+    />
+  </nav>
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import radarIcon from "../../.github/extensions/radar/radar.png?inline";
@@ -37,35 +66,6 @@ const navigation = computed(() =>
   })),
 );
 </script>
-<template>
-  <nav id="top" class="radar-navigation" aria-label="Page navigation">
-    <a class="radar-navigation__brand radar-navigation__link" href="#overview">
-      <img :src="radarIcon" width="32" height="32" alt="" />
-      Radar
-    </a>
-    <ul class="radar-navigation__links">
-      <li v-for="link in navigation" :key="link.id">
-        <a
-          class="radar-navigation__link"
-          :href="'#' + link.id"
-          :aria-current="link.current"
-          @click="currentSection = link.id"
-          >{{ link.label }}</a
-        >
-      </li>
-    </ul>
-    <RefreshControls
-      :loaded="loaded"
-      :enabled="enabled"
-      :refreshing="refreshing"
-      :saving="saving"
-      :timestamp="timestamp"
-      :activity-freshness="activityFreshness"
-      @toggle="emit('toggle')"
-      @refresh="emit('refresh')"
-    />
-  </nav>
-</template>
 <style scoped>
 .radar-navigation {
   position: sticky;
