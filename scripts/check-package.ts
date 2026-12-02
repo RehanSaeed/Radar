@@ -1208,9 +1208,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const liveResponse = page.waitForResponse(
         (response) => new URL(response.url()).pathname === "/activity",
       );
-      await nav
-        .getByRole("button", { name: "Refresh now", exact: true })
-        .click();
       assert.equal((await liveResponse).status(), 200);
       await page
         .locator(".chat-card__subtitle")
