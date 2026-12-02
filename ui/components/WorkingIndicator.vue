@@ -1,15 +1,3 @@
-<script setup lang="ts">
-withDefaults(
-  defineProps<{
-    /** Accessible description of the ongoing activity. */
-    label?: string;
-  }>(),
-  { label: "Working" },
-);
-const dots = Array.from({ length: 8 }, (_, index) => ({
-  order: (3 - Math.floor(index / 2)) * 2 + (index % 2),
-}));
-</script>
 <template>
   <span
     class="working-indicator"
@@ -27,6 +15,18 @@ const dots = Array.from({ length: 8 }, (_, index) => ({
     ></span>
   </span>
 </template>
+<script setup lang="ts">
+withDefaults(
+  defineProps<{
+    /** Accessible description of the ongoing activity. */
+    label?: string;
+  }>(),
+  { label: "Working" },
+);
+const dots = Array.from({ length: 8 }, (_, index) => ({
+  order: (3 - Math.floor(index / 2)) * 2 + (index % 2),
+}));
+</script>
 <style scoped>
 .working-indicator {
   inline-size: 1rem;

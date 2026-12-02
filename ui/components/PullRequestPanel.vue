@@ -1,35 +1,3 @@
-<script setup lang="ts">
-import { computed, useId } from "vue";
-import { prPresentation, visibleColumns } from "../../provider/model.mjs";
-import type { Chat, Row, Snapshot } from "../contracts";
-import { colors, distribution } from "../presentation";
-const props = defineProps<{
-  /** Selected PR whose metadata and recorded readiness evidence are displayed. */
-  row: Row;
-  /** Associated conversation used to resolve verified action ownership. */
-  chat: Chat;
-  /** Latest validated snapshot supplying signal order, scope and ownership. */
-  state: Snapshot;
-}>();
-const id = useId();
-const presentation = computed(() =>
-  prPresentation(props.row.status, props.row.mergeStatus),
-);
-const parts = computed(() => {
-  const counts = distribution(props.row);
-  return colors.map((color) => ({ color, count: counts[color] }));
-});
-const columns = computed(() =>
-  visibleColumns(props.row.checks, props.state.columns),
-);
-const canPublish = computed(
-  () =>
-    props.row.status.toLowerCase() === "draft" &&
-    (!props.row.scope?.provider ||
-      props.row.scope.provider === "ado" ||
-      props.row.scope.provider === "azure-devops"),
-);
-</script>
 <template>
   <div class="pull-request-panel">
     <div
@@ -77,6 +45,38 @@ const canPublish = computed(
     </div>
   </div>
 </template>
+<script setup lang="ts">
+import { computed, useId } from "vue";
+import { prPresentation, visibleColumns } from "../../provider/model.mjs";
+import type { Chat, Row, Snapshot } from "../contracts";
+import { colors, distribution } from "../presentation";
+const props = defineProps<{
+  /** Selected PR whose metadata and recorded readiness evidence are displayed. */
+  row: Row;
+  /** Associated conversation used to resolve verified action ownership. */
+  chat: Chat;
+  /** Latest validated snapshot supplying signal order, scope and ownership. */
+  state: Snapshot;
+}>();
+const id = useId();
+const presentation = computed(() =>
+  prPresentation(props.row.status, props.row.mergeStatus),
+);
+const parts = computed(() => {
+  const counts = distribution(props.row);
+  return colors.map((color) => ({ color, count: counts[color] }));
+});
+const columns = computed(() =>
+  visibleColumns(props.row.checks, props.state.columns),
+);
+const canPublish = computed(
+  () =>
+    props.row.status.toLowerCase() === "draft" &&
+    (!props.row.scope?.provider ||
+      props.row.scope.provider === "ado" ||
+      props.row.scope.provider === "azure-devops"),
+);
+</script>
 <style scoped>
 .pull-request-panel {
   container-type: inline-size;

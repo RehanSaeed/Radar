@@ -1,3 +1,42 @@
+<template>
+  <div class="refresh-controls" role="group" aria-label="Refresh controls">
+    <button
+      v-tooltip="automaticTip"
+      class="refresh-controls__toggle"
+      type="button"
+      role="switch"
+      aria-label="Automatic refresh"
+      :aria-checked="enabled"
+      :aria-disabled="toggleUnavailable"
+      :aria-busy="saving"
+      @click="toggle"
+    >
+      <span class="refresh-controls__track" aria-hidden="true">
+        <span class="refresh-controls__thumb"></span>
+      </span>
+      <span>Auto-refresh</span>
+      <span class="refresh-controls__state" aria-live="polite">{{
+        toggleLabel
+      }}</span>
+    </button>
+    <button
+      v-tooltip="manualTip"
+      class="refresh-controls__manual"
+      type="button"
+      :aria-disabled="manualUnavailable"
+      :aria-busy="refreshing"
+      @click="refresh"
+    >
+      <span
+        class="refresh-controls__icon"
+        :class="{ 'refresh-controls__icon--busy': refreshing }"
+        aria-hidden="true"
+        ><SignalIcon kind="refresh"
+      /></span>
+      <span aria-live="polite">{{ manualLabel }}</span>
+    </button>
+  </div>
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Tooltip } from "../contracts";
@@ -85,45 +124,6 @@ const refresh = () => {
   if (!manualUnavailable.value) emit("refresh");
 };
 </script>
-<template>
-  <div class="refresh-controls" role="group" aria-label="Refresh controls">
-    <button
-      v-tooltip="automaticTip"
-      class="refresh-controls__toggle"
-      type="button"
-      role="switch"
-      aria-label="Automatic refresh"
-      :aria-checked="enabled"
-      :aria-disabled="toggleUnavailable"
-      :aria-busy="saving"
-      @click="toggle"
-    >
-      <span class="refresh-controls__track" aria-hidden="true">
-        <span class="refresh-controls__thumb"></span>
-      </span>
-      <span>Auto-refresh</span>
-      <span class="refresh-controls__state" aria-live="polite">{{
-        toggleLabel
-      }}</span>
-    </button>
-    <button
-      v-tooltip="manualTip"
-      class="refresh-controls__manual"
-      type="button"
-      :aria-disabled="manualUnavailable"
-      :aria-busy="refreshing"
-      @click="refresh"
-    >
-      <span
-        class="refresh-controls__icon"
-        :class="{ 'refresh-controls__icon--busy': refreshing }"
-        aria-hidden="true"
-        ><SignalIcon kind="refresh"
-      /></span>
-      <span aria-live="polite">{{ manualLabel }}</span>
-    </button>
-  </div>
-</template>
 <style scoped>
 .refresh-controls {
   display: flex;

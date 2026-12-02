@@ -1,3 +1,31 @@
+<template>
+  <span class="publish-control">
+    <button
+      :id="id"
+      class="publish-control__button"
+      type="button"
+      :disabled="!!disabled"
+      :aria-label="label"
+      :aria-describedby="reasonId"
+      @click="activate"
+    >
+      <svg
+        class="publish-control__icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        aria-hidden="true"
+      >
+        <path d="M4 4 21 12 4 20 7 12zM7 12h14" />
+      </svg>
+      Publish
+    </button>
+    <span v-if="reason" :id="id + '-reason'" class="publish-control__reason">{{
+      reason
+    }}</span>
+  </span>
+</template>
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import { useActions } from "../actions";
@@ -39,34 +67,6 @@ const activate = (event: MouseEvent) => {
     actions.publish(props.row, event.currentTarget);
 };
 </script>
-<template>
-  <span class="publish-control">
-    <button
-      :id="id"
-      class="publish-control__button"
-      type="button"
-      :disabled="!!disabled"
-      :aria-label="label"
-      :aria-describedby="reasonId"
-      @click="activate"
-    >
-      <svg
-        class="publish-control__icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.7"
-        aria-hidden="true"
-      >
-        <path d="M4 4 21 12 4 20 7 12zM7 12h14" />
-      </svg>
-      Publish
-    </button>
-    <span v-if="reason" :id="id + '-reason'" class="publish-control__reason">{{
-      reason
-    }}</span>
-  </span>
-</template>
 <style scoped>
 .publish-control {
   display: grid;
