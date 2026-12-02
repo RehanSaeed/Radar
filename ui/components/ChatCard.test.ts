@@ -26,9 +26,32 @@ it("GitHub cards explain unavailable issue links without claiming no links", () 
     ...provided(state),
   });
   expect(card.text()).toContain(
-    "Linked GitHub issues are not exposed by this connector",
+    "GitHub issues aren't available for this connector.",
   );
+  const notice = card.get(".linked-work-summary");
+  expect(notice.element.previousElementSibling?.tagName).toBe("HR");
+  expect(
+    notice.element.previousElementSibling?.classList.contains(
+      "chat-card__pr-divider",
+    ),
+  ).toBe(true);
   expect(card.text()).not.toContain("No directly linked work items");
+});
+
+it("does not add a notice divider when work links are available", () => {
+  const data = snapshot();
+  const card = mount(ChatCard, {
+    props: {
+      card: { groupId: "project", chat, chats: [chat], prs: data.rows },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+    ...provided(data),
+  });
+  expect(
+    card.get(".linked-work-summary").element.previousElementSibling,
+  ).toBeNull();
 });
 
 it("updates the provider icon and badge when selecting a PR without guessing from its URL", async () => {

@@ -52,6 +52,10 @@
     </div>
     <div :id="bodyId" class="chat-card__body" :hidden="collapsed">
       <template v-if="active">
+        <hr
+          v-if="!items.length && emptyWorkLabel"
+          class="chat-card__pr-divider"
+        />
         <LinkedWorkSummary
           :items="items"
           :chat="card.chat"
@@ -156,7 +160,7 @@ const items = computed(() =>
 );
 const emptyWorkLabel = computed(() =>
   props.card.prs.every((row) => row.scope?.provider === "github")
-    ? "Linked GitHub issues are not exposed by this connector"
+    ? "GitHub issues aren't available for this connector."
     : undefined,
 );
 const counts = computed(() =>

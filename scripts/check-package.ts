@@ -1133,10 +1133,19 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           /2 active comments/,
         );
         await page
-          .getByText("Linked GitHub issues are not exposed by this connector", {
+          .getByText("GitHub issues aren't available for this connector.", {
             exact: true,
           })
           .waitFor();
+        assert.equal(
+          await page
+            .locator(".chat-card__pr-divider + .linked-work-summary")
+            .getByText("GitHub issues aren't available for this connector.", {
+              exact: true,
+            })
+            .count(),
+          1,
+        );
         assert.equal(
           await page.getByText("Not read", { exact: true }).count(),
           0,
