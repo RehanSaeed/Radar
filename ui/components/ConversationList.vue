@@ -30,14 +30,15 @@
         {{ expandLabel }}
       </button>
     </div>
-    <div class="conversation-list__legend">
-      <span
+    <ul class="conversation-list__legend" aria-label="Readiness legend">
+      <li
         v-for="[color, label] in legend"
         :key="color"
         :class="statusClass(color)"
-        ><i class="radar-status__dot" aria-hidden="true"></i>{{ label }}</span
       >
-    </div>
+        <i class="radar-status__dot" aria-hidden="true"></i>{{ label }}
+      </li>
+    </ul>
     <div role="alert">
       <div
         v-for="error in errors"
@@ -86,18 +87,18 @@
             >
           </h3>
         </div>
-        <div v-if="state" class="conversation-list__cards">
-          <ChatCard
-            v-for="card in group.cards"
-            :key="card.chat.id || card.chat.url"
-            :card="card"
-            :state="state"
-            :activity="activity"
-            :now="now"
-            :collapsed="collapsed.has(card.chat.url)"
-            @collapse="toggle(card.chat.url)"
-          />
-        </div>
+        <ul v-if="state" class="conversation-list__cards">
+          <li v-for="card in group.cards" :key="card.chat.id || card.chat.url">
+            <ChatCard
+              :card="card"
+              :state="state"
+              :activity="activity"
+              :now="now"
+              :collapsed="collapsed.has(card.chat.url)"
+              @collapse="toggle(card.chat.url)"
+            />
+          </li>
+        </ul>
       </section>
       <div v-if="state && !visible.length" class="conversation-list__empty">
         No matching chats. Select a group or refresh Copilot discovery.
@@ -248,12 +249,17 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   gap: 0.9375rem;
   font-size: 0.75rem;
   margin: var(--space-3) 0 var(--space-5);
+  padding: 0;
+  list-style: none;
 }
 .conversation-list__cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 27.5rem), 1fr));
   gap: 1.25rem;
   align-items: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .conversation-list__error {
   border: 1px solid var(--red);

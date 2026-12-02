@@ -25,6 +25,12 @@ it("PR panels own unique evidence controls and preserve open details across row 
   expect(new Set(ids).size).toBe(ids.length);
   expect(first.text()).toContain("Merge conflicts");
   expect(second.text()).not.toContain("Merge conflicts");
+  const signals = first.get('ul[aria-label="Pull request signals"]');
+  expect(signals.findAll(":scope > li")).toHaveLength(
+    signals.findAll("[data-signal]").length,
+  );
+  expect(signals.findAll(":scope > li")).not.toHaveLength(0);
+  expect(signals.findAll("section[aria-label]")).toHaveLength(0);
   const evidence = first.get<HTMLDetailsElement>(
     '[data-signal="build"] details',
   );

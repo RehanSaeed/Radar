@@ -56,8 +56,15 @@ it("orders PR-linked cards first within each group without disturbing peer order
     "No PR 2",
     "Other group",
   ]);
+  expect(
+    list
+      .findAll(".conversation-list__cards")
+      .map((cards) => cards.findAll(":scope > li > article").length),
+  ).toEqual([4, 1]);
+  expect(list.findAll(".conversation-list__legend > li")).toHaveLength(4);
   await list.setProps({ query: "PR 1" });
   expect(names()).toEqual(["PR 1", "No PR 1"]);
+  expect(list.findAll(".conversation-list__cards > li")).toHaveLength(2);
   expect(cards.map((card) => card.chat.name)).toEqual(
     chats.map((item) => item.name),
   );
