@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { row, snapshot, chat } from "../test/fixtures";
 import ReadinessRing from "./ReadinessRing.vue";
@@ -29,6 +29,54 @@ it("GitHub cards explain unavailable issue links without claiming no links", () 
     "Linked GitHub issues are not exposed by this connector",
   );
   expect(card.text()).not.toContain("No directly linked work items");
+});
+
+it("offers a compact report action below the title without an unavailable-reply message", async () => {
+  const data = snapshot();
+  const { actions, global } = provided(data);
+  const card = mount(ChatCard, {
+    props: {
+      card: { chat, chats: [chat], prs: data.rows, groupId: "project" },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+    global,
+  });
+  expect(card.find(".chat-card__summary-text").exists()).toBe(false);
+  const action = card.get(".chat-card__summary-action");
+  const button = action.get("button");
+  expect(button.attributes("aria-label")).toBe(
+    "Ask agent for a status and blocker summary",
+  );
+  expect(button.attributes("disabled")).toBeUndefined();
+  expect(card.find(".chat-card__actions-toggle").exists()).toBe(false);
+  await button.trigger("click");
+  expect(actions.dialog?.title).toBe(
+    "Ask agent for a status and blocker summary?",
+  );
+  expect(actions.dialog?.prompt).toContain("report-only");
+});
+
+it("explains when report-only messaging and the summary request are unavailable", () => {
+  const data = snapshot();
+  const { actions, global } = provided(data);
+  actions.messaging = false;
+  const card = mount(ChatCard, {
+    props: {
+      card: { chat, chats: [chat], prs: data.rows, groupId: "project" },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+    global,
+  });
+  expect(
+    card.get(".chat-card__summary-action button").attributes("disabled"),
+  ).toBe("");
+  expect(card.get(".chat-card__summary-text").text()).toBe(
+    "Chat messaging unavailable.",
+  );
 });
 
 it("distinguishes scoped omissions, unknown host activity and expired observations", async () => {
@@ -187,4 +235,56 @@ it("keyed cards preserve open evidence, PR selection and focus on incremental re
   );
   expect(evidence.element.open).toBe(true);
   expect(document.activeElement).toBe(focused.element);
+});
+
+it("copies the selected PR URL, never the chat URL, and isolates late clipboard feedback", async () => {
+  let finish: (() => void) | undefined;
+  const writeText = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue(undefined);
+  vi.stubGlobal("isSecureContext", true);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const state = snapshot({
+    rows: [
+      row(),
+      row({ id: 2, url: "https://example.test/pr/2", title: "Second PR" }),
+    ],
+  });
+  const card = { chat, chats: [chat], prs: state.rows, groupId: "group" };
+  const wrapper = mount(ChatCard, {
+    ...provided(state),
+    props: { card, state, now: Date.now(), collapsed: false },
+  });
+  const copy = () => wrapper.get('button[aria-label="Copy PR link"]');
+  await copy().trigger("click");
+  expect(writeText).toHaveBeenLastCalledWith(state.rows[0].url);
+  await wrapper.findAll('[role="tab"]')[1].trigger("click");
+  finish?.();
+  await flushPromises();
+  expect(wrapper.get('.copy-pr-link [role="status"]').text()).toBe("");
+  await copy().trigger("click");
+  await flushPromises();
+  expect(writeText).toHaveBeenLastCalledWith(state.rows[1].url);
+  expect(writeText).not.toHaveBeenCalledWith(chat.url);
+  expect(wrapper.get('.copy-pr-link [role="status"]').text()).toBe(
+    "PR link copied.",
+  );
+  await wrapper.setProps({
+    card: {
+      ...card,
+      prs: state.rows.map((pr) => ({ ...pr, title: pr.title + " refreshed" })),
+    },
+  });
+  expect(wrapper.findAll('[role="tab"]')[1].attributes("aria-selected")).toBe(
+    "true",
+  );
+  expect(wrapper.get('.copy-pr-link [role="status"]').text()).toBe(
+    "PR link copied.",
+  );
 });

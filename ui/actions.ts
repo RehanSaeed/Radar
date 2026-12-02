@@ -4,6 +4,7 @@ import {
   workItemIdentity,
 } from "../provider/estimates.mjs";
 import { prepareFixRequest } from "../provider/fixes.mjs";
+import { prepareSummaryRequest } from "../provider/summaries.mjs";
 import { errorMessage, request } from "./client";
 import type { Chat, FixKind, Row, Snapshot, WorkItem } from "./contracts";
 import { hideTooltip } from "./tooltip";
@@ -30,7 +31,7 @@ export interface Confirmation {
   /** Reviewed request payload, including expected revision or item scope. */
   body: object;
   /** Supported control, icon or issue kind selecting its behavior. */
-  kind: "estimates" | "fix" | "autocomplete";
+  kind: "estimates" | "fix" | "summary" | "autocomplete";
 }
 export const createActions = (
   state: Ref<Snapshot | undefined>,
@@ -111,6 +112,30 @@ export const createActions = (
         actions.error = errorMessage(error);
       }
     },
+    summary(chat: Chat, button: HTMLButtonElement) {
+      try {
+        if (!state.value) throw Error("The dashboard has not loaded.");
+        const prepared = prepareSummaryRequest(state.value, chat.url);
+        open({
+          kind: "summary",
+          title: "Ask agent for a status and blocker summary?",
+          description: `Send a report-only request to ${prepared.chat.name}. It will ask for completed work, remaining work, blockers and next steps; it will not ask the agent to make changes.`,
+          prompt: prepared.message,
+          result: "",
+          confirmLabel: "Send report request",
+          finished: false,
+          returnId: button.id,
+          path: "/request-summary",
+          body: {
+            chatUrl: prepared.chat.url,
+            expectedPrompt: prepared.message,
+            requestId: crypto.randomUUID(),
+          },
+        });
+      } catch (error) {
+        actions.error = errorMessage(error);
+      }
+    },
     autocomplete(row: Row, button: HTMLButtonElement) {
       const enabled = row.checks.autocomplete.text !== "On";
       open({
@@ -166,7 +191,9 @@ export const createActions = (
           dialog.result =
             dialog.kind === "estimates"
               ? `Request submitted for ${String(receipt.count)} work items. This does not confirm estimate updates. The chat will report its results; updated work-item values appear after a dashboard refresh.`
-              : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
+              : dialog.kind === "summary"
+                ? "The host accepted the request. This does not mean the agent completed the summary; check the target chat for its report."
+                : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
         }
       } catch (error) {
         dialog.result =
