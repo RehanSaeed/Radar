@@ -2,7 +2,32 @@ import { expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import WorkLink from "./WorkLink.vue";
 import { snapshot } from "../test/fixtures";
+import { workTooltip } from "../presentation";
 import "../test/component-test-setup";
+
+it("shows GitHub issue identifiers without type or estimate labels", () => {
+  const item = {
+    id: 17,
+    type: "Issue",
+    title: "Synthetic issue",
+    url: "https://github.com/example/repo/issues/17",
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+  };
+  for (const full of [false, true]) {
+    const link = mount(WorkLink, { props: { item, full } });
+    expect(link.text()).toBe(full ? "#17 · Synthetic issue" : "#17");
+    expect(link.find(".work-link__estimate").exists()).toBe(false);
+    expect(link.find(".progress-mark").exists()).toBe(false);
+  }
+  const tip = workTooltip(item);
+  expect(tip.source).toBe("#17");
+  expect(tip.fields.map(([label]) => label)).not.toContain("Remaining");
+});
 
 it("unestimated and zero-estimate badges do not reserve hidden progress space", () => {
   const missing = mount(WorkLink, {

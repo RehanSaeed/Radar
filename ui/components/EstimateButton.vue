@@ -50,6 +50,6 @@ const tip = computed<Tooltip>(() => ({
     ["Scope", "Total and remaining work"],
     ["Completed work", "Preserved", "green"],
   ],
-  note: "Opens a confirmation with the exact request for all linked work items on this card. The agent checks the actual work and confirmed project units; missing estimates are not invented. Submission does not mean estimates have been updated.",
+  note: "Opens a confirmation with the exact request for linked Azure DevOps work items on this card. The agent checks the actual work and confirmed project units; missing estimates are not invented. Submission does not mean estimates have been updated.",
 }));
 </script>

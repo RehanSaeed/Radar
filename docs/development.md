@@ -442,8 +442,9 @@ revision/freshness guards and focus-return identity; read-only signal evidence
 does not require a mutation provider. Its parent positions the otherwise inline
 button through a public root layout class.
 
-Conversation searches use the same scoped work-item associations as card
-summaries and estimate requests. A numeric work-item ID is not a cross-organization
+Conversation searches and card summaries use scoped work-item associations.
+Estimate totals and requests include only Azure DevOps work items; GitHub
+issues have no estimate controls. A numeric work-item ID is not a cross-organization
 identity; do not rebuild that relationship with an ID-only filter.
 Native ungrouped/coordinator-without-link records use a nullable group URL.
 Validate that representation without inventing a destination or dropping chats;

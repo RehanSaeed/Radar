@@ -413,9 +413,7 @@ try {
       {
         id: 1,
         title: "Synthetic change",
-        url: preview
-          ? "https://github.com/synthetic/repo/pull/42"
-          : "https://dev.azure.com/feedback/project/_git/repo/pullrequest/1",
+        url: "https://dev.azure.com/feedback/project/_git/repo/pullrequest/1",
         status: "Active",
         mergeStatus: preview ? "succeeded" : "conflicts",
         head: "a".repeat(40),
@@ -426,16 +424,6 @@ try {
           repository: "repo",
         },
         sessions: [chat],
-        ...(preview
-          ? {
-              scope: {
-                provider: "github",
-                organization: "synthetic",
-                project: "repo",
-                repository: "repo",
-              },
-            }
-          : {}),
         workItemIds: preview ? [1, 2, 3] : [1],
         commentAuthors: commentAuthors(
           {},
@@ -650,7 +638,7 @@ try {
       chats: [],
     });
     const feedbackRow = syntheticSnapshot.rows[0];
-    if (!("commentAuthors" in feedbackRow))
+    if (!feedbackRow.commentAuthors)
       throw new Error(
         "The synthetic feedback preview requires comment evidence.",
       );
@@ -1245,13 +1233,21 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             },
           )
           .waitFor();
+        const githubCard = page
+          .locator(".chat-card")
+          .filter({ hasText: "Synthetic GitHub PR" });
+        const issueLink = githubCard.locator(
+          'a[href="https://github.com/synthetic/repo/issues/17"]',
+        );
+        assert.equal(await issueLink.count(), 1);
+        assert.equal((await issueLink.innerText()).trim(), "#17");
         assert.equal(
-          await page
-            .locator(".chat-card")
-            .filter({ hasText: "Synthetic GitHub PR" })
-            .locator('a[href="https://github.com/synthetic/repo/issues/17"]')
-            .count(),
-          1,
+          await githubCard.locator(".linked-work-summary__totals").count(),
+          0,
+        );
+        assert.equal(
+          await githubCard.getByLabel("Update estimates").count(),
+          0,
         );
         assert.equal(
           await page.getByText("Not read", { exact: true }).count(),

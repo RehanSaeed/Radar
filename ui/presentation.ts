@@ -135,16 +135,17 @@ export const workTooltip = (item: WorkItem): Tooltip => {
     ],
     ["Assigned to", item.assignedTo ?? "Not yet read"],
   ];
-  for (const [label, value] of [
-    ["Estimate", item.originalEstimate],
-    ["Remaining", item.remainingWork],
-    ["Completed", item.completedWork],
-  ] as const) {
-    if (typeof value === "number" && Number.isFinite(value))
-      fields.push([label, formatWork(value) + " ADO units"]);
-    else if (label === "Remaining")
-      fields.push([label, item.remainingWorkState || "Not yet read"]);
-  }
+  if (item.scope?.provider !== "github")
+    for (const [label, value] of [
+      ["Estimate", item.originalEstimate],
+      ["Remaining", item.remainingWork],
+      ["Completed", item.completedWork],
+    ] as const) {
+      if (typeof value === "number" && Number.isFinite(value))
+        fields.push([label, formatWork(value) + " ADO units"]);
+      else if (label === "Remaining")
+        fields.push([label, item.remainingWorkState || "Not yet read"]);
+    }
   for (const [label, value] of [
     ["Priority", item.priority],
     ["Severity", item.severity],
@@ -159,7 +160,10 @@ export const workTooltip = (item: WorkItem): Tooltip => {
   if (item.stale)
     fields.push(["Freshness", "Last-known data; latest read failed"]);
   return {
-    source: `${item.type || "Work item"} #${String(item.id)}`,
+    source:
+      item.scope?.provider === "github"
+        ? `#${String(item.id)}`
+        : `${item.type || "Work item"} #${String(item.id)}`,
     title: item.title || "Metadata unavailable",
     fields,
     accent: color || "gray",

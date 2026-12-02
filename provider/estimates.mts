@@ -24,6 +24,11 @@ const organizationKey = (scope: Partial<Scope> | undefined) =>
 const providerKey = (scope: Partial<Scope>) =>
     scope.provider === "azure-devops" ? "ado" : scope.provider || "ado";
 
+export function isEstimableWorkItem(item: WorkItem): boolean {
+    const provider = item.scope?.provider;
+    return !provider || provider === "ado" || provider === "azure-devops";
+}
+
 export function workItemIdentity(item: WorkItem): string {
     return (
         item.url ||
@@ -91,7 +96,9 @@ export function prepareEstimateRequest(
         groupChatPrs(snapshot.groups || [], snapshot.rows || []).find((card) =>
             card.chats.some((item) => item.url === chatUrl),
         )?.prs || [];
-    const items = linkedChatWorkItems(rows, snapshot.workItems || []);
+    const items = linkedChatWorkItems(rows, snapshot.workItems || []).filter(
+        isEstimableWorkItem,
+    );
     if (!items.length)
         throw new Error(
             "No directly linked work items were found for this chat.",

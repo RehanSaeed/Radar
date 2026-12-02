@@ -36,14 +36,16 @@
         v-else-if="isBug"
         class="work-link__work-icon"
         kind="bug"
-      /><span v-else>{{ item.type || "Work item" }} </span>
+      /><span v-else-if="!isGithubIssue">{{ item.type || "Work item" }} </span>
       <span class="work-link__number">#{{ item.id }}{{ fullTitle }}</span>
     </span>
     <slot
-      ><span class="work-link__separator"> · </span
-      ><span class="work-link__estimate">{{ estimate }}</span></slot
+      ><template v-if="!isGithubIssue"
+        ><span class="work-link__separator"> · </span
+        ><span class="work-link__estimate">{{ estimate }}</span></template
+      ></slot
     >
-    <ProgressMark v-if="!full && !mosaic" :items="[item]" />
+    <ProgressMark v-if="!full && !mosaic && !isGithubIssue" :items="[item]" />
   </SafeLink>
 </template>
 <script setup lang="ts">
@@ -63,6 +65,7 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 const failed = ref(false);
+const isGithubIssue = computed(() => props.item.scope?.provider === "github");
 const isBug = computed(() => props.item.type === "Bug");
 const icon = computed(() =>
   safeUrl(
@@ -90,7 +93,10 @@ const badgeClass = computed(() => ({
   "work-link--compact": props.compact,
   "work-link--bug": isBug.value,
   "work-link--progress":
-    !props.full && !props.mosaic && workProgress([props.item]) !== null,
+    !props.full &&
+    !props.mosaic &&
+    !isGithubIssue.value &&
+    workProgress([props.item]) !== null,
 }));
 const color = computed(() =>
   tint(

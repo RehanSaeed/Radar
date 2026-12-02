@@ -5,6 +5,35 @@ import EstimateButton from "./EstimateButton.vue";
 import LinkedWorkSummary from "./LinkedWorkSummary.vue";
 import { provided } from "../test/component-test-setup";
 
+it("hides estimates for GitHub-only cards and excludes GitHub issues from mixed totals and actions", async () => {
+  const data = snapshot();
+  const github = {
+    id: 17,
+    type: "Issue",
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+  };
+  const summary = mount(LinkedWorkSummary, {
+    ...provided(data),
+    props: { items: [github], chat, cardId: "card" },
+  });
+  expect(summary.text()).toContain("#17");
+  expect(summary.find(".linked-work-summary__totals").exists()).toBe(false);
+  expect(summary.findComponent(EstimateButton).exists()).toBe(false);
+
+  await summary.setProps({ items: [data.workItems[0], github] });
+  expect(summary.get(".linked-work-summary__values").text()).toBe(
+    "2(remaining)/4(total)",
+  );
+  expect(summary.getComponent(EstimateButton).props("items")).toEqual([
+    data.workItems[0],
+  ]);
+});
+
 it("linked-work extraction preserves partial totals, unknown estimates and action identity", async () => {
   const data = snapshot();
   const items = [
