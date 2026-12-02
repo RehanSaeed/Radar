@@ -18,7 +18,7 @@
         class="pull-request-panel__publish"
         :row="row"
       />
-      <CompletionButton :row="row" :columns="columns" />
+      <CompletionButton v-if="!canPublish" :row="row" :columns="columns" />
     </div>
     <div v-if="presentation.conflict" class="pull-request-panel__warning">
       <SignalIcon kind="diff" /><span>Merge conflicts</span>

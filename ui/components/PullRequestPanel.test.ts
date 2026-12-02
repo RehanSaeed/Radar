@@ -138,6 +138,7 @@ it("shows Publish only for Azure DevOps drafts", async () => {
     ...provided(),
   });
   expect(panel.getComponent(PublishButton).text()).toContain("Publish");
+  expect(panel.find(".completion-button").exists()).toBe(false);
   expect(panel.getComponent(PublishButton).classes()).toContain(
     "pull-request-panel__publish",
   );
