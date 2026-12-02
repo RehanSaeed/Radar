@@ -3,11 +3,17 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { row, snapshot, chat } from "../test/fixtures";
 import { defineComponent, h, ref } from "vue";
 import AutocompleteButton from "./AutocompleteButton.vue";
+import CompletionButton from "./CompletionButton.vue";
 import PullRequestPanel from "./PullRequestPanel.vue";
 import PublishButton from "./PublishButton.vue";
 import { provided } from "../test/component-test-setup";
 import type { Row } from "../contracts";
 afterEach(() => vi.unstubAllGlobals());
+const verifiedPolicies = () => ({
+  requiredPoliciesPassed: true,
+  requiredPoliciesObservedAt: new Date().toISOString(),
+  requiredPoliciesHead: "revision",
+});
 
 it.each([
   ["Active", "Open"],
@@ -106,6 +112,7 @@ it("offers an ADO Complete button only for green current checks", async () => {
   );
   const eligible = row({
     mergeStatus: "succeeded",
+    evidence: verifiedPolicies(),
     scope: {
       provider: "azure-devops",
       organization: "synthetic",
@@ -143,7 +150,16 @@ it("offers an ADO Complete button only for green current checks", async () => {
 });
 
 it("keeps the unavailable reason accessible without displaying extra text", () => {
-  const data = snapshot();
+  const source = row();
+  const selected = row({
+    evidence: verifiedPolicies(),
+    checks: {
+      ...source.checks,
+      build: { color: "green", text: "1 passed" },
+      reviewers: { color: "green", text: "0 required approvals remaining" },
+    },
+  });
+  const data = snapshot({ rows: [selected] });
   const wrapper = mount(PullRequestPanel, {
     props: { row: data.rows[0], chat, state: data },
     ...provided(data),
@@ -156,6 +172,114 @@ it("keeps the unavailable reason accessible without displaying extra text", () =
   expect(control.get("span.u-visually-hidden").text()).toContain(
     "must be green and current",
   );
+});
+
+it.each(["build", "reviewers", "comments"] as const)(
+  "hides Complete when %s readiness is not positively established",
+  async (signal) => {
+    const source = row();
+    const checks: Row["checks"] = {
+      ...source.checks,
+      build: { color: "green", text: "1 passed" },
+      reviewers: { color: "green", text: "0 required approvals remaining" },
+      comments: { color: "green", text: "0 active comments" },
+    };
+    const data = snapshot();
+    const panel = mount(PullRequestPanel, {
+      props: {
+        row: row({
+          checks,
+          mergeStatus: "succeeded",
+          evidence: verifiedPolicies(),
+        }),
+        chat,
+        state: data,
+      },
+      ...provided(data),
+    });
+    expect(panel.find(".completion-button").exists()).toBe(true);
+    for (const check of [
+      { color: "red" as const, text: "Failed" },
+      { color: "amber" as const, text: "Pending" },
+      { color: "gray" as const, text: "Unknown" },
+      { color: "green" as const, text: "Unknown" },
+      { color: "green" as const, text: "Passed", stale: true },
+    ]) {
+      await panel.setProps({
+        row: row({
+          checks: { ...checks, [signal]: check },
+          evidence: verifiedPolicies(),
+        }),
+      });
+      expect(panel.find(".completion-button").exists()).toBe(false);
+    }
+    const missing = Object.fromEntries(
+      Object.entries(checks).filter(([key]) => key !== signal),
+    ) as Row["checks"];
+    const missingControl = mount(CompletionButton, {
+      props: {
+        row: row({ checks: missing, evidence: verifiedPolicies() }),
+        columns: data.columns,
+      },
+      ...provided(data),
+    });
+    expect(missingControl.find(".completion-button").exists()).toBe(false);
+    await panel.setProps({
+      row: row({ checks, stale: true, evidence: verifiedPolicies() }),
+    });
+    expect(panel.find(".completion-button").exists()).toBe(false);
+    for (const requiredPoliciesPassed of [false, undefined]) {
+      await panel.setProps({
+        row: row({
+          checks,
+          evidence: { ...verifiedPolicies(), requiredPoliciesPassed },
+        }),
+      });
+      expect(panel.find(".completion-button").exists()).toBe(false);
+    }
+    for (const requiredPoliciesObservedAt of [
+      undefined,
+      "invalid",
+      new Date(Date.now() - 600_001).toISOString(),
+      new Date(Date.now() + 60_000).toISOString(),
+    ]) {
+      await panel.setProps({
+        row: row({
+          checks,
+          evidence: { ...verifiedPolicies(), requiredPoliciesObservedAt },
+        }),
+      });
+      expect(panel.find(".completion-button").exists()).toBe(false);
+    }
+  },
+);
+it("hides Complete when policy evidence expires or belongs to another head", async () => {
+  vi.useFakeTimers();
+  try {
+    const checks: Row["checks"] = {
+      ...row().checks,
+      build: { color: "green", text: "1 passed" },
+      reviewers: { color: "green", text: "0 required approvals remaining" },
+      comments: { color: "green", text: "0 active comments" },
+    };
+    const wrapper = mount(CompletionButton, {
+      props: {
+        row: row({ checks, evidence: verifiedPolicies() }),
+        columns: snapshot().columns,
+      },
+      ...provided(),
+    });
+    expect(wrapper.find(".completion-button").exists()).toBe(true);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(wrapper.find(".completion-button").exists()).toBe(false);
+    await wrapper.setProps({
+      row: row({ checks, head: "new-revision", evidence: verifiedPolicies() }),
+    });
+    expect(wrapper.find(".completion-button").exists()).toBe(false);
+    wrapper.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("shows Publish only for Azure DevOps drafts", async () => {
   const scope = {

@@ -21,7 +21,7 @@ import {
 } from "./github-review.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
-import { createCompletionController } from "./completion.mjs";
+import { createCompletionController, createReadinessPolicyReader } from "./completion.mjs";
 import { createPublishController } from "./publish-controller.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
@@ -31,6 +31,7 @@ import { createPresenceRecorder } from "./presence.mjs";
 import { validateConfig } from "./model.mjs";
 
 const servers = new Map();
+const dashboardServers = new Map();
 const pending = new Map();
 const typeIcons = new Map();
 const mutatingDashboards = new Set();
@@ -45,7 +46,8 @@ const avatarRequest = createAvatarRequest(remoteRequests);
 const recordPresence = createPresenceRecorder(filePath, load, () => new CanvasError("unknown_pr", "This PR is not configured in the dashboard."));
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
-const fetchProject = createProjectFetcher(call, fetchWorkItems, (source, references) => readAvatarThreads(source, fetchAvatarSource, references));
+const readPolicies = createReadinessPolicyReader(() => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth")));
+const fetchProject = createProjectFetcher(call, fetchWorkItems, (source, references) => readAvatarThreads(source, fetchAvatarSource, references), readPolicies);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
 const completion = createCompletionController(load, () => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth")), pending, mutatingDashboards);
 const publish = createPublishController(async (_serverName, toolName, args) => ({ structuredContent: await call(toolName, args) }), serverName => session.rpc.mcp.listTools({ serverName }), load, save, pending, mutatingDashboards);
@@ -191,6 +193,19 @@ async function startServer(dashboardId) {
     });
 }
 
+function dashboardServer(dashboardId) {
+    let starting = dashboardServers.get(dashboardId);
+    if (!starting) {
+        starting = startServer(dashboardId);
+        dashboardServers.set(dashboardId, starting);
+        starting.catch(() => {
+            if (dashboardServers.get(dashboardId) === starting)
+                dashboardServers.delete(dashboardId);
+        });
+    }
+    return starting;
+}
+
 session = await joinSession({
     canvases: { definitions: [
         createCanvas({
@@ -257,18 +272,15 @@ session = await joinSession({
                 let entry = servers.get(ctx.instanceId);
                 if (entry && entry.dashboardId !== ctx.input.dashboardId) throw new CanvasError("dashboard_mismatch", "Use a new panel for a different dashboard.");
                 if (!entry) {
-                    entry = await startServer(ctx.input.dashboardId);
+                    entry = await dashboardServer(ctx.input.dashboardId);
                     servers.set(ctx.instanceId, entry);
                 }
                 return { title: "Radar", url: entry.url };
             },
             onClose: async (ctx) => {
-                const entry = servers.get(ctx.instanceId);
-                if (entry) {
-                    servers.delete(ctx.instanceId);
-                    entry.server.closeIdleConnections();
-                    await new Promise((resolve) => entry.server.close(() => resolve()));
-                }
+                // A renderer close may overlap a reopen using the same URL.
+                // The session owns one listener per dashboard, not per view.
+                servers.delete(ctx.instanceId);
             },
         }),
     ] },

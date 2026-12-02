@@ -90,6 +90,12 @@ export const rowSchema = z.object({
       reviewers: z.array(personSchema).optional(),
       /** Whether GitHub returned the outstanding user-reviewer list. */
       reviewRequestsKnown: z.boolean().optional(),
+      /** Whether blocking Azure DevOps policies passed for this revision. */
+      requiredPoliciesPassed: z.boolean().optional(),
+      /** Time the blocking-policy result was verified for this revision. */
+      requiredPoliciesObservedAt: z.string().optional(),
+      /** Source revision associated with the blocking-policy result. */
+      requiredPoliciesHead: z.string().optional(),
       events: z.array(eventSchema).optional(),
       activityPartial: z.boolean().optional(),
       threads: z.object({ active: z.number(), other: z.number() }).nullish(),

@@ -82,6 +82,11 @@ rechecks the PR and required policies, sends the reviewed source commit without
 policy bypass, and never retries an uncertain completion. Azure DevOps' atomic
 stale-head behavior has not been independently verified by this project.
 If Azure CLI or its sign-in is unavailable, completion fails closed.
+Before showing Complete, refresh also verifies blocking policies using that
+profile against the current source and merge revisions. A failed or unavailable
+policy read keeps the button hidden and appears in refresh errors; the existing
+completion confirmation still rechecks policies before writing. Policy evidence
+expires after ten minutes, even when automatic refresh is off.
 
 After a temporary avatar failure, **Refresh now** retries failed portraits even
 when the PR refresh is in cooldown or automatic refresh is off. Successfully
@@ -215,6 +220,19 @@ status and stale responses; none is treated as idle or inferred from process
 liveness. Opening an omitted chat is the supported way to check it when this host
 does not provide its live activity. A session-detail read may also have no activity;
 Radar does not promise that it can fill gaps in the host's status coverage.
+
+The renderer reads snapshots and activity through an authenticated loopback
+listener. The extension session owns one listener per dashboard and coalesces
+concurrent opens; closing a view only removes its canvas association. A close
+notification can overlap a reopen or another view of the same dashboard, so it
+must not stop that shared endpoint. Listeners remain available until the
+extension process exits and do not keep that process alive. After an extension
+reload, reopen the canvas to obtain the new process's URL and token.
+
+A local connection error invalidates live activity and pauses working indicators;
+it does not establish a GitHub/Azure DevOps MCP failure. A successful native
+`get_snapshot` action reads saved state, not the renderer's HTTP connection.
+
 If native metadata omits `list_sessions_and_chats`, Radar does not attempt that
 unavailable tool. Automatic groups and GitHub PR associations cannot refresh, but
 explicit Azure DevOps selections can still refresh. This host capability is

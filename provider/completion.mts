@@ -52,6 +52,7 @@ const prSchema = z.object({
     sourceRefName: z.string().min(1),
     targetRefName: z.string().min(1),
     lastMergeSourceCommit: z.object({ commitId: sha }),
+    lastMergeCommit: z.object({ commitId: sha }).nullish(),
     repository: z.object({
         id: z.uuid(),
         project: z.object({ id: z.uuid() }),
@@ -229,6 +230,50 @@ async function checkPolicies(fetcher: Fetch, token: string, row: Row, pr: Pr) {
         if (page.length < 100) return;
     }
     throw new Error("Azure DevOps returned too many policies to verify.");
+}
+
+export function createReadinessPolicyReader(
+    acquire: AcquireToken,
+    fetcher: Fetch = fetch,
+) {
+    return async (input: {
+        id: number;
+        scope: z.infer<typeof scopeSchema>;
+        head: string;
+        merge: string;
+    }) => {
+        const row = rowSchema.parse({
+            ...input,
+            title: "",
+            url: "",
+            status: "active",
+            mergeStatus: "succeeded",
+            checks: {},
+        });
+        const merge = sha.parse(input.merge).toLowerCase();
+        const { accessToken } = await acquire();
+        const verify = (pr: Pr) => {
+            currentPr(pr, row);
+            if (pr.lastMergeCommit?.commitId.toLowerCase() !== merge)
+                throw new Error(
+                    "The PR merge revision changed during policy verification.",
+                );
+        };
+        const before = await readPr(fetcher, accessToken, row);
+        verify(before);
+        await checkPolicies(fetcher, accessToken, row, before);
+        const after = await readPr(fetcher, accessToken, row);
+        verify(after);
+        if (
+            after.repository.id !== before.repository.id ||
+            after.repository.project.id !== before.repository.project.id ||
+            after.targetRefName !== before.targetRefName
+        )
+            throw new Error(
+                "The PR target changed during policy verification.",
+            );
+        return true;
+    };
 }
 
 export function createCompletionController(
