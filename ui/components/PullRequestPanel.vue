@@ -141,7 +141,7 @@ const canPublish = computed(
 .pull-request-panel__title {
   display: flex;
   flex-wrap: wrap;
-  align-items: start;
+  align-items: center;
   gap: var(--space-2);
   padding-inline: var(--card-inset, 1.375rem);
   margin-block-end: var(--space-4);
@@ -158,7 +158,6 @@ const canPublish = computed(
 }
 .pull-request-panel__title--with-publish {
   flex-wrap: wrap;
-  align-items: center;
 }
 .pull-request-panel__title--with-publish .pull-request-panel__link {
   flex: 1 1 10rem;
