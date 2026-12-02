@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
+import { nextTick } from "vue";
 import { tooltip } from "../tooltip";
 import { row, snapshot, chat } from "../test/fixtures";
 import SignalTile from "./SignalTile.vue";
@@ -97,7 +98,47 @@ it("shows the review action on the comments signal for active ADO threads", () =
     "Ask agent to address review feedback for PR #1",
   );
 });
-
+it("offers the GitHub Copilot review action only when the MCP capability is available", async () => {
+  const github = row({
+    id: 42,
+    title: "Synthetic GitHub PR",
+    url: "https://github.com/example/repo/pull/42",
+    head: "a".repeat(40),
+    scope: {
+      provider: "github",
+      account: "selected",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+    checks: {
+      ...row().checks,
+      requested: { color: "amber", text: "No user requests" },
+    },
+    evidence: { reviewers: [], reviewRequestsKnown: true },
+  });
+  const data = snapshot({ rows: [github] });
+  const { actions, global } = provided(data);
+  const tile = mount(SignalTile, {
+    props: {
+      row: github,
+      signal: "requested",
+      label: "Review requests",
+      chat,
+      state: data,
+      cardId: "github-card",
+    },
+    global,
+  });
+  const button = tile.get("button");
+  expect(button.attributes("aria-label")).toBe(
+    "Request GitHub Copilot review for PR #42",
+  );
+  expect(button.attributes("disabled")).toBeDefined();
+  actions.githubReviewAvailable = true;
+  await nextTick();
+  expect(button.attributes("disabled")).toBeUndefined();
+});
 it("read-only signal evidence does not require the mutation provider", () => {
   const data = snapshot();
   const tile = mount(SignalTile, {

@@ -120,6 +120,7 @@ const installed = join(temporary, "radar");
 const workspace = join(temporary, "artifacts");
 const preview = process.argv.includes("--preview");
 if (preview) {
+  process.env.RADAR_SYNTHETIC_PREVIEW = "true";
   process.env.GH_CONFIG_DIR = join(temporary, "github");
   process.env.AZURE_CONFIG_DIR = join(temporary, "azure");
   for (const key of [
@@ -332,6 +333,8 @@ try {
   assert.ok(Buffer.byteLength(html) < 1_000_000, "Installer's per-file limit");
   assert.match(html, /__REQUEST_TOKEN__/);
   assert.match(html, /__ESTIMATE_MESSAGING_AVAILABLE__/);
+  assert.match(html, /__GITHUB_REVIEW_AVAILABLE__/);
+  assert.match(html, /__SYNTHETIC_PREVIEW__/);
   assert.doesNotMatch(
     html,
     /<script[^>]+src=|<link[^>]+(?:href=.*\.css|rel="modulepreload")|@microsoft\/copilot-sdk|sourceMappingURL/,
@@ -342,6 +345,11 @@ try {
     id: "chat",
     name: "Synthetic conversation",
     url: "ghapp://session/chat",
+  };
+  const githubChat = {
+    id: "github-chat",
+    name: "Synthetic GitHub conversation",
+    url: "ghapp://session/github-chat",
   };
   const { columns, workItemRecord, commentAuthors } = z
     .object({
@@ -448,6 +456,37 @@ try {
       ...(preview
         ? [
             {
+              id: 42,
+              title: "Synthetic GitHub PR",
+              url: "https://github.com/synthetic/repo/pull/42",
+              status: "Active",
+              mergeStatus: "Succeeded",
+              head: "a".repeat(40),
+              scope: {
+                provider: "github",
+                account: "selected",
+                organization: "synthetic",
+                project: "repo",
+                repository: "repo",
+              },
+              sessions: [githubChat],
+              workItemIds: [],
+              evidence: { reviewers: [], reviewRequestsKnown: true },
+              checks: Object.fromEntries(
+                columns.map(([key]) => [
+                  key,
+                  {
+                    color: key === "requested" ? "amber" : "gray",
+                    text:
+                      key === "requested"
+                        ? "No user requests"
+                        : "Synthetic preview evidence",
+                    detail: "Synthetic GitHub review preview",
+                  },
+                ]),
+              ),
+            },
+            {
               id: 2,
               title: "Synthetic draft for review",
               url: "https://dev.azure.com/synthetic/project/_git/repo/pullrequest/2",
@@ -535,6 +574,7 @@ try {
         chats: preview
           ? [
               chat,
+              githubChat,
               {
                 id: "unlinked",
                 name: "Synthetic unlinked chat",
@@ -575,13 +615,19 @@ export class CanvasError extends Error { constructor(code, message) { super(mess
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
 let syntheticDraft = true;
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (preview && serverName === "azure-devops" && args.orgName === "synthetic" && args.project === "project" && args.repositoryId === "repo" && args.pullRequestId === 2) {
     if (toolName === "repo_pull_request" && args.action === "get") return {structuredContent:{pullRequestId:2,status:"active",isDraft:syntheticDraft,lastMergeSourceCommit:{commitId:"a".repeat(40)}}};
     if (toolName === "repo_pull_request_write" && args.action === "update" && args.isDraft === false) { syntheticDraft = false; return {structuredContent:{ok:true}}; }
   }
-  if (!preview && serverName === "github") {
+  if (serverName === "github") {
     const mock = globalThis.__radarGithubMock;
+    if (preview) {
+      if (toolName === "get_me") return {structuredContent:{login:"selected"}};
+      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:[],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+      if (toolName === "request_copilot_review" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) { mock.calls++; return {structuredContent:{status:"submitted"}}; }
+      return denied();
+    }
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
     if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
       if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
@@ -2151,7 +2197,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   if (preview) {
     process.stdout.write(
-      `Synthetic compiled-provider preview: ${opened.url}\nAccount operations are disabled. Press Ctrl+C to stop.\n`,
+      `Synthetic compiled-provider preview: ${opened.url}\nGitHub review requests use a synthetic local mock; no GitHub account or remote request is used. Press Ctrl+C to stop.\n`,
     );
     await new Promise<void>((resolve) => {
       process.once("SIGINT", resolve);

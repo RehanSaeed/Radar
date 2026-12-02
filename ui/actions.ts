@@ -4,6 +4,10 @@ import {
   workItemIdentity,
 } from "../provider/estimates.mjs";
 import { prepareFixRequest } from "../provider/fixes.mjs";
+import {
+  githubReviewUnavailableReason,
+  prepareGithubReviewRequest,
+} from "../provider/github-review.mjs";
 import { prepareSummaryRequest } from "../provider/summaries.mjs";
 import { errorMessage, request } from "./client";
 import type {
@@ -50,7 +54,15 @@ export type Confirmation = ConfirmationBase & {
   body: object;
   /** Supported control, icon or issue kind selecting its behavior. */
   kind:
-    "estimates" | "fix" | "summary" | "autocomplete" | "publish" | "completion";
+    | "estimates"
+    | "fix"
+    | "summary"
+    | "autocomplete"
+    | "github-review"
+    | "publish"
+    | "completion";
+  /** One-shot key consumed by an attempted GitHub review request. */
+  consumptionKey?: string;
   /** Indicates the Azure DevOps publish confirmation. */
   provider?: "azure-devops";
 };
@@ -67,6 +79,50 @@ export const createActions = (
       document.querySelector<HTMLMetaElement>(
         'meta[name="dashboard-messaging"]',
       )?.content === "true",
+    githubReviewAvailable:
+      document.querySelector<HTMLMetaElement>(
+        'meta[name="github-review-available"]',
+      )?.content === "true",
+    githubReviewAttempts: new Set<string>(),
+    githubReviewAttempted(row: Row) {
+      return actions.githubReviewAttempts.has(githubReviewKey(row));
+    },
+    requestGithubReview(row: Row, button: HTMLButtonElement) {
+      try {
+        if (!state.value) throw Error("The dashboard has not loaded.");
+        if (actions.githubReviewAttempted(row))
+          throw Error(
+            "Refresh the dashboard before trying this request again.",
+          );
+        const reason = githubReviewUnavailableReason(
+          row,
+          actions.githubReviewAvailable,
+        );
+        if (reason) throw Error(reason);
+        const requestId = crypto.randomUUID();
+        const prepared = prepareGithubReviewRequest(state.value, {
+          prUrl: row.url,
+          expectedHead: row.head,
+          requestId,
+        });
+        open({
+          kind: "github-review",
+          title: `Request a Copilot review for PR #${String(row.id)}?`,
+          description: `Ask GitHub Copilot to review ${prepared.source.organization}/${prepared.source.repository}#${String(row.id)} at the recorded PR head. This creates a review request through the selected GitHub account; it does not mean a review is complete.`,
+          prompt:
+            "GitHub will receive a request for Copilot to review the current pull request. Confirm only if you want to send it.",
+          result: "No request is sent until you confirm.",
+          path: "/github-review",
+          body: prepared.request,
+          returnId: button.id,
+          confirmLabel: "Request review",
+          finished: false,
+          consumptionKey: githubReviewKey(row),
+        });
+      } catch (error) {
+        actions.error = errorMessage(error);
+      }
+    },
     estimates(chat: Chat, items: WorkItem[], button: HTMLButtonElement) {
       try {
         if (!state.value) throw Error("The dashboard has not loaded.");
@@ -244,6 +300,8 @@ export const createActions = (
       const dialog = actions.dialog;
       if (!dialog || actions.busy || dialog.finished) return;
       actions.busy = true;
+      if (dialog.kind === "github-review" && dialog.consumptionKey)
+        actions.githubReviewAttempts.add(dialog.consumptionKey);
       dialog.result =
         dialog.kind === "completion"
           ? "Requesting completion from Azure DevOps..."
@@ -251,7 +309,9 @@ export const createActions = (
             ? "Requesting the update through the PR provider..."
             : dialog.kind === "autocomplete"
               ? "Requesting the update through your Azure DevOps connection..."
-              : "Submitting the request to Copilot...";
+              : dialog.kind === "github-review"
+                ? "Checking GitHub access and requesting the Copilot review..."
+                : "Submitting the request to Copilot...";
       try {
         if (dialog.kind === "completion") {
           await request(
@@ -283,7 +343,11 @@ export const createActions = (
             dialog.body,
           );
           if (receipt.status !== "submitted")
-            throw Error("Copilot did not confirm request submission.");
+            throw Error(
+              dialog.kind === "github-review"
+                ? "GitHub did not confirm the Copilot review request."
+                : "Copilot did not confirm request submission.",
+            );
           if (dialog.kind === "estimates" && receipt.count === undefined)
             throw Error(
               "Copilot did not return the submitted work-item count.",
@@ -291,9 +355,11 @@ export const createActions = (
           dialog.result =
             dialog.kind === "estimates"
               ? `Request submitted for ${String(receipt.count)} work items. This does not confirm estimate updates. The chat will report its results; updated work-item values appear after a dashboard refresh.`
-              : dialog.kind === "summary"
-                ? "The host accepted the request. This does not mean the agent completed the summary; check the target chat for its report."
-                : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
+              : dialog.kind === "github-review"
+                ? "GitHub accepted the Copilot review request. This does not confirm that a review is complete. Refresh the dashboard to verify the outstanding request."
+                : dialog.kind === "summary"
+                  ? "The host accepted the request. This does not mean the agent completed the summary; check the target chat for its report."
+                  : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
         }
       } catch (error) {
         dialog.result =
@@ -302,7 +368,9 @@ export const createActions = (
             ? " No automatic retry will be made. Check the PR in Azure DevOps before trying again."
             : dialog.kind === "autocomplete" || dialog.kind === "publish"
               ? " No automatic retry will be made. Verify the PR in its provider before another attempt."
-              : " No automatic retry will be made. Check the target chat before sending another request.");
+              : dialog.kind === "github-review"
+                ? " No automatic retry will be made. Verify outstanding reviewers in GitHub and refresh before trying again."
+                : " No automatic retry will be made. Check the target chat before sending another request.");
       } finally {
         actions.busy = false;
         dialog.finished = true;
@@ -330,6 +398,8 @@ export const createActions = (
 };
 export type Actions = ReturnType<typeof createActions>;
 export const actionsKey: InjectionKey<Actions> = Symbol("dashboard actions");
+const githubReviewKey = (row: Row) =>
+  [row.url, row.head || "", row.observedAt || ""].join("\u0000");
 export const useActions = () => {
   const actions = inject(actionsKey);
   if (!actions) throw Error("Dashboard actions were not provided.");

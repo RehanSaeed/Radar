@@ -34,6 +34,8 @@ export const groupSchema = z.object({
 });
 export const scopeSchema = z.object({
   provider: z.string().optional(),
+  /** Selected GitHub login used to guard repository mutations. */
+  account: z.string().optional(),
   organization: z.string(),
   project: z.string(),
   repository: z.string(),
@@ -86,6 +88,8 @@ export const rowSchema = z.object({
     .object({
       builds: z.array(buildSchema).optional(),
       reviewers: z.array(personSchema).optional(),
+      /** Whether GitHub returned the outstanding user-reviewer list. */
+      reviewRequestsKnown: z.boolean().optional(),
       events: z.array(eventSchema).optional(),
       activityPartial: z.boolean().optional(),
       threads: z.object({ active: z.number(), other: z.number() }).nullish(),

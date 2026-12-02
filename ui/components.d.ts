@@ -23,6 +23,7 @@ declare module 'vue' {
     CopyPrLinkButton: typeof import('./components/CopyPrLinkButton.vue')['default']
     EstimateButton: typeof import('./components/EstimateButton.vue')['default']
     FixButton: typeof import('./components/FixButton.vue')['default']
+    GithubReviewButton: typeof import('./components/GithubReviewButton.vue')['default']
     GroupSelector: typeof import('./components/GroupSelector.vue')['default']
     LinkedWorkSummary: typeof import('./components/LinkedWorkSummary.vue')['default']
     PersonAvatar: typeof import('./components/PersonAvatar.vue')['default']

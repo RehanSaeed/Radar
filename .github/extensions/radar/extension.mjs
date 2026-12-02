@@ -14,6 +14,11 @@ import { createConnectorCall, createConnectorDiagnostics } from "./connector.mjs
 import { createActivityReader, createProjectDiscoverer } from "./activity.mjs";
 import { createGithubActivityCache } from "./github-cache.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
+import {
+    createGithubReviewRequester,
+    githubReviewTargetKey,
+    prepareGithubReviewRequest,
+} from "./github-review.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
 import { createCompletionController } from "./completion.mjs";
@@ -49,7 +54,7 @@ const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.m
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
 const fetchGithubProject = createGithubProjectFetcher((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args }));
-const refresh = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
+const refreshController = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
     sessionPrs: (source, items) => discoverGithubPrs(source, items, session.sessionId),
     fetchProject: fetchGithubProject,
 }, discoverProjects.data, async providers => (await inspectConnectors(providers)).flatMap(result => result.errors));
@@ -57,6 +62,40 @@ const githubActivity = createGithubActivityCache(filePath, () => session.workspa
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
 const guardSummaryRequest = createChatRequestGuard("summary");
+const githubReviewRequester = createGithubReviewRequester(
+    (toolName, args) =>
+        session.rpc.mcp.callTool({
+            serverName: dependencies.github.serverName,
+            toolName,
+            arguments: args,
+        }),
+    () => session.rpc.mcp.listTools({ serverName: dependencies.github.serverName }),
+);
+const refresh = async (dashboardId, manual = false) => {
+    const data = await refreshController(dashboardId, manual);
+    if (manual) {
+        const targets = data.rows
+            .filter(
+                row =>
+                    row.scope?.provider === "github" &&
+                    row.scope.account &&
+                    !row.stale &&
+                    row.status !== "Unavailable",
+            )
+            .map(row =>
+                githubReviewTargetKey(
+                    {
+                        account: row.scope.account,
+                        organization: row.scope.organization,
+                        repository: row.scope.repository,
+                    },
+                    row.url,
+                ),
+            );
+        githubReviewRequester.reset(targets);
+    }
+    return data;
+};
 let fetchAvatar;
 
 function fetchAvatarSource(source, options) {
@@ -84,6 +123,21 @@ async function requestEstimates(dashboardId, input) {
         markAttempted();
         return await deliverEstimateRequest(request, args => session.rpc.tools.execute({ name: "send_session_message", arguments: args }));
     });
+}
+
+async function requestGithubReview(dashboardId, input) {
+    if (pending.has(dashboardId) || mutatingDashboards.has(dashboardId))
+        throw new Error(
+            "Wait for the current refresh or PR update before requesting a review.",
+        );
+    mutatingDashboards.add(dashboardId);
+    try {
+        const snapshot = await load(dashboardId);
+        const prepared = prepareGithubReviewRequest(snapshot, input);
+        return await githubReviewRequester(prepared.source, prepared.request);
+    } finally {
+        mutatingDashboards.delete(dashboardId);
+    }
 }
 
 async function requestSummary(dashboardId, input) {
@@ -116,11 +170,22 @@ async function startServer(dashboardId) {
     const html = await readFile(new URL("./web/index.html", import.meta.url), "utf8");
     const metadata = await session.rpc.tools.getCurrentMetadata();
     const estimateMessagingAvailable = metadata.tools?.some(tool => tool.name === "send_session_message") === true;
+    let githubReviewAvailable = false;
+    try {
+        githubReviewAvailable = await githubReviewRequester.available();
+    } catch (error) {
+        session.log(
+            "GitHub Copilot review action unavailable: " +
+                (error instanceof Error ? error.message : String(error)),
+            { level: "warning" },
+        );
+    }
     return startDashboardServer({
-        dashboardId, html, estimateMessagingAvailable, filePath,
+        dashboardId, html, estimateMessagingAvailable, githubReviewAvailable,
+        syntheticPreview: process.env.RADAR_SYNTHETIC_PREVIEW === "true", filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
         load, refresh, githubActivity, readActivity, setAutocomplete, completion, publish,
-        requestEstimates, requestFix, requestSummary,
+        requestEstimates, requestFix, requestSummary, requestGithubReview,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
     });
