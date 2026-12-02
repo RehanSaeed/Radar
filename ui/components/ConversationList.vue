@@ -88,7 +88,11 @@
           </h3>
         </div>
         <ul v-if="state" class="conversation-list__cards">
-          <li v-for="card in group.cards" :key="card.chat.id || card.chat.url">
+          <li
+            v-for="card in group.cards"
+            :key="card.chat.id || card.chat.url"
+            class="conversation-list__item"
+          >
             <ChatCard
               :card="card"
               :state="state"
@@ -264,13 +268,27 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   list-style: none;
 }
 .conversation-list__cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27.5rem), 1fr));
-  gap: 1.25rem;
-  align-items: start;
+  columns: 27.5rem;
+  column-gap: 1.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.conversation-list__cards:has(> .conversation-list__item:only-child) {
+  column-count: 1;
+}
+.conversation-list__cards:has(
+  > .conversation-list__item:nth-child(2):last-child
+) {
+  column-count: 2;
+}
+.conversation-list__item {
+  display: flow-root;
+  break-inside: avoid;
+  margin-block-end: 1.25rem;
+}
+.conversation-list__item:last-child {
+  margin-block-end: 0;
 }
 .conversation-list__error {
   border: 1px solid var(--red);
