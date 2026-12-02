@@ -1402,6 +1402,56 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         0,
       );
       await lifecyclePage.close();
+      const expansionPage = await browser.newPage();
+      await expansionPage.goto(opened.url);
+      const projectToggle = expansionPage
+        .locator(".conversation-list__group-toggle")
+        .first();
+      const chatToggle = expansionPage.locator(".chat-card__collapse").first();
+      await chatToggle.waitFor();
+      const chatSaved = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await chatToggle.click();
+      await chatSaved;
+      const projectSaved = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await projectToggle.click();
+      await projectSaved;
+      await expansionPage.reload();
+      await projectToggle.waitFor();
+      await expansionPage.waitForFunction(
+        () =>
+          document
+            .querySelector(".conversation-list__group-toggle")
+            ?.getAttribute("aria-expanded") === "false",
+      );
+      const projectRestored = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await projectToggle.click();
+      await projectRestored;
+      await chatToggle.waitFor();
+      assert.equal(await chatToggle.getAttribute("aria-expanded"), "false");
+      const chatRestored = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await chatToggle.click();
+      await chatRestored;
+      await expansionPage.close();
       const page = await browser.newPage();
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));

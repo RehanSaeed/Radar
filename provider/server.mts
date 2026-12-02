@@ -4,12 +4,13 @@ import {
     type ServerResponse,
 } from "node:http";
 import { randomBytes } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import * as z from "zod/mini";
 import { avatarUrl } from "./avatars.mjs";
 import { readJsonBody } from "./http.mjs";
 import { columns } from "./model.mjs";
 import { writeJsonAtomically } from "./persistence.mjs";
+import { expansionSchema } from "./expansion.mjs";
 
 const text = z.nullish(z.string());
 const personSchema = z.looseObject({ avatarUrl: text });
@@ -146,7 +147,52 @@ export async function startDashboardServer({
             let data: unknown;
             if (req.method === "GET" && path === "/state")
                 data = await load(dashboardId);
-            else if (req.method === "POST" && path === "/github-activity") {
+            else if (req.method === "GET" && path === "/expansion") {
+                let contents: string;
+                try {
+                    contents = await readFile(
+                        filePath(dashboardId) + ".expansion.json",
+                        "utf8",
+                    );
+                } catch (error) {
+                    if (
+                        error instanceof Error &&
+                        "code" in error &&
+                        error.code === "ENOENT"
+                    ) {
+                        data = { chats: [], projects: [] };
+                        res.setHeader(
+                            "Content-Type",
+                            "application/json; charset=utf-8",
+                        );
+                        res.end(JSON.stringify(data));
+                        return;
+                    }
+                    throw error;
+                }
+                data = expansionSchema.parse(JSON.parse(contents) as unknown);
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else if (req.method === "POST" && path === "/expansion") {
+                data = expansionSchema.parse(
+                    await readJsonBody(req, 1024 * 1024),
+                );
+                await mkdir(directory(), { recursive: true });
+                await writeJsonAtomically(
+                    filePath(dashboardId) + ".expansion.json",
+                    data,
+                );
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else if (req.method === "POST" && path === "/github-activity") {
                 const activity = await githubActivity(dashboardId);
                 res.setHeader(
                     "Content-Type",
