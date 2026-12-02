@@ -564,7 +564,7 @@ try {
         ? [
             {
               id: 17,
-              title: "Synthetic linked GitHub issue",
+              title: "Synthetic linked GitHub issue with a long title",
               type: "Issue",
               state: "open",
               url: "https://github.com/synthetic/repo/issues/17",
@@ -715,7 +715,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   }
   if (serverName === "github") {
     const mock = globalThis.__radarGithubMock;
-    if (toolName === "issue_read" && args.owner === "synthetic" && args.repo === "repo" && args.issue_number === 17) return {structuredContent:{issue:{number:17,html_url:"https://github.com/synthetic/repo/issues/17",title:"Synthetic linked GitHub issue",state:"open",closed_by_pull_requests:{total_count:1,references:[{url:"https://github.com/synthetic/repo/pull/42"}]}}}};
+    if (toolName === "issue_read" && args.owner === "synthetic" && args.repo === "repo" && args.issue_number === 17) return {structuredContent:{issue:{number:17,html_url:"https://github.com/synthetic/repo/issues/17",title:"Synthetic linked GitHub issue with a long title",state:"open",closed_by_pull_requests:{total_count:1,references:[{url:"https://github.com/synthetic/repo/pull/42"}]}}}};
     if (preview) {
       if (toolName === "get_me") return {structuredContent:{login:"selected"}};
       if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:[],body:"Fixes #17",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
@@ -1240,7 +1240,21 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           'a[href="https://github.com/synthetic/repo/issues/17"]',
         );
         assert.equal(await issueLink.count(), 1);
-        assert.equal((await issueLink.innerText()).trim(), "#17");
+        assert.match(
+          (await issueLink.innerText()).replace(/\s+/g, " ").trim(),
+          /^#17 · Synthetic linked GitHub issue with a long title$/,
+        );
+        assert.equal(
+          await issueLink.locator("svg.work-link__work-icon").count(),
+          1,
+        );
+        assert.deepEqual(
+          await issueLink.locator(".work-link__title").evaluate((element) => ({
+            ellipsis: getComputedStyle(element).textOverflow,
+            clipped: element.scrollWidth > element.clientWidth,
+          })),
+          { ellipsis: "ellipsis", clipped: true },
+        );
         assert.equal(
           await githubCard.locator(".linked-work-summary__totals").count(),
           0,
@@ -1660,6 +1674,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       const mosaicBug = page.locator(".work-link--mosaic.work-link--bug");
       await mosaicBug.waitFor();
+      assert.match(
+        (await mosaicBug.getAttribute("aria-label")) || "",
+        /Synthetic work item/,
+      );
+      assert.deepEqual(
+        await mosaicBug.locator(".work-link__title").evaluate((element) => ({
+          ellipsis: getComputedStyle(element).textOverflow,
+          clipped: element.scrollWidth > element.clientWidth,
+        })),
+        { ellipsis: "ellipsis", clipped: true },
+      );
       assert.equal(
         await mosaicBug.locator("svg.work-link__work-icon").count(),
         1,
@@ -2266,7 +2291,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const badge = section.locator(".work-mosaic__missing .work-link");
         await badge.waitFor();
         assert.equal(await section.locator(".work-mosaic__grid").count(), 0);
-        assert.match(await badge.innerText(), /#1\s*·\s*0/);
+        assert.match(
+          await badge.innerText(),
+          /#1\s*·\s*Synthetic work item\s*·\s*0/,
+        );
         assert.match(
           await section.locator(".linked-work-summary__values").innerText(),
           /0\s*\(remaining\)\s*\/\s*0\s*\(total\)/,
@@ -2314,11 +2342,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const geometry = await badge.evaluate((element) => {
           const icon = element.querySelector(".work-link__work-icon");
           const number = element.querySelector(".work-link__number");
+          const title = element.querySelector(".work-link__title");
           const separator = element.querySelector(".work-link__separator");
           const estimate = element.querySelector(".work-link__estimate");
           const frame = element.querySelector(".work-link__type-frame");
           const outline = frame?.querySelector("rect");
-          if (!icon || !number || !separator || !estimate || !frame || !outline)
+          if (
+            !icon ||
+            !number ||
+            !title ||
+            !separator ||
+            !estimate ||
+            !frame ||
+            !outline
+          )
             throw new Error("Missing work-item badge elements");
           const box = element.getBoundingClientRect(),
             iconBox = icon.getBoundingClientRect();
@@ -2343,7 +2380,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             top: style.paddingTop,
             bottom: style.paddingBottom,
             progress: element.classList.contains("work-link--progress"),
-            beforeDot: separatorBox.left - numberBox.right,
+            beforeDot: separatorBox.left - title.getBoundingClientRect().right,
             afterDot: estimateBox.left - separatorBox.right,
             numberCenterError: Math.abs(
               (numberBox.top + numberBox.bottom - box.top - box.bottom) / 2,
@@ -2380,7 +2417,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         assert.ok(
           geometry.beforeDot >= 3 && geometry.afterDot >= 3,
-          "The ID and estimate both have breathing room around the dot",
+          "The title and estimate both have breathing room around the dot",
         );
         assert.ok(
           Math.abs(geometry.beforeDot - geometry.afterDot) <= 0.5,

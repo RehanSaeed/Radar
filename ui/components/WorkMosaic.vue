@@ -175,7 +175,7 @@ const labels = computed(() =>
         y: percent(group.label.centerY, data.value.rows),
         transform: `translate(${String(-width / 2)} ${String(-height / 2)})`,
         original: group.estimate === null ? "?" : formatWork(group.estimate),
-        description: `#${String(group.item.id)} · ${String(group.remaining)} remaining${group.estimate === null ? " · original estimate unavailable" : " out of " + String(group.estimate) + " estimated"} ADO units`,
+        description: `#${String(group.item.id)}${group.item.title ? " · " + group.item.title : ""} · ${String(group.remaining)} remaining${group.estimate === null ? " · original estimate unavailable" : " out of " + String(group.estimate) + " estimated"} ADO units`,
       },
     ];
   }),

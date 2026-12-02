@@ -5,7 +5,7 @@ import { snapshot } from "../test/fixtures";
 import { workTooltip } from "../presentation";
 import "../test/component-test-setup";
 
-it("shows GitHub issue identifiers without type or estimate labels", () => {
+it("shows GitHub issue identifiers and titles without type or estimate labels", async () => {
   const item = {
     id: 17,
     type: "Issue",
@@ -20,13 +20,30 @@ it("shows GitHub issue identifiers without type or estimate labels", () => {
   };
   for (const full of [false, true]) {
     const link = mount(WorkLink, { props: { item, full } });
-    expect(link.text()).toBe(full ? "#17 · Synthetic issue" : "#17");
+    expect(link.text().replace(/\s+/g, " ").trim()).toBe(
+      "#17 · Synthetic issue",
+    );
+    expect(link.get(".work-link__work-icon").attributes("aria-hidden")).toBe(
+      "true",
+    );
     expect(link.find(".work-link__estimate").exists()).toBe(false);
     expect(link.find(".progress-mark").exists()).toBe(false);
+    await link.setProps({ item: { ...item, state: "closed" } });
+    expect(link.get(".work-link__work-icon path").attributes("d")).toBe(
+      "m5 8 2 2 4-4",
+    );
   }
   const tip = workTooltip(item);
   expect(tip.source).toBe("#17");
   expect(tip.fields.map(([label]) => label)).not.toContain("Remaining");
+});
+
+it("shows the recorded title alongside Azure DevOps badge estimates", () => {
+  const link = mount(WorkLink, {
+    props: { item: snapshot().workItems[0] },
+  });
+  expect(link.get(".work-link__title").text()).toContain("Synthetic work");
+  expect(link.get(".work-link__estimate").text()).toBe("2");
 });
 
 it("unestimated and zero-estimate badges do not reserve hidden progress space", () => {
