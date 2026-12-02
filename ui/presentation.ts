@@ -70,7 +70,13 @@ export const completionReason = (
 };
 export const evidenceSource = (row: Row, key: string, state: Snapshot) => {
   const scope = row.scope || state.config;
-  if (row.scope?.provider === "github") return row.url;
+  if (row.scope?.provider === "github") {
+    if (key === "build")
+      return row.stale || row.checks.build.stale
+        ? row.url + "/checks"
+        : row.checks.build.url || row.url + "/checks";
+    return row.url;
+  }
   if (!scope?.organization || !scope.project || !scope.repository)
     return row.url;
   const base =

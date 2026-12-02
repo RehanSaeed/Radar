@@ -8,6 +8,29 @@ import {
 import { light } from "./evidence.mjs";
 import type { GithubApi, GithubPullRequest } from "./github-pr.mjs";
 
+function githubLink(
+    value: string | null | undefined,
+    prUrl: string,
+    pattern: RegExp,
+) {
+    if (!value) return undefined;
+    try {
+        const url = new URL(value);
+        const pr = new URL(prUrl);
+        if (
+            url.protocol !== "https:" ||
+            url.origin !== pr.origin ||
+            url.username ||
+            url.password ||
+            !pattern.test(url.pathname + url.search + url.hash)
+        )
+            return undefined;
+        return url.href;
+    } catch {
+        return undefined;
+    }
+}
+
 export async function readGithubEvidence(
     api: GithubApi,
     args: { owner: string; repo: string; pullNumber: number },
@@ -47,7 +70,7 @@ export async function readGithubEvidence(
             "gray",
             "Unknown",
             "Current-head checks are unavailable.",
-            url,
+            url + "/checks",
         ),
         reviewers: light("gray", "Unknown", "Reviews are unavailable.", url),
         comments: light(
@@ -178,6 +201,38 @@ export async function readGithubEvidence(
                     ].includes(run.conclusion || ""),
             );
         const count = status.statuses.length + runs.check_runs.length;
+        let buildUrl = url + "/checks";
+        if (current && complete) {
+            const repoPath = new URL(url).pathname.replace(/\/pull\/\d+$/, "");
+            const failedRuns = runs.check_runs.filter((run) =>
+                [
+                    "failure",
+                    "cancelled",
+                    "timed_out",
+                    "action_required",
+                    "startup_failure",
+                    "stale",
+                ].includes(run.conclusion || ""),
+            );
+            const failedStatuses = status.statuses.some((item) =>
+                ["failure", "error"].includes(item.state),
+            );
+            const target =
+                failedRuns.length === 1 && !failedStatuses
+                    ? failedRuns[0]
+                    : count === 1 && runs.check_runs.length === 1
+                      ? runs.check_runs[0]
+                      : undefined;
+            if (target)
+                buildUrl =
+                    githubLink(
+                        target.html_url,
+                        url,
+                        new RegExp(
+                            `^${escapeRegExp(repoPath)}/(?:runs/${String(target.id)}|actions/runs/\\d+/job/${String(target.id)})$`,
+                        ),
+                    ) || buildUrl;
+        }
         checks.build = light(
             !current
                 ? "gray"
@@ -210,7 +265,7 @@ export async function readGithubEvidence(
                 ),
                 "Observed commit statuses and check runs only, not a branch-protection or merge-readiness verdict.",
             ].join("\n"),
-            url + "/checks",
+            buildUrl,
         );
     }
     const reviews = await read("get_reviews", parseGithubReviews);
@@ -286,6 +341,10 @@ export async function readGithubEvidence(
             `${String(active.length)} unresolved review threads. Resolved threads and general PR conversation comments are excluded.`,
             url + "/files",
         );
+    }
+
+    function escapeRegExp(value: string) {
+        return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
     return { checks, reviewers, details, errors };
 }
