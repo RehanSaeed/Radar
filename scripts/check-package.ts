@@ -1374,6 +1374,42 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page
         .getByRole("heading", { name: "Synthetic group", exact: false })
         .waitFor();
+      const assertTargetSizes = async () => {
+        const undersizedTargets = await page
+          .locator('button, summary, [role="button"], .group-selector__option')
+          .evaluateAll((elements) =>
+            elements.flatMap((element) => {
+              const rect = element.getBoundingClientRect();
+              if (!rect.width || !rect.height) return [];
+              return rect.width < 24 || rect.height < 24
+                ? [
+                    {
+                      tag: element.tagName,
+                      label: element.getAttribute("aria-label"),
+                      className: element.getAttribute("class"),
+                      width: rect.width,
+                      height: rect.height,
+                    },
+                  ]
+                : [];
+            }),
+          );
+        assert.deepEqual(
+          undersizedTargets,
+          [],
+          "Visible buttons, disclosures and checkbox labels must be at least 24 by 24 CSS pixels",
+        );
+      };
+      await assertTargetSizes();
+      const calendarDays = page.locator(
+        '[aria-label="Recorded PR activity calendar"] button',
+      );
+      assert.ok((await calendarDays.count()) >= 2);
+      for (const index of [0, 1]) {
+        const day = calendarDays.nth(index);
+        await day.click({ position: { x: 2, y: 2 } });
+        assert.equal(await day.getAttribute("aria-pressed"), "true");
+      }
       const copyCard = page.locator(".chat-card").first();
       const copyButton = copyCard.getByRole("button", {
         name: "Copy PR link",
@@ -1500,6 +1536,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("button", { name: "Update estimates", exact: true })
         .click();
       await page.getByRole("dialog").waitFor();
+      await assertTargetSizes();
       assert.match(
         await page.getByRole("dialog").innerText(),
         /Synthetic conversation/,
@@ -1759,6 +1796,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await assertCount(page.locator(".chat-card__title"), 1);
       await page.setViewportSize({ width: 390, height: 844 });
       await assertCount(page.locator(".chat-card__title"), 1);
+      await assertTargetSizes();
       await page.evaluate(() => {
         window.scrollTo({ top: 0, behavior: "instant" });
       });

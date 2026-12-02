@@ -8,41 +8,43 @@
     >
       <div v-for="bar in bars" :key="bar.key" class="portfolio-chart__row">
         <span>{{ bar.label }}</span>
-        <svg
-          class="portfolio-chart__segments"
-          role="group"
-          :aria-label="bar.label"
-        >
-          <foreignObject
+        <svg class="portfolio-chart__segments" aria-hidden="true">
+          <rect
             v-for="segment in bar.segments"
             :key="segment.color"
+            class="portfolio-chart__segment"
+            :class="statusClass(segment.color)"
             :x="segment.x"
             y="0"
             :width="segment.width"
             height="100%"
-          >
-            <button
-              v-tooltip="tip(bar.label, segment.count, segment.color)"
-              class="portfolio-chart__button"
-              type="button"
-              :class="statusClass(segment.color)"
-              :aria-label="`${bar.label}: ${segment.count} ${segment.color}. Filter chats.`"
-              @click="emit('filter', { key: bar.key, color: segment.color })"
-            ></button>
-          </foreignObject>
+          />
         </svg>
-        <small class="portfolio-chart__note"
-          >{{ bar.counts.green }} pass · {{ bar.counts.amber }} pending ·
-          {{ bar.counts.red }} action · {{ bar.counts.gray }} unknown /
-          N/A</small
+        <div
+          class="portfolio-chart__note"
+          role="group"
+          :aria-label="bar.label + ' filters'"
         >
+          <button
+            v-for="segment in bar.filters"
+            :key="segment.color"
+            v-tooltip="tip(bar.label, segment.count, segment.color)"
+            class="portfolio-chart__button"
+            type="button"
+            :disabled="!segment.count"
+            :aria-label="`${bar.label}: ${segment.count} ${segment.color}. Filter chats.`"
+            @click="emit('filter', { key: bar.key, color: segment.color })"
+          >
+            {{ segment.count }} {{ segment.label }}
+          </button>
+        </div>
       </div>
     </div>
     <figcaption>
       Each strip counts up to {{ rows.length }} distinct PRs. Inapplicable
       screenshot comparisons are omitted. Segment lengths encode counts, never
-      estimated progress. Select a segment to filter cards; hover or focus for
-      exact counts.
+      estimated progress. Use the status buttons below each strip to filter
+      cards; hover or focus for exact counts.
     </figcaption>
   </figure>
 </template>
@@ -98,7 +100,18 @@ const bars = computed(() =>
             ]
           : [];
       });
-      return { key, label, counts, segments };
+      const labels = {
+        green: "pass",
+        amber: "pending",
+        red: "action",
+        gray: "unknown / N/A",
+      };
+      const filters = colors.map((color) => ({
+        color,
+        count: counts[color],
+        label: labels[color],
+      }));
+      return { key, label, segments, filters };
     }),
 );
 const tip = (label: string, count: number, color: Color): Tooltip => {
@@ -130,18 +143,21 @@ const tip = (label: string, count: number, color: Color): Tooltip => {
 .portfolio-chart__row > .portfolio-chart__note {
   grid-column: 2;
 }
-.portfolio-chart__segments {
+.portfolio-chart__note {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
 }
-.portfolio-chart__segments .portfolio-chart__button {
-  padding: 0;
-  block-size: 1.125rem;
-  min-inline-size: 0.1875rem;
-  border: 0;
-  border-radius: 2px;
-  background: var(--status);
+.portfolio-chart__button {
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.75rem;
+}
+.portfolio-chart__button:hover:enabled {
+  background: var(--surface);
+}
+.portfolio-chart__button:disabled {
+  cursor: default;
 }
 @media (max-width: 600px) {
   .portfolio-chart__row {
@@ -153,9 +169,7 @@ const tip = (label: string, count: number, color: Color): Tooltip => {
   inline-size: 100%;
   block-size: 1.125rem;
 }
-.portfolio-chart__segments .portfolio-chart__button {
-  inline-size: 100%;
-  block-size: 100%;
-  border-inline-end: 2px solid var(--canvas-background);
+.portfolio-chart__segment {
+  fill: var(--status);
 }
 </style>
