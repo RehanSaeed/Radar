@@ -55,7 +55,8 @@ const parentId = (
         const legacy =
             url.hostname.toLowerCase() ===
             `${organization.toLowerCase()}.visualstudio.com`;
-        const path = modern ? parts.slice(1) : parts;
+        const scopedPath = modern ? parts.slice(1) : parts;
+        const path = scopedPath.length === 5 ? scopedPath.slice(1) : scopedPath;
         if (
             url.protocol !== "https:" ||
             (!legacy &&

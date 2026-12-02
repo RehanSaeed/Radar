@@ -162,6 +162,12 @@ Already selected project/repository GUIDs are used directly. A failed or
 mismatched lookup remains an explicit refresh error; Radar does not substitute
 another repository or infer a PR association.
 
+Linked tasks nest beneath directly linked user stories only when Azure DevOps
+returns a confirmed parent relationship. Parent URLs may include the work item's
+project name or GUID, including a project different from the PR's project;
+the organization must still match. Refresh after updating Radar to replace
+previously cached work items that lack that relationship.
+
 Refresh now checks the selected providers' live MCP tool lists (both providers
 on an unconfigured dashboard), and `get_dependencies` includes those diagnostics.
 An available tool is not proof of authentication or repository access. Failures
