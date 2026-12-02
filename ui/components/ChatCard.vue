@@ -3,22 +3,15 @@
     <div class="chat-card__top">
       <div>
         <h4 class="chat-card__title chat-card__heading">
-          <span class="chat-card__collapse-slot"
-            ><span
-              class="chat-card__collapse-anchor"
-              :data-symbol="collapseSymbol"
-              ><button
-                class="chat-card__collapse"
-                type="button"
-                :aria-controls="bodyId"
-                :aria-expanded="!collapsed"
-                :aria-label="collapseLabel"
-                @click="collapse"
-              >
-                {{ collapseSymbol }}
-              </button></span
-            ></span
-          ><ChatActivity :chat="chat" /><SafeLink
+          <button
+            class="chat-card__collapse"
+            type="button"
+            :aria-controls="bodyId"
+            :aria-expanded="!collapsed"
+            :aria-label="collapseLabel"
+            @click="collapse"
+          >
+            {{ collapseSymbol }}</button><ChatActivity :chat="chat" /><SafeLink
             class="chat-card__link"
             :href="card.chat.url"
             >{{ card.chat.name }}</SafeLink
@@ -266,30 +259,10 @@ const requestSummary = (button: HTMLButtonElement) => {
   justify-content: space-between;
   gap: var(--space-4);
 }
-.chat-card__collapse-slot {
-  display: flex;
-  align-items: center;
-  flex: none;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-}
-.chat-card__collapse-anchor {
-  position: relative;
-  display: inline-block;
-  block-size: 1.75rem;
-  font-size: 0.9375rem;
-}
-.chat-card__collapse-anchor::before {
-  content: attr(data-symbol);
-  visibility: hidden;
-}
 .chat-card__collapse {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
   inline-size: 1.75rem;
   block-size: 1.75rem;
+  flex: none;
   display: grid;
   place-items: center;
   padding: 0;
@@ -297,7 +270,7 @@ const requestSummary = (button: HTMLButtonElement) => {
   border-radius: 0.25rem;
   background: transparent;
   color: var(--gray);
-  font-size: inherit;
+  font-size: 0.9375rem;
 }
 .chat-card__collapse:hover {
   background: var(--surface);
