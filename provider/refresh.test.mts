@@ -114,6 +114,66 @@ test("an unconfigured dashboard performs no connector reads", async () => {
     );
 });
 
+test("refresh records policy verification only for ready current evidence and fails closed on errors", async () => {
+    const head = "a".repeat(40);
+    const merge = "b".repeat(40);
+    const config = {
+        organization: "example",
+        project: "project",
+        repository: "repo",
+        prs: [{ id: 1 }],
+        workItemIds: [],
+    };
+    let fail = false;
+    const fetchProject = createProjectFetcher(
+        (name) => {
+            if (name === "repo_repository") return Promise.resolve(repository);
+            if (name === "repo_pull_request")
+                return Promise.resolve({
+                    pullRequestId: 1,
+                    title: "Synthetic PR",
+                    status: "Active",
+                    mergeStatus: "succeeded",
+                    lastMergeSourceCommit: { commitId: head },
+                    lastMergeCommit: { commitId: merge },
+                    reviewers: [{ id: "reviewer", vote: 10, isRequired: true }],
+                });
+            if (name === "pipelines_build")
+                return Promise.resolve({
+                    items: [
+                        {
+                            definitionId: 1,
+                            sourceVersion: merge,
+                            status: "Completed",
+                            result: "Succeeded",
+                        },
+                    ],
+                });
+            return Promise.resolve([]);
+        },
+        () => Promise.resolve([]),
+        undefined,
+        (input) => {
+            expect(input.head).toBe(head);
+            expect(input.merge).toBe(merge);
+            return fail
+                ? Promise.reject(new Error("Policy read failed"))
+                : Promise.resolve(true);
+        },
+    );
+    const previous = { rows: [], workItems: [] };
+    const selection = {
+        refreshWorkItems: false,
+        urls: new Set([prUrl(config, 1)]),
+    };
+    const first = await fetchProject(config, previous, selection);
+    expect(first.rows[0].evidence?.requiredPoliciesPassed).toBe(true);
+    fail = true;
+    const second = await fetchProject(config, first, selection);
+    expect(second.rows[0].evidence?.requiredPoliciesPassed).toBe(false);
+    expect(second.errors).toContain("PR #1 policies: Policy read failed");
+});
+
 test.each(["missing", "present", "failed"])(
     "comment photo metadata lookup handles %s portraits without changing connector evidence",
     async (state) => {

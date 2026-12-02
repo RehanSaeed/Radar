@@ -1491,6 +1491,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               rows: syntheticSnapshot.rows.map((row) => ({
                 ...row,
                 mergeStatus: "succeeded",
+                evidence: {
+                  ...row.evidence,
+                  requiredPoliciesPassed: true,
+                  requiredPoliciesObservedAt: new Date().toISOString(),
+                  requiredPoliciesHead: row.head,
+                },
                 checks: Object.fromEntries(
                   Object.entries(row.checks).map(([key, check]) => [
                     key,

@@ -86,6 +86,17 @@ test("uses newest run per definition while retaining failures in other pipelines
     );
 });
 
+test("completed builds without a successful result remain unknown", () => {
+    for (const result of [null, "Unknown", "None"]) {
+        assert.equal(
+            classifyBuilds([
+                { sourceVersion: "current", status: "Completed", result },
+            ]).build.color,
+            "gray",
+        );
+    }
+});
+
 test("review rejection wins over approval and missing required votes remain pending", () => {
     const make = (reviewers: unknown[]) =>
         classify({ ...pr, reviewers }, [], { items: [] }, {}, url);
@@ -157,6 +168,19 @@ test("empty active comments report zero only once", () => {
         url,
     );
     assert.equal(result.comments.text, "0 active comments");
+});
+
+test("pending and unknown thread statuses do not establish zero unresolved threads", () => {
+    assert.equal(
+        classify(pr, [{ status: "Pending" }], null, {}, url).comments.color,
+        "red",
+    );
+    for (const status of [null, "Unknown", "Unexpected"]) {
+        assert.equal(
+            classify(pr, [{ status }], null, {}, url).comments.color,
+            "gray",
+        );
+    }
 });
 
 test("non-UI work and missing policies are not inferred green", () => {

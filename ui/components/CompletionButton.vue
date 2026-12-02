@@ -1,9 +1,5 @@
 <template>
-  <div
-    v-if="row.scope?.provider !== 'github'"
-    class="completion-button"
-    v-bind="unavailableAttributes"
-  >
+  <div v-if="ready" class="completion-button" v-bind="unavailableAttributes">
     <button
       :id="id"
       class="completion-button__control"
@@ -25,7 +21,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import { computed, onUnmounted, ref, useId, watch } from "vue";
 import { completionReason } from "../presentation";
 import type { Column, Row } from "../contracts";
 import { useActions } from "../actions";
@@ -37,7 +33,48 @@ const props = defineProps<{
 }>();
 const actions = useActions();
 const id = useId();
+const freshnessLimit = 600_000;
+const now = ref(Date.now());
+let expiry: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => props.row.evidence?.requiredPoliciesObservedAt,
+  (value) => {
+    clearTimeout(expiry);
+    now.value = Date.now();
+    const observed = Date.parse(value || "");
+    const remaining = observed + freshnessLimit - now.value;
+    if (Number.isFinite(remaining) && remaining > 0)
+      expiry = setTimeout(() => {
+        now.value = Date.now();
+      }, remaining);
+  },
+  { immediate: true },
+);
+onUnmounted(() => clearTimeout(expiry));
 const reason = computed(() => completionReason(props.row, props.columns));
+const ready = computed(
+  () =>
+    props.row.scope?.provider !== "github" &&
+    !props.row.stale &&
+    props.row.evidence?.requiredPoliciesPassed === true &&
+    !!props.row.head &&
+    props.row.evidence.requiredPoliciesHead === props.row.head &&
+    Date.parse(props.row.evidence.requiredPoliciesObservedAt || "") <=
+      now.value &&
+    now.value -
+      Date.parse(props.row.evidence.requiredPoliciesObservedAt || "") <
+      freshnessLimit &&
+    (["build", "reviewers", "comments"] as const).every((key) => {
+      const check = props.row.checks[key];
+      return (
+        check &&
+        !check.stale &&
+        check.color === "green" &&
+        check.text !== "Unknown" &&
+        check.text !== "Required approval count unavailable"
+      );
+    }),
+);
 const label = computed(() => `Complete PR #${String(props.row.id)}`);
 const unavailableAttributes = computed(() =>
   reason.value
