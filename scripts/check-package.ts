@@ -616,6 +616,12 @@ try {
     ],
   };
   if (preview) {
+    syntheticSnapshot.groups.push({
+      id: "empty-project",
+      name: "Synthetic childless Project",
+      kind: "Copilot coordination group",
+      chats: [],
+    });
     syntheticSnapshot.rows.push({
       ...syntheticSnapshot.rows[0],
       id: 3,
@@ -703,9 +709,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     return {resultType:"success",textResultForLlm:'{"status":"accepted"}'};
   }
   if(name === "get_sessions_status") return JSON.stringify({scope:"coordinated_sessions",sessions:[{id:"chat", activity:{status:"busy"}}]});
-  if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42}]);
+  if(name === "get_session" && args.project_session_id === "empty-project") return JSON.stringify({id:"empty-project",session_type:"agent"});
+  if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42},{type:"chat",id:"empty-project",title:"Z synthetic childless Project",app_url:"ghapp://session/empty-project"}]);
   return denied();
-}, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}] }) } } }; }`;
+}, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}, {name:"get_session"}] }) } } }; }`;
   globalThis.__radarGithubMock = { calls: 0, throttle: false };
   globalThis.__radarAdoMock = { calls: 0, throttle: false };
   hooks = registerHooks({
@@ -915,12 +922,30 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     assert.equal(initial.groups?.[0]?.chats.length, 2);
     assert.equal(initial.groups[0]?.name, "Synthetic group");
     assert.equal(initial.groups[0]?.url, "ghapp://session/parent");
+    assert.equal(initial.groups[1]?.name, "Z synthetic childless Project");
+    assert.deepEqual(initial.groups[1]?.chats, []);
     if (process.argv.includes("--browser")) {
       const { chromium } = await import("@playwright/test");
       const browser = await chromium.launch();
       try {
         const page = await browser.newPage();
         await page.goto(freshPanel.url);
+        await page
+          .getByRole("heading", {
+            name: "Z synthetic childless Project (0)",
+            exact: true,
+          })
+          .waitFor();
+        assert.equal(
+          await page
+            .getByText("No chats in this project.", { exact: true })
+            .count(),
+          1,
+        );
+        assert.equal(
+          await page.getByRole("heading", { name: /Ungrouped chats/ }).count(),
+          0,
+        );
         await page
           .getByText("No linked pull request. PR checks unavailable.")
           .first()

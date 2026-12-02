@@ -219,6 +219,14 @@ border stays inside the SVG viewport, including at fractional badge widths.
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
+The session list omits the entity type on some hosts. When native `get_session`
+is available, discovery reads details for untyped root chats and uses the host's
+`session_type: "agent"` Project identity, rather than a display name or repository
+container ID. Childless Projects remain visible as empty headings with zero chats;
+`general_chat` entries remain ordinary chats. Existing parent/coordinator links
+still determine membership. Hosts that omit both entity types and session-detail
+capability cannot distinguish a childless Project from an unassociated chat;
+Radar retains the existing relationship-based grouping in that case.
 The session hosting Radar is excluded from chat cards, but its native identity
 remains available to resolve coordination headings and links for its children.
 Live activity comes from `get_sessions_status`, whose response can be scoped to

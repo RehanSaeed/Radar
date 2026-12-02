@@ -99,8 +99,11 @@
             />
           </li>
         </ul>
+        <p v-if="!group.cards.length" class="u-muted">
+          No chats in this project.
+        </p>
       </section>
-      <div v-if="state && !visible.length" class="conversation-list__empty">
+      <div v-if="state && !groups.length" class="conversation-list__empty">
         No matching chats. Select a group or refresh Copilot discovery.
       </div>
     </section>
@@ -204,7 +207,15 @@ const groups = computed(() =>
         ungrouped: group.id === "ungrouped",
       };
     })
-    .filter((group) => group.cards.length),
+    .filter(
+      (group) =>
+        group.cards.length ||
+        (!group.ungrouped &&
+          !group.chats.length &&
+          mode.value === "all" &&
+          !props.metricFilter &&
+          group.name.toLowerCase().includes(query.value.toLowerCase())),
+    ),
 );
 const allExpanded = computed(() =>
   visible.value.some((card) => !collapsed.has(card.chat.url)),

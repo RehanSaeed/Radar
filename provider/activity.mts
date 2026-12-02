@@ -6,7 +6,15 @@ import {
     parseNativeValue,
 } from "./discovery.mjs";
 
-const sessionSchema = z.looseObject({ id: z.string() });
+const sessionSchema = z.looseObject({
+    id: z.string(),
+    type: z.nullish(z.string()),
+    session_type: z.nullish(z.string()),
+    is_my_copilot: z.nullish(z.boolean()),
+    coordinating_creator_session_id: z.nullish(z.string()),
+    parent_session_id: z.nullish(z.string()),
+    creator_session_id: z.nullish(z.string()),
+});
 const statusSchema = z.looseObject({
     scope: z.nullish(z.string()),
     sessions: z.array(sessionSchema),
@@ -68,7 +76,36 @@ export function createProjectDiscoverer(
                 "The Copilot host has not made list_sessions_and_chats available to Radar. Automatic groups and GitHub PR associations cannot be refreshed. Explicit Azure DevOps PR/chat selections can still refresh. This is a native host capability, separate from MCP connectors.",
             );
         const result = await execute("list_sessions_and_chats", {});
-        const items = parseNativeResult(result);
+        const items = z.parse(
+            z.array(sessionSchema),
+            parseNativeResult(result),
+        );
+        if (available.tools.some((tool) => tool.name === "get_session")) {
+            for (const item of items) {
+                if (
+                    item.type !== "chat" ||
+                    item.session_type ||
+                    item.is_my_copilot ||
+                    item.coordinating_creator_session_id ||
+                    item.parent_session_id ||
+                    item.creator_session_id
+                )
+                    continue;
+                const detail = z.parse(
+                    sessionSchema,
+                    parseNativeValue(
+                        await execute("get_session", {
+                            project_session_id: item.id,
+                        }),
+                    ),
+                );
+                if (detail.id !== item.id)
+                    throw new Error(
+                        "Copilot session detail returned a different identity.",
+                    );
+                item.session_type = detail.session_type;
+            }
+        }
         const groups = groupSessions(items, sessionId());
         if (
             available.tools.some((tool) => tool.name === "get_sessions_status")
