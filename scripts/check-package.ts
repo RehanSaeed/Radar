@@ -1178,6 +1178,44 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     };
     const browser = await chromium.launch();
     try {
+      const lifecyclePage = await browser.newPage();
+      await lifecyclePage.route("**/state", (route) =>
+        route.fulfill({
+          json: {
+            ...syntheticSnapshot,
+            autoRefreshEnabled: true,
+            updatedAt: new Date().toISOString(),
+          },
+        }),
+      );
+      await lifecyclePage.goto(opened.url);
+      assert.equal(
+        openedSchema.parse(
+          await canvas.open({
+            instanceId: "browser-lifecycle",
+            input: { dashboardId: "synthetic" },
+          }),
+        ).url,
+        opened.url,
+      );
+      await canvas.onClose({ instanceId: "browser-lifecycle" });
+      const liveResponse = await lifecyclePage.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/activity",
+      );
+      assert.equal(liveResponse.status(), 200);
+      await lifecyclePage
+        .locator(".chat-card__subtitle")
+        .filter({ hasText: /^Working$/ })
+        .first()
+        .waitFor();
+      assert.equal(
+        await lifecyclePage
+          .getByRole("alert")
+          .filter({ hasText: "local dashboard connection" })
+          .count(),
+        0,
+      );
+      await lifecyclePage.close();
       const page = await browser.newPage();
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -1195,32 +1233,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const autoRefresh = nav.getByRole("switch", {
         name: "Automatic refresh",
       });
-      assert.equal(
-        openedSchema.parse(
-          await canvas.open({
-            instanceId: "browser-lifecycle",
-            input: { dashboardId: "synthetic" },
-          }),
-        ).url,
-        opened.url,
-      );
-      await canvas.onClose({ instanceId: "browser-lifecycle" });
-      const liveResponse = page.waitForResponse(
-        (response) => new URL(response.url()).pathname === "/activity",
-      );
-      assert.equal((await liveResponse).status(), 200);
-      await page
-        .locator(".chat-card__subtitle")
-        .filter({ hasText: /^Working$/ })
-        .first()
-        .waitFor();
-      assert.equal(
-        await page
-          .getByRole("alert")
-          .filter({ hasText: "local dashboard connection" })
-          .count(),
-        0,
-      );
       await autoRefresh.focus();
       const refreshHelp = page.getByRole("tooltip");
       await refreshHelp.waitFor();
