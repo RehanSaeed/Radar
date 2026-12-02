@@ -21,19 +21,23 @@
       />
     </div>
     <ValueBar class="pull-request-panel__meter" :parts="parts" />
-    <div class="pull-request-panel__checks">
-      <SignalTile
+    <ul class="pull-request-panel__checks" aria-label="Pull request signals">
+      <li
         v-for="[key, label] in columns"
         :key="row.url + key"
         class="pull-request-panel__check"
-        :row="row"
-        :signal="key"
-        :label="label"
-        :chat="chat"
-        :state="state"
-        :card-id="id"
-      />
-    </div>
+      >
+        <SignalTile
+          class="pull-request-panel__check-content"
+          :row="row"
+          :signal="key"
+          :label="label"
+          :chat="chat"
+          :state="state"
+          :card-id="id"
+        />
+      </li>
+    </ul>
   </div>
 </template>
 <script setup lang="ts">
@@ -131,12 +135,21 @@ const columns = computed(() =>
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   background: var(--line);
   border-block-start: 1px solid var(--line);
   border-block-end: 1px solid var(--line);
 }
 .pull-request-panel__check:last-child:nth-child(odd) {
   grid-column: 1 / -1;
+}
+.pull-request-panel__check {
+  min-inline-size: 0;
+}
+.pull-request-panel__check-content {
+  block-size: 100%;
 }
 @container (max-width: 22rem) {
   .pull-request-panel__checks {
