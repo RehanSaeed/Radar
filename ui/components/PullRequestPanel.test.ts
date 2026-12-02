@@ -281,7 +281,7 @@ it("hides Complete when policy evidence expires or belongs to another head", asy
     vi.useRealTimers();
   }
 });
-it("shows Publish only for Azure DevOps drafts", async () => {
+it("offers the provider's draft action only for supported drafts", async () => {
   const scope = {
     organization: "synthetic",
     project: "project",
@@ -299,9 +299,42 @@ it("shows Publish only for Azure DevOps drafts", async () => {
   await panel.setProps({
     row: row({ status: "Draft", scope: { ...scope, provider: "github" } }),
   });
-  expect(panel.findComponent(PublishButton).exists()).toBe(false);
+  expect(panel.getComponent(PublishButton).text()).toContain(
+    "Ready for review",
+  );
   await panel.setProps({ row: row({ status: "Active", scope }) });
   expect(panel.findComponent(PublishButton).exists()).toBe(false);
+});
+
+it("offers GitHub Merge pull request with provider styling and an explicit blocked reason", async () => {
+  const record = row({
+    mergeStatus: "Succeeded",
+    checks: {
+      ...row().checks,
+      build: { color: "green", text: "Checks passed" },
+      reviewers: { color: "gray", text: "0 changes requested" },
+    },
+    scope: {
+      provider: "github",
+      account: "selected",
+      organization: "synthetic",
+      project: "repo",
+      repository: "repo",
+    },
+  });
+  const panel = mount(PullRequestPanel, {
+    props: { row: record, chat, state: snapshot() },
+    ...provided(),
+  });
+  const button = panel.getComponent(CompletionButton);
+  expect(button.classes()).toContain("completion-button--github");
+  expect(button.get("button").text()).toBe("Merge pull request");
+  expect(button.get<HTMLButtonElement>("button").element.disabled).toBe(false);
+  await panel.setProps({ row: { ...record, mergeStatus: "Conflicts" } });
+  expect(button.get<HTMLButtonElement>("button").element.disabled).toBe(true);
+  expect(button.get("button").attributes("title")).toContain(
+    "clean merge state",
+  );
 });
 
 it.each([

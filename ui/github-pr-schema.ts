@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 const viewerSchema = z.object({ login: z.string().min(1) });
+export const githubMergeMethodSchema = z.enum(["merge", "squash", "rebase"]);
 const userSchema = z.object({
   login: z.string(),
   avatar_url: z.string().nullish(),
@@ -19,8 +20,24 @@ const pullRequestSchema = z.object({
   requested_reviewers: z.array(z.union([z.string(), userSchema])).optional(),
   requested_teams: z.array(z.object({ name: z.string() })).optional(),
   mergeable_state: z.string().optional(),
-  head: z.object({ sha: z.string().regex(/^[0-9a-f]{40,64}$/i) }),
-  base: z.object({ repo: z.object({ full_name: z.string().min(1) }) }),
+  mergeable: z.boolean().nullish(),
+  head: z.object({
+    sha: z.string().regex(/^[0-9a-f]{40,64}$/i),
+    ref: z.string().min(1).optional(),
+  }),
+  base: z.object({
+    sha: z
+      .string()
+      .regex(/^[0-9a-f]{40,64}$/i)
+      .optional(),
+    ref: z.string().min(1).optional(),
+    repo: z.object({
+      full_name: z.string().min(1),
+      allow_merge_commit: z.boolean().optional(),
+      allow_squash_merge: z.boolean().optional(),
+      allow_rebase_merge: z.boolean().optional(),
+    }),
+  }),
 });
 
 export const parseGithubViewer = (data: unknown) => viewerSchema.parse(data);

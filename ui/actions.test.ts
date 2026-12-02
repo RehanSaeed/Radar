@@ -320,3 +320,89 @@ it("requires confirmation and discloses notification and revision risks before p
     "Azure DevOps confirmed the PR is published",
   );
 });
+
+it("prepares and confirms a GitHub merge using GitHub routes and wording", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        requestId: "11111111-1111-4111-8111-111111111111",
+        identity: "selected",
+        organization: "synthetic",
+        project: "repo",
+        repository: "repo",
+        title: "Synthetic merge",
+        id: 1,
+        source: "feature",
+        target: "main",
+        head: "a".repeat(40),
+        strategy: "merge",
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ status: "completed" }))
+    .mockResolvedValueOnce(Response.json(snapshot()));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, button } = setup();
+  await actions.complete(
+    row({
+      mergeStatus: "Succeeded",
+      checks: {
+        ...row().checks,
+        build: { color: "green", text: "Checks passed" },
+        reviewers: { color: "gray", text: "0 changes requested" },
+      },
+      scope: {
+        provider: "github",
+        account: "selected",
+        organization: "synthetic",
+        project: "repo",
+        repository: "repo",
+      },
+    }),
+    button,
+  );
+  expect(fetcher.mock.calls[0][0]).toBe("/github-merge/prepare");
+  expect(actions.dialog?.confirmLabel).toBe("Merge pull request");
+  expect(actions.dialog?.description).toContain("expected head SHA");
+  expect(actions.dialog?.description).not.toContain("Azure");
+  if (!actions.dialog) throw new Error("Missing GitHub merge confirmation");
+  actions.dialog.mergeMethod = "squash";
+  await actions.confirm();
+  await actions.confirm();
+  expect(fetcher.mock.calls[1][0]).toBe("/github-merge/complete");
+  expect(requestBody(fetcher.mock.calls[1])).toEqual({
+    requestId: "11111111-1111-4111-8111-111111111111",
+    mergeMethod: "squash",
+  });
+  expect(actions.dialog.result).toContain("GitHub confirmed");
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it("confirms GitHub Ready for review without Azure DevOps terminology", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ verified: true }))
+    .mockResolvedValueOnce(Response.json(snapshot()));
+  vi.stubGlobal("fetch", fetcher);
+  const { actions, button } = setup();
+  actions.publish(
+    row({
+      status: "Draft",
+      scope: {
+        provider: "github",
+        account: "selected",
+        organization: "synthetic",
+        project: "repo",
+        repository: "repo",
+      },
+    }),
+    button,
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(actions.dialog?.title).toBe("Mark ready for review?");
+  expect(actions.dialog?.description).not.toContain("Azure");
+  await actions.confirm();
+  expect(actions.dialog?.result).toContain(
+    "GitHub confirmed the pull request is ready for review",
+  );
+});

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseResult } from "./discovery.mjs";
+import { publishGithubPullRequest } from "./github-actions.mjs";
 
 const requestSchema = z.object({
     url: z.url(),
@@ -118,54 +119,64 @@ export function createPublishController(
             const scope = row.scope;
             if (!scope)
                 throw new Error("The PR provider scope is unavailable.");
-            if (
-                scope.provider &&
-                scope.provider !== "ado" &&
-                scope.provider !== "azure-devops"
-            )
-                throw new Error("This provider is not supported.");
-            const server = "azure-devops";
-            const tool = "repo_pull_request_write";
-            await requireCapability(list, server, tool, "isDraft");
-            const invoke = async (
-                name: string,
-                args: Record<string, unknown>,
-            ) => parseResult(await call(server, name, args));
-            const target = {
-                orgName: scope.organization,
-                project: scope.project,
-                repositoryId: scope.repository,
-                pullRequestId: row.id,
-            };
-            const inspect = async (draft: boolean) => {
-                const pr = adoSchema.parse(
-                    await invoke("repo_pull_request", {
-                        action: "get",
-                        ...target,
-                    }),
+            if (scope.provider === "github") {
+                await publishGithubPullRequest(
+                    (name, args) => call("github", name, args),
+                    () => list("github"),
+                    row,
+                    request.expectedHead,
                 );
+            } else {
                 if (
-                    pr.pullRequestId !== row.id ||
-                    pr.status.toLowerCase() !== "active" ||
-                    pr.isDraft !== draft ||
-                    pr.lastMergeSourceCommit.commitId !== request.expectedHead
+                    scope.provider &&
+                    scope.provider !== "ado" &&
+                    scope.provider !== "azure-devops"
                 )
-                    throw new Error(
-                        "Azure DevOps returned a changed or unexpected PR. Check the PR before retrying.",
+                    throw new Error("This provider is not supported.");
+                const server = "azure-devops";
+                const tool = "repo_pull_request_write";
+                await requireCapability(list, server, tool, "isDraft");
+                const invoke = async (
+                    name: string,
+                    args: Record<string, unknown>,
+                ) => parseResult(await call(server, name, args));
+                const target = {
+                    orgName: scope.organization,
+                    project: scope.project,
+                    repositoryId: scope.repository,
+                    pullRequestId: row.id,
+                };
+                const inspect = async (draft: boolean) => {
+                    const pr = adoSchema.parse(
+                        await invoke("repo_pull_request", {
+                            action: "get",
+                            ...target,
+                        }),
                     );
-            };
-            await inspect(true);
-            try {
-                await invoke(tool, {
-                    action: "update",
-                    ...target,
-                    isDraft: false,
-                });
-                await inspect(false);
-            } catch (error) {
-                throw new Error(
-                    `The publish update was not confirmed: ${error instanceof Error ? error.message : String(error)}. Check the PR before retrying.`,
-                );
+                    if (
+                        pr.pullRequestId !== row.id ||
+                        pr.status.toLowerCase() !== "active" ||
+                        pr.isDraft !== draft ||
+                        pr.lastMergeSourceCommit.commitId !==
+                            request.expectedHead
+                    )
+                        throw new Error(
+                            "Azure DevOps returned a changed or unexpected PR. Check the PR before retrying.",
+                        );
+                };
+                await inspect(true);
+                try {
+                    await invoke(tool, {
+                        action: "update",
+                        ...target,
+                        isDraft: false,
+                    });
+                    await inspect(false);
+                } catch (error) {
+                    throw new Error(
+                        `The publish update was not confirmed: ${error instanceof Error ? error.message : String(error)}. Check the PR before retrying.`,
+                    );
+                }
             }
             try {
                 const latest = snapshotSchema.parse(await load(dashboardId));
@@ -181,7 +192,7 @@ export function createPublishController(
                 }
             } catch (error) {
                 throw new Error(
-                    `Azure DevOps confirmed the PR is published, but the dashboard could not save the result: ${error instanceof Error ? error.message : String(error)}. Refresh the dashboard.`,
+                    `${scope.provider === "github" ? "GitHub confirmed Ready for review" : "Azure DevOps confirmed the PR is published"}, but the dashboard could not save the result: ${error instanceof Error ? error.message : String(error)}. Refresh the dashboard.`,
                 );
             }
             return { verified: true };

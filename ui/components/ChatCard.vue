@@ -62,7 +62,7 @@
           :card-id="id"
           :empty-label="emptyWorkLabel"
         />
-        <hr class="chat-card__pr-divider" />
+        <hr class="chat-card__pr-divider chat-card__pr-divider--header" />
         <PullRequestTabs
           v-if="card.prs.length > 1"
           :rows="card.prs"
@@ -322,6 +322,9 @@ const requestSummary = (button: HTMLButtonElement) => {
   border: 0;
   border-block-start: 1px solid var(--line);
   margin: 0 var(--card-inset) var(--space-4);
+}
+.chat-card__pr-divider--header {
+  margin-block-end: 0;
 }
 .chat-card__related-chats {
   display: flex;

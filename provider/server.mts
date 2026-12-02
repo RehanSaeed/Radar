@@ -53,6 +53,10 @@ type Dependencies = {
         prepare: (id: string, input: unknown) => Promise<unknown>;
         complete: (id: string, input: unknown) => Promise<unknown>;
     };
+    githubMerge: {
+        prepare: (id: string, input: unknown) => Promise<unknown>;
+        complete: (id: string, input: unknown) => Promise<unknown>;
+    };
     publish: (id: string, input: unknown) => Promise<unknown>;
     requestEstimates: (id: string, input: unknown) => Promise<unknown>;
     requestFix: (id: string, input: unknown) => Promise<unknown>;
@@ -79,6 +83,7 @@ export async function startDashboardServer({
     readActivity,
     setAutocomplete,
     completion,
+    githubMerge,
     publish,
     requestEstimates,
     requestFix,
@@ -267,12 +272,17 @@ export async function startDashboardServer({
             } else if (
                 req.method === "POST" &&
                 (path === "/completion/prepare" ||
-                    path === "/completion/complete")
+                    path === "/completion/complete" ||
+                    path === "/github-merge/prepare" ||
+                    path === "/github-merge/complete")
             ) {
+                const controller = path.startsWith("/github-merge/")
+                    ? githubMerge
+                    : completion;
                 data = await (
-                    path === "/completion/prepare"
-                        ? completion.prepare
-                        : completion.complete
+                    path.endsWith("/prepare")
+                        ? controller.prepare
+                        : controller.complete
                 )(dashboardId, await readJsonBody(req, 4096));
                 res.setHeader(
                     "Content-Type",

@@ -9,6 +9,22 @@
     <template v-if="actions.dialog">
       <h2 :id="titleId">{{ actions.dialog.title }}</h2>
       <p :id="descriptionId">{{ actions.dialog.description }}</p>
+      <label
+        v-if="actions.dialog.mergeMethod"
+        class="confirmation-dialog__merge-method"
+        :for="mergeMethodId"
+      >
+        Merge method
+        <select
+          :id="mergeMethodId"
+          v-model="actions.dialog.mergeMethod"
+          :disabled="actions.busy || actions.dialog.finished"
+        >
+          <option value="merge">Create a merge commit</option>
+          <option value="squash">Squash and merge</option>
+          <option value="rebase">Rebase and merge</option>
+        </select>
+      </label>
       <ul
         v-if="actions.dialog.items"
         class="confirmation-dialog__estimate-items"
@@ -62,6 +78,7 @@ const cancel = ref<HTMLButtonElement>();
 const id = useId();
 const titleId = id + "-title";
 const descriptionId = id + "-description";
+const mergeMethodId = id + "-merge-method";
 const cancelLabel = computed(() =>
   actions.dialog?.finished ? "Close" : "Cancel",
 );
@@ -74,6 +91,10 @@ const cancelEvent = (event: Event) => {
 };
 </script>
 <style scoped>
+.confirmation-dialog__merge-method {
+  display: grid;
+  gap: var(--space-2);
+}
 .confirmation-dialog__estimate-items {
   max-block-size: 10rem;
   overflow: auto;

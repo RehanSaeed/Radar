@@ -161,9 +161,38 @@ const githubLoad = () =>
     Promise.resolve({ rows: [structuredClone(githubRow)] });
 const githubRequest = { url: githubUrl, expectedHead: head };
 
-test("refuses GitHub PRs before any provider read or write", async () => {
-    const call = vi.fn<Call>(() => Promise.resolve(ado(true)));
-    const listTools = vi.fn(list);
+test("marks a GitHub draft ready for review through the selected account", async () => {
+    let draft = true;
+    const call = vi.fn<Call>((server, name) => {
+        expect(server).toBe("github");
+        if (name === "get_me")
+            return Promise.resolve(response({ login: "selected" }));
+        if (name === "update_pull_request") draft = false;
+        return Promise.resolve(
+            response({
+                number: 1,
+                html_url: githubUrl,
+                title: "Synthetic draft",
+                state: "open",
+                merged: false,
+                draft,
+                head: { sha: head },
+                base: { repo: { full_name: "synthetic/repo" } },
+            }),
+        );
+    });
+    const listTools = vi.fn(() =>
+        Promise.resolve({
+            tools: [
+                { name: "get_me" },
+                { name: "pull_request_read" },
+                {
+                    name: "update_pull_request",
+                    inputSchema: { properties: { draft: { type: "boolean" } } },
+                },
+            ],
+        }),
+    );
     const controller = createPublishController(
         call,
         listTools,
@@ -172,12 +201,70 @@ test("refuses GitHub PRs before any provider read or write", async () => {
         new Map(),
         new Set(),
     );
-    await expect(controller("test", githubRequest)).rejects.toThrow(
-        "provider is not supported",
-    );
-    expect(listTools).not.toHaveBeenCalled();
-    expect(call).not.toHaveBeenCalled();
+    await expect(controller("test", githubRequest)).resolves.toEqual({
+        verified: true,
+    });
+    expect(call).toHaveBeenCalledWith("github", "update_pull_request", {
+        owner: "synthetic",
+        repo: "repo",
+        pullNumber: 1,
+        draft: false,
+    });
+    expect(call).toHaveBeenCalledTimes(4);
 });
+
+test.each(["account", "head", "draft", "readback"] as const)(
+    "refuses a GitHub ready-for-review update when %s is unexpected",
+    async (change) => {
+        let writes = 0;
+        const call = vi.fn<Call>((_server, name) => {
+            if (name === "get_me")
+                return Promise.resolve(
+                    response({
+                        login: change === "account" ? "other" : "selected",
+                    }),
+                );
+            if (name === "update_pull_request") writes++;
+            return Promise.resolve(
+                response({
+                    number: 1,
+                    html_url: githubUrl,
+                    title: "Synthetic draft",
+                    state: "open",
+                    merged: false,
+                    draft:
+                        change === "draft"
+                            ? false
+                            : change === "readback" || writes === 0,
+                    head: { sha: change === "head" ? "b".repeat(40) : head },
+                    base: { repo: { full_name: "synthetic/repo" } },
+                }),
+            );
+        });
+        const controller = createPublishController(
+            call,
+            () =>
+                Promise.resolve({
+                    tools: [
+                        { name: "get_me" },
+                        { name: "pull_request_read" },
+                        {
+                            name: "update_pull_request",
+                            inputSchema: {
+                                properties: { draft: { type: "boolean" } },
+                            },
+                        },
+                    ],
+                }),
+            githubLoad,
+            save,
+            new Map(),
+            new Set(),
+        );
+        await expect(controller("test", githubRequest)).rejects.toThrow();
+        expect(writes).toBe(change === "readback" ? 1 : 0);
+    },
+);
 
 test("serializes the same PR across dashboards while a write is pending", async () => {
     let start: () => void = () => {};

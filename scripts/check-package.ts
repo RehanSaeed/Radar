@@ -16,7 +16,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Locator } from "@playwright/test";
 import { z } from "zod";
 
-type SyntheticMock = { calls: number; throttle: boolean };
+type SyntheticMock = {
+  calls: number;
+  throttle: boolean;
+  draft?: boolean;
+  merged?: boolean;
+};
 
 declare global {
   var __radarPackageCanvas: unknown;
@@ -647,22 +652,26 @@ export class CanvasError extends Error { constructor(code, message) { super(mess
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
 const preview = ${JSON.stringify(preview)};
 let syntheticDraft = true;
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(serverName === "github" ? [{name:"update_pull_request",inputSchema:{properties:{draft:{type:"boolean"}}}},{name:"merge_pull_request",inputSchema:{properties:{expectedHeadSha:{type:"string"},merge_method:{enum:["merge","squash","rebase"]}}}}] : []), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (preview && serverName === "azure-devops" && args.orgName === "synthetic" && args.project === "project" && args.repositoryId === "repo" && args.pullRequestId === 2) {
     if (toolName === "repo_pull_request" && args.action === "get") return {structuredContent:{pullRequestId:2,status:"active",isDraft:syntheticDraft,lastMergeSourceCommit:{commitId:"a".repeat(40)}}};
     if (toolName === "repo_pull_request_write" && args.action === "update" && args.isDraft === false) { syntheticDraft = false; return {structuredContent:{ok:true}}; }
   }
   if (serverName === "github") {
     const mock = globalThis.__radarGithubMock;
+    if (args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
+      if (toolName === "update_pull_request" && args.draft === false) { mock.draft = false; return {structuredContent:{ok:true}}; }
+      if (toolName === "merge_pull_request" && args.expectedHeadSha === "a".repeat(40) && args.merge_method === "merge") { mock.merged = true; return {structuredContent:{merged:true}}; }
+    }
     if (preview) {
       if (toolName === "get_me") return {structuredContent:{login:"selected"}};
-      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:[],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:[],body:"Synthetic PR description",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
       if (toolName === "request_copilot_review" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) { mock.calls++; return {structuredContent:{status:"submitted"}}; }
       return denied();
     }
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
     if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
-      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Synthetic PR description",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Synthetic PR description",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
       if (args.method === "get_status") return {structuredContent:{sha:"a".repeat(40),state:"pending",total_count:0,statuses:[]}};
       if (args.method === "get_check_runs") return {structuredContent:{total_count:2,check_runs:[{id:1,name:"Synthetic build",status:"completed",conclusion:"success"},{id:2,name:"Synthetic failed job",status:"completed",conclusion:"failure",html_url:"https://github.com/synthetic/repo/actions/runs/10/job/2"}]}};
       if (args.method === "get_reviews") return {structuredContent:[{user:{login:"synthetic-reviewer"},state:"APPROVED",commit_id:"a".repeat(40)}]};
@@ -1718,6 +1727,38 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               .locator(".pull-request-panel__link")
               .boundingBox();
             assert.ok(titleBounds && linkBounds);
+            const gaps = await title.evaluate((element) => {
+              const box = element.getBoundingClientRect();
+              const children = [...element.children].map((child) =>
+                child.getBoundingClientRect(),
+              );
+              return {
+                before:
+                  Math.min(...children.map((child) => child.top)) - box.top,
+                after:
+                  box.bottom -
+                  Math.max(...children.map((child) => child.bottom)),
+              };
+            });
+            assert.ok(
+              Math.abs(gaps.before - gaps.after) <= 1,
+              "The PR header has equal space above and below its content",
+            );
+            const copy = title.locator(".copy-pr-link");
+            const copyBounds = await copy.boundingBox();
+            const copyButtonBounds = await copy
+              .getByRole("button")
+              .boundingBox();
+            assert.ok(copyBounds && copyButtonBounds);
+            assert.ok(
+              Math.abs(
+                copyBounds.x +
+                  copyBounds.width -
+                  copyButtonBounds.x -
+                  copyButtonBounds.width,
+              ) <= 1,
+              "Empty copy feedback adds no trailing gap to the control",
+            );
             if (titleText !== "Short PR title")
               assert.ok(
                 linkBounds.height > 40,
@@ -1731,7 +1772,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               const bounds = await title.locator(selector).boundingBox();
               assert.ok(bounds);
               assert.ok(
-                Math.abs(bounds.y - titleBounds.y) <= 1,
+                Math.abs(bounds.y - linkBounds.y) <= 1,
                 `${provider} ${selector} is top-aligned with the header`,
               );
             }
@@ -1740,6 +1781,154 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         }
       } finally {
         await headerPage.close();
+      }
+      const tabsPage = await browser.newPage();
+      try {
+        await tabsPage.route("**/state", (route) =>
+          route.fulfill({
+            json: {
+              ...syntheticSnapshot,
+              rows: Array.from({ length: 6 }, (_, index) => ({
+                ...syntheticSnapshot.rows[0],
+                id: index + 10,
+                url: `https://example.test/pr/${String(index + 10)}`,
+                title: "A long pull request title for wrapping tab navigation",
+              })),
+            },
+          }),
+        );
+        await tabsPage.goto(opened.url);
+        const tabs = tabsPage.getByRole("tablist");
+        await tabs.waitFor();
+        for (const width of [1280, 640, 360]) {
+          await tabsPage.setViewportSize({ width, height: 900 });
+          for (const zoom of [1, 2]) {
+            await tabsPage.evaluate((value) => {
+              document.documentElement.style.zoom = String(value);
+            }, zoom);
+            const layout = await tabs.evaluate((element) => ({
+              overflow: element.scrollWidth > element.clientWidth,
+              rows: new Set(
+                [...element.children].map(
+                  (child) => child.getBoundingClientRect().top,
+                ),
+              ).size,
+              clipped: [...element.children].some(
+                (child) =>
+                  child.getBoundingClientRect().right >
+                  element.getBoundingClientRect().right + 1,
+              ),
+            }));
+            assert.equal(
+              layout.overflow,
+              false,
+              "PR tabs never need horizontal scrolling",
+            );
+            assert.equal(
+              layout.clipped,
+              false,
+              "Every PR tab remains within the card",
+            );
+            if (width === 360)
+              assert.ok(
+                layout.rows > 1,
+                "Narrow cards wrap their tabs into visible rows",
+              );
+            await tabs.getByRole("tab").first().press("End");
+            assert.equal(
+              await tabs.getByRole("tab").last().getAttribute("aria-selected"),
+              "true",
+            );
+          }
+        }
+      } finally {
+        await tabsPage.close();
+      }
+      const githubActionsPage = await browser.newPage();
+      try {
+        const githubRow = {
+          ...syntheticSnapshot.rows[0],
+          id: 42,
+          title: "Synthetic GitHub PR",
+          url: "https://github.com/synthetic/repo/pull/42",
+          status: "Draft",
+          mergeStatus: "Succeeded",
+          scope: {
+            provider: "github",
+            account: "selected",
+            organization: "synthetic",
+            project: "repo",
+            repository: "repo",
+          },
+          checks: Object.fromEntries(
+            Object.entries(syntheticSnapshot.rows[0].checks).map(
+              ([key, check]) => [
+                key,
+                { ...check, color: "green", text: "Verified" },
+              ],
+            ),
+          ),
+        };
+        const writeGithubSnapshot = () =>
+          writeFile(
+            join(workspace, "radar-dashboards", "synthetic.json"),
+            JSON.stringify({ ...syntheticSnapshot, rows: [githubRow] }),
+          );
+        globalThis.__radarGithubMock.draft = true;
+        await writeGithubSnapshot();
+        await githubActionsPage.goto(opened.url);
+        await githubActionsPage
+          .getByRole("button", { name: "Ready for review PR #42" })
+          .click();
+        const dialog = githubActionsPage.getByRole("dialog");
+        assert.doesNotMatch(await dialog.innerText(), /Azure DevOps/);
+        assert.equal(
+          globalThis.__radarGithubMock.draft,
+          true,
+          "Opening confirmation never publishes",
+        );
+        await dialog
+          .getByRole("button", { name: "Ready for review", exact: true })
+          .click();
+        await dialog
+          .getByText("GitHub confirmed the pull request is ready for review.", {
+            exact: false,
+          })
+          .waitFor();
+        assert.equal(globalThis.__radarGithubMock.draft, false);
+        await dialog
+          .getByRole("button", { name: "Close", exact: true })
+          .click();
+        githubRow.status = "Active";
+        await writeGithubSnapshot();
+        await githubActionsPage.reload();
+        await githubActionsPage
+          .getByRole("button", { name: "Merge pull request PR #42" })
+          .click();
+        assert.match(await dialog.innerText(), /selected/);
+        assert.match(await dialog.innerText(), /expected head SHA/);
+        assert.notEqual(
+          globalThis.__radarGithubMock.merged,
+          true,
+          "Opening confirmation never merges",
+        );
+        await dialog
+          .getByRole("button", { name: "Merge pull request", exact: true })
+          .click();
+        await dialog
+          .getByText("GitHub confirmed this pull request is merged.", {
+            exact: false,
+          })
+          .waitFor();
+        assert.equal(globalThis.__radarGithubMock.merged, true);
+      } finally {
+        await githubActionsPage.close();
+        globalThis.__radarGithubMock.draft = false;
+        globalThis.__radarGithubMock.merged = false;
+        await writeFile(
+          join(workspace, "radar-dashboards", "synthetic.json"),
+          JSON.stringify(syntheticSnapshot),
+        );
       }
       const completionPage = await browser.newPage({
         viewport: { width: 1280, height: 900 },
@@ -1801,6 +1990,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const titleBounds = await title.boundingBox();
         const buttonBounds = await completion.boundingBox();
         assert.ok(titleBounds && buttonBounds);
+        assert.ok(
+          buttonBounds.height >= 24 && buttonBounds.height < 44,
+          "Complete is compact without losing its accessible target",
+        );
         for (const selector of [
           ".pull-request-panel__provider-icon",
           ".pull-request-panel__badge",
@@ -2336,6 +2529,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const draftIconBounds = await draftIcon.boundingBox();
         const publishBounds = await publish.boundingBox();
         assert.ok(draftIconBounds && publishBounds);
+        assert.ok(
+          publishBounds.height >= 24 && publishBounds.height < 44,
+          "Publish is compact without losing its accessible target",
+        );
         assert.ok(
           Math.abs(draftIconBounds.y - publishBounds.y) <= 1,
           "Draft provider icon is top-aligned with Publish",

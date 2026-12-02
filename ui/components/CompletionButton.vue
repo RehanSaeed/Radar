@@ -1,5 +1,10 @@
 <template>
-  <div v-if="ready" class="completion-button" v-bind="unavailableAttributes">
+  <div
+    v-if="ready"
+    class="completion-button"
+    :class="{ 'completion-button--github': github }"
+    v-bind="unavailableAttributes"
+  >
     <button
       :id="id"
       class="completion-button__control"
@@ -7,16 +12,13 @@
       :aria-label="label"
       :aria-describedby="id + '-note'"
       :disabled="!!reason"
-      :title="reason || 'Review completion details.'"
+      :title="reason || reviewTitle"
       @click="activate"
     >
-      Complete
+      {{ text }}
     </button>
     <span :id="id + '-note'" class="u-visually-hidden">
-      {{
-        reason ||
-        "Review the account, target and revision before completing this PR."
-      }}
+      {{ reason || reviewNote }}
     </span>
   </div>
 </template>
@@ -33,6 +35,16 @@ const props = defineProps<{
 }>();
 const actions = useActions();
 const id = useId();
+const github = computed(() => props.row.scope?.provider === "github");
+const text = computed(() => (github.value ? "Merge pull request" : "Complete"));
+const reviewNote = computed(() =>
+  github.value
+    ? "Review the GitHub account, target and revision before merging this pull request."
+    : "Review the account, target and revision before completing this PR.",
+);
+const reviewTitle = computed(() =>
+  github.value ? reviewNote.value : "Review completion details.",
+);
 const freshnessLimit = 600_000;
 const now = ref(Date.now());
 let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -54,30 +66,30 @@ onUnmounted(() => {
   clearTimeout(expiry);
 });
 const reason = computed(() => completionReason(props.row, props.columns));
-const ready = computed(
-  () =>
-    props.row.scope?.provider !== "github" &&
-    !props.row.stale &&
-    props.row.evidence?.requiredPoliciesPassed === true &&
-    !!props.row.head &&
-    props.row.evidence.requiredPoliciesHead === props.row.head &&
-    Date.parse(props.row.evidence.requiredPoliciesObservedAt || "") <=
-      now.value &&
-    now.value -
-      Date.parse(props.row.evidence.requiredPoliciesObservedAt || "") <
-      freshnessLimit &&
-    (["build", "reviewers", "comments"] as const).every((key) => {
-      if (!Object.hasOwn(props.row.checks, key)) return false;
-      const check = props.row.checks[key];
-      return (
-        !check.stale &&
-        check.color === "green" &&
-        check.text !== "Unknown" &&
-        check.text !== "Required approval count unavailable"
-      );
-    }),
+const ready = computed(() =>
+  github.value
+    ? props.row.status.toLowerCase() === "active"
+    : !props.row.stale &&
+      props.row.evidence?.requiredPoliciesPassed === true &&
+      !!props.row.head &&
+      props.row.evidence.requiredPoliciesHead === props.row.head &&
+      Date.parse(props.row.evidence.requiredPoliciesObservedAt || "") <=
+        now.value &&
+      now.value -
+        Date.parse(props.row.evidence.requiredPoliciesObservedAt || "") <
+        freshnessLimit &&
+      (["build", "reviewers", "comments"] as const).every((key) => {
+        if (!Object.hasOwn(props.row.checks, key)) return false;
+        const check = props.row.checks[key];
+        return (
+          !check.stale &&
+          check.color === "green" &&
+          check.text !== "Unknown" &&
+          check.text !== "Required approval count unavailable"
+        );
+      }),
 );
-const label = computed(() => `Complete PR #${String(props.row.id)}`);
+const label = computed(() => `${text.value} PR #${String(props.row.id)}`);
 const unavailableAttributes = computed(() =>
   reason.value
     ? {
@@ -104,8 +116,8 @@ const activate = (event: MouseEvent) => {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-block-size: 2.75rem;
-  padding: var(--space-2) var(--space-4);
+  min-block-size: 2.25rem;
+  padding: var(--space-1) var(--space-3);
   border-color: #107c10;
   border-radius: 0.25rem;
   background: #107c10;
@@ -115,6 +127,15 @@ const activate = (event: MouseEvent) => {
 .completion-button__control:hover:not(:disabled) {
   border-color: #0b5a0b;
   background: #0b5a0b;
+}
+.completion-button--github .completion-button__control {
+  color: var(--github-action-text);
+  background: var(--github-action-background);
+  border-color: var(--github-action-background);
+  border-radius: 0.375rem;
+}
+.completion-button--github .completion-button__control:hover:not(:disabled) {
+  background: var(--github-action-hover);
 }
 .completion-button__control:disabled {
   cursor: not-allowed;
