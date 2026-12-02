@@ -1,5 +1,8 @@
 import { expect, test, vi } from "vitest";
-import { createCompletionController } from "./completion.mjs";
+import {
+    createCompletionController,
+    createReadinessPolicyReader,
+} from "./completion.mjs";
 import { columns } from "./pr-status.mjs";
 
 const head = "a".repeat(40);
@@ -137,6 +140,40 @@ function setup() {
 }
 const prepare = (controller: ReturnType<typeof createCompletionController>) =>
     controller.prepare("dashboard", { url: row.url, expectedHead: head });
+
+test("readiness policy evidence requires passing policies on the same PR revision", async () => {
+    const merge = "c".repeat(40);
+    let remote = { ...pr, lastMergeCommit: { commitId: merge } };
+    let status = "approved";
+    const fetcher = vi.fn((url: string) =>
+        Promise.resolve(
+            url.includes("/_apis/policy/evaluations")
+                ? Response.json({
+                      value: [
+                          {
+                              status,
+                              configuration: {
+                                  isEnabled: true,
+                                  isBlocking: true,
+                              },
+                          },
+                      ],
+                  })
+                : Response.json(remote),
+        ),
+    );
+    const read = createReadinessPolicyReader(
+        () => Promise.resolve({ accessToken: "synthetic" }),
+        fetcher,
+    );
+    const input = { id: row.id, scope: row.scope, head, merge };
+    await expect(read(input)).resolves.toBe(true);
+    status = "rejected";
+    await expect(read(input)).rejects.toThrow("policy");
+    status = "approved";
+    remote = { ...remote, lastMergeCommit: { commitId: otherHead } };
+    await expect(read(input)).rejects.toThrow("revision");
+});
 
 test("requires explicit confirmation and sends one non-bypassing completion bound to the reviewed head", async () => {
     const context = setup();
