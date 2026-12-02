@@ -2,6 +2,7 @@ import * as z from "zod/mini";
 import {
     classify,
     commentAuthors,
+    missingCommentAvatarReferences,
     evidenceDetails,
     light,
     reviewParticipants,
@@ -9,6 +10,7 @@ import {
     prUrl,
     retainChecks,
 } from "./model.mjs";
+import type { CommentAvatarReference } from "./evidence.mjs";
 
 const text = z.nullish(z.string());
 const scopeSchema = z.looseObject({
@@ -114,7 +116,14 @@ type WorkItems = (
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
 
-export function createProjectFetcher(call: Call, fetchWorkItems: WorkItems) {
+export function createProjectFetcher(
+    call: Call,
+    fetchWorkItems: WorkItems,
+    fetchAvatarThreads?: (
+        source: string,
+        references: CommentAvatarReference[],
+    ) => Promise<unknown>,
+) {
     return async function fetchProject(
         configInput: unknown,
         previousInput: unknown,
@@ -298,6 +307,30 @@ export function createProjectFetcher(call: Call, fetchWorkItems: WorkItems) {
                             threadResult.status === "fulfilled"
                                 ? threadResult.value
                                 : null;
+                        let authors = commentAuthors(pr, threads);
+                        if (
+                            fetchAvatarThreads &&
+                            authors?.some((author) => !author.avatarUrl)
+                        ) {
+                            try {
+                                const source = `https://dev.azure.com/${encodeURIComponent(repository.orgName)}/${encodeURIComponent(repository.project)}/_apis/git/repositories/${encodeURIComponent(repository.repositoryId)}/pullRequests/${String(options.id)}/threads?api-version=7.1`;
+                                authors = commentAuthors(
+                                    pr,
+                                    threads,
+                                    await fetchAvatarThreads(
+                                        source,
+                                        missingCommentAvatarReferences(
+                                            pr,
+                                            threads,
+                                        ),
+                                    ),
+                                );
+                            } catch (error) {
+                                errors.push(
+                                    `PR #${String(options.id)} avatar metadata: ${errorMessage(error)}`,
+                                );
+                            }
+                        }
                         const builds =
                             buildResult.status === "fulfilled"
                                 ? buildResult.value
@@ -363,7 +396,7 @@ export function createProjectFetcher(call: Call, fetchWorkItems: WorkItems) {
                             commentAuthors:
                                 threads === null
                                     ? last?.commentAuthors
-                                    : commentAuthors(pr, threads),
+                                    : authors,
                             evidence,
                             checks,
                         };

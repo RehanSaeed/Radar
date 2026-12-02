@@ -228,6 +228,9 @@ try {
   assert.equal(activity.sources[0]?.organization, "synthetic");
   const avatars = z
     .object({
+      readAvatarThreads: z.custom<
+        typeof import("../provider/avatars.mjs").readAvatarThreads
+      >((value) => typeof value === "function"),
       createAvatarCache: z.custom<
         (
           directory: string,
@@ -348,14 +351,43 @@ try {
     name: "Synthetic GitHub conversation",
     url: "ghapp://session/github-chat",
   };
-  const { columns, workItemRecord } = z
+  const { columns, workItemRecord, commentAuthors } = z
     .object({
       columns: z.array(z.tuple([z.string(), z.string()])),
       workItemRecord: z.custom<
         typeof import("../provider/model.mjs").workItemRecord
       >((value) => typeof value === "function"),
+      commentAuthors: z.custom<
+        typeof import("../provider/model.mjs").commentAuthors
+      >((value) => typeof value === "function"),
     })
     .parse(await import(pathToFileURL(join(installed, "model.mjs")).href));
+  const azureAvatarSource =
+    "https://dev.azure.com/synthetic/_apis/GraphProfile/MemberAvatars/synthetic";
+  const syntheticAuthor = {
+    id: "synthetic-author",
+    displayName: "Synthetic reviewer",
+    _links: { avatar: { href: azureAvatarSource } },
+  };
+  const syntheticThreadSource =
+    "https://dev.azure.com/synthetic/project/_apis/git/repositories/repo/pullRequests/1/threads?api-version=7.1";
+  const syntheticThreadMetadata = await avatars.readAvatarThreads(
+    syntheticThreadSource,
+    (source) => {
+      if (source === syntheticThreadSource)
+        return Promise.resolve(
+          new Response(new Uint8Array(2097153), {
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      assert.equal(
+        source,
+        syntheticThreadSource.replace("/threads?", "/threads/1/comments/1?"),
+      );
+      return Promise.resolve(Response.json({ id: 1, author: syntheticAuthor }));
+    },
+    [{ threadId: "1", commentId: "1" }],
+  );
   const syntheticSnapshot = {
     config: null,
     columns,
@@ -369,7 +401,24 @@ try {
         head: "synthetic-revision",
         sessions: [chat],
         workItemIds: preview ? [1, 2, 3] : [1],
-        commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+        commentAuthors: commentAuthors(
+          {},
+          [
+            {
+              id: 1,
+              status: "Active",
+              comments: [1, 2].map((id) => ({
+                id,
+                author: {
+                  displayName: syntheticAuthor.displayName,
+                  uniqueName: "synthetic-author",
+                },
+                content: "Synthetic finding",
+              })),
+            },
+          ],
+          syntheticThreadMetadata,
+        ),
         evidence: { threads: { active: 1, other: 0 } },
         checks: Object.fromEntries(
           columns.map(([key]) => [
@@ -493,13 +542,27 @@ try {
     join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify(syntheticSnapshot),
   );
-  await avatars.createAvatarCache(
+  const installedAvatars = avatars.createAvatarCache(
     join(workspace, "radar-dashboards", "avatar-cache"),
-    () =>
+    (source, options) =>
       Promise.resolve(
-        new Response(image, { headers: { "content-type": "image/png" } }),
+        source === azureAvatarSource &&
+          !new Headers(options?.headers)
+            .get("Accept")
+            ?.includes("image/svg+xml")
+          ? new Response(null, { status: 406 })
+          : source === azureAvatarSource
+            ? new Response(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#287d36" d="M0 0h32v32H0z"/><circle fill="#fff" cx="16" cy="11" r="6"/><path fill="#fff" d="M5 32v-4a11 11 0 0 1 22 0v4z"/></svg>',
+                { headers: { "content-type": "image/svg+xml" } },
+              )
+            : new Response(image, {
+                headers: { "content-type": "image/png" },
+              }),
       ),
-  )("https://avatars.githubusercontent.com/u/123");
+  );
+  await installedAvatars("https://avatars.githubusercontent.com/u/123");
+  await installedAvatars(azureAvatarSource);
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
@@ -529,8 +592,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
   if (args.project !== "22222222-2222-4222-8222-222222222222") throw new Error("Synthetic PR reads require a resolved project ID.");
   if (toolName !== "pipelines_build" && args.repositoryId !== "11111111-1111-4111-8111-111111111111") throw new Error("Synthetic PR reads require a resolved repository ID.");
-  if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[],workItemRefs:[]}};
-  if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[]};
+  if (toolName === "repo_pull_request" && args.action === "get" && args.pullRequestId === 123) return {structuredContent:{pullRequestId:123,title:"Synthetic configured PR",status:"Active",reviewers:[{...${JSON.stringify(syntheticAuthor)},vote:10,isRequired:true}],workItemRefs:[]}};
+  if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[{status:"Active",comments:[{author:${JSON.stringify(syntheticAuthor)},content:"Synthetic linked-avatar finding"}]}]};
   if (toolName === "pipelines_build" && args.action === "list") return {structuredContent:{items:[]}};
   return denied();
 } }, tools: { execute: async ({name}) => {
@@ -785,6 +848,35 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const page = await browser.newPage();
         await page.goto(freshPanel.url);
         await page.getByText("Synthetic configured PR").first().waitFor();
+        const commentPortrait = page.locator(
+          ".signal-breakdown__comment-face .person-avatar__image",
+        );
+        await commentPortrait.waitFor();
+        await commentPortrait.evaluate(async (element) => {
+          if (!(element instanceof HTMLImageElement))
+            throw new Error("The linked comment portrait must be an image.");
+          await element.decode();
+          if (element.naturalWidth !== 32 || element.naturalHeight !== 32)
+            throw new Error("The linked comment portrait did not decode.");
+        });
+        assert.match(
+          (await commentPortrait.getAttribute("src")) || "",
+          /^data:image\/svg\+xml;base64,/,
+          "The compiled provider must authorize and serve the linked avatar cache",
+        );
+        const reviewerPortrait = page.locator(
+          ".signal-breakdown__reviewed-person .person-avatar__image",
+        );
+        await reviewerPortrait.waitFor();
+        assert.equal(
+          await reviewerPortrait.getAttribute("src"),
+          await commentPortrait.getAttribute("src"),
+        );
+        if (process.env.RADAR_SCREENSHOT)
+          await page.screenshot({
+            path: process.env.RADAR_SCREENSHOT.replace(".png", "-avatars.png"),
+            fullPage: true,
+          });
         assert.equal(
           await page
             .getByText("No linked pull request. PR checks unavailable.")
