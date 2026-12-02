@@ -4,6 +4,7 @@ import {
   workItemIdentity,
 } from "../provider/estimates.mjs";
 import { prepareFixRequest } from "../provider/fixes.mjs";
+import { prepareHumanReviewRequest } from "../provider/review-request.mjs";
 import {
   githubReviewUnavailableReason,
   prepareGithubReviewRequest,
@@ -57,6 +58,7 @@ export type Confirmation = ConfirmationBase & {
   kind:
     | "estimates"
     | "fix"
+    | "review-request"
     | "summary"
     | "autocomplete"
     | "github-review"
@@ -160,6 +162,8 @@ export const createActions = (
     fix(row: Row, chat: Chat, button: HTMLButtonElement, kind: FixKind) {
       try {
         if (!state.value) throw Error("The dashboard has not loaded.");
+        if (kind === "review" && !actions.messaging)
+          throw Error("This Copilot host does not expose chat messaging.");
         const input = {
           kind,
           chatUrl: chat.url,
@@ -178,12 +182,40 @@ export const createActions = (
           title: `Ask agent to ${kind === "review" ? "address" : "fix"} ${issue}?`,
           description:
             kind === "review"
-              ? `Send a request to ${chat.name} to inspect active review threads for PR #${String(row.id)} and address actionable feedback. Comments may include replies and are not necessarily distinct findings. The agent may update the PR and reply to or resolve threads, but will not merge it. The recorded PR head and feedback may change; the agent must recheck them.`
+              ? `Send a request to ${chat.name} to inspect ${String(row.evidence?.threads?.active)} active review thread${row.evidence?.threads?.active === 1 ? "" : "s"} for PR #${String(row.id)} and address actionable feedback. Comments may include replies and are not necessarily distinct findings. The agent may update the PR and reply to or resolve threads, but will not merge it. Radar rechecks the current ADO head and active feedback before sending; they may still change afterward, so the agent must recheck them too.`
               : `Send a request to ${chat.name} to check and fix ${issue} for PR #${String(row.id)}. The agent will validate its changes and update the existing PR, not merge it.`,
           prompt: prepared.message,
           result:
             "This submits a request; it does not confirm the issue is resolved.",
           path: "/request-fix",
+          body: { ...input, requestId: crypto.randomUUID() },
+          returnId: button.id,
+          confirmLabel: "Send request",
+          finished: false,
+        });
+      } catch (error) {
+        actions.error = errorMessage(error);
+      }
+    },
+    requestHumanReview(row: Row, chat: Chat, button: HTMLButtonElement) {
+      try {
+        if (!state.value) throw Error("The dashboard has not loaded.");
+        const input = {
+          chatUrl: chat.url,
+          prUrl: row.url,
+          expectedHead: row.head || "",
+        };
+        const prepared = prepareHumanReviewRequest(state.value, input);
+        const provider =
+          row.scope?.provider === "github" ? "GitHub" : "Azure DevOps";
+        open({
+          kind: "review-request",
+          title: "Ask agent to request a human review?",
+          description: `Send a request to ${chat.name} to use WorkIQ MCP to identify an appropriate person, then request their review for PR #${String(row.id)} through ${provider}. The provider may notify the person. No review request is sent until the agent verifies the identity, PR state and permissions; it must report a blocker instead of guessing.`,
+          prompt: prepared.message,
+          result:
+            "This submits a request to the agent; it does not confirm that a reviewer was selected or that the provider sent a review request.",
+          path: "/request-review",
           body: { ...input, requestId: crypto.randomUUID() },
           returnId: button.id,
           confirmLabel: "Send request",
@@ -384,11 +416,15 @@ export const createActions = (
           dialog.result =
             dialog.kind === "estimates"
               ? `Request submitted for ${String(receipt.count)} work items. This does not confirm estimate updates. The chat will report its results; updated work-item values appear after a dashboard refresh.`
-              : dialog.kind === "github-review"
-                ? "GitHub accepted the Copilot review request. This does not confirm that a review is complete. Refresh the dashboard to verify the outstanding request."
-                : dialog.kind === "summary"
-                  ? "The host accepted the request. This does not mean the agent completed the summary; check the target chat for its report."
-                  : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
+              : dialog.kind === "review-request"
+                ? "Request submitted. The agent has been asked to use WorkIQ to identify a suitable reviewer and request their review if identity, PR state and permissions are verified. This does not confirm that a review was requested or completed."
+                : dialog.kind === "github-review"
+                  ? "GitHub accepted the Copilot review request. This does not confirm that a review is complete. Refresh the dashboard to verify the outstanding request."
+                  : dialog.kind === "summary"
+                    ? "The host accepted the request. This does not mean the agent completed the summary; check the target chat for its report."
+                    : "kind" in dialog.body && dialog.body.kind === "review"
+                      ? "Request submitted. This does not mean feedback was addressed or threads were resolved. The agent will report its result in the linked chat."
+                      : "Request submitted. The agent will report its result; status changes appear after a PR refresh.";
         }
       } catch (error) {
         dialog.result =

@@ -7,6 +7,11 @@ import GroupSelector from "./components/GroupSelector.vue";
 import App from "./App.vue";
 import "./test/component-test-setup";
 
+const mockResponse = (path: string, data: unknown) =>
+  new Response(
+    JSON.stringify(path === "/expansion" ? { chats: [], projects: [] } : data),
+  );
+
 it("removes the requested overview without hiding discovery gaps or unlinked chats", async () => {
   const data = snapshot({
     rows: [],
@@ -15,7 +20,7 @@ it("removes the requested overview without hiding discovery gaps or unlinked cha
   });
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+    vi.fn((path: string) => Promise.resolve(mockResponse(path, data))),
   );
   const app = mount(App);
   await flushPromises();
@@ -40,7 +45,7 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
       path === "/activity"
         ? { observedAt: new Date().toISOString(), sessions: [] }
         : data;
-    return Promise.resolve(new Response(JSON.stringify(response)));
+    return Promise.resolve(mockResponse(path, response));
   });
   vi.stubGlobal("fetch", fetcher);
   const app = mount(App);
@@ -88,7 +93,7 @@ it("refresh status stays in help while actionable activity and preference failur
   const fetcher = vi.fn((path: string) => {
     if (path === "/preferences" || path === "/activity")
       return Promise.reject(Error("Permission denied"));
-    return Promise.resolve(new Response(JSON.stringify(data)));
+    return Promise.resolve(mockResponse(path, data));
   });
   vi.stubGlobal("fetch", fetcher);
   const app = mount(App);
@@ -124,7 +129,7 @@ it("recovers card activity after a local transport failure without blaming a pro
         : path === "/github-activity"
           ? { sources: [] }
           : data;
-    return Promise.resolve(new Response(JSON.stringify(response)));
+    return Promise.resolve(mockResponse(path, response));
   });
   vi.stubGlobal("fetch", fetcher);
   const app = mount(App);
@@ -169,7 +174,7 @@ it("project coordinators remain headings while project-owned PRs scope work item
   });
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+    vi.fn((path: string) => Promise.resolve(mockResponse(path, data))),
   );
   const app = mount(App);
   await flushPromises();
@@ -206,7 +211,7 @@ it("native ungrouped snapshots render their chats without inventing a coordinato
   });
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+    vi.fn((path: string) => Promise.resolve(mockResponse(path, data))),
   );
   const app = mount(App);
   await flushPromises();

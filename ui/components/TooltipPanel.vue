@@ -41,33 +41,40 @@
         </dd>
       </template>
     </dl>
-    <ul v-if="tooltip.content.entries?.length" class="evidence-tooltip__people">
-      <li
-        v-for="(entry, index) in tooltip.content.entries"
-        :key="index"
-        class="evidence-tooltip__item"
-      >
-        <PersonAvatar v-if="entry.person" :person="entry.person" />
-        <span class="evidence-tooltip__text">
-          <span
-            class="evidence-tooltip__text"
-            :class="['evidence-tooltip__chip', statusClass(entry.color)]"
-            ><svg
-              v-if="entry.color"
-              class="radar-status__dot"
-              viewBox="0 0 10 10"
-              aria-hidden="true"
+    <div v-for="group in entryGroups" :key="group.label">
+      <h4 v-if="group.label" class="evidence-tooltip__group-heading">
+        {{ group.label }}
+      </h4>
+      <ul class="evidence-tooltip__people">
+        <li
+          v-for="(entry, index) in group.entries"
+          :key="index"
+          class="evidence-tooltip__item"
+        >
+          <PersonAvatar v-if="entry.person" :person="entry.person" />
+          <span class="evidence-tooltip__text">
+            <span
+              class="evidence-tooltip__text"
+              :class="['evidence-tooltip__chip', statusClass(entry.color)]"
+              ><svg
+                v-if="entry.color"
+                class="radar-status__dot"
+                viewBox="0 0 10 10"
+                aria-hidden="true"
+              >
+                <circle cx="5" cy="5" r="5" :fill="tint(entry.color)" /></svg
+              >{{ entry.label }}</span
             >
-              <circle cx="5" cy="5" r="5" :fill="tint(entry.color)" /></svg
-            >{{ entry.label }}</span
-          >
-          <SafeLink v-if="entry.url" :href="entry.url"> Open source ↗</SafeLink>
-          <small v-if="entry.detail" class="evidence-tooltip__note">{{
-            entry.detail
-          }}</small>
-        </span>
-      </li>
-    </ul>
+            <SafeLink v-if="entry.url" :href="entry.url">
+              Open source ↗</SafeLink
+            >
+            <small v-if="entry.detail" class="evidence-tooltip__note">{{
+              entry.detail
+            }}</small>
+          </span>
+        </li>
+      </ul>
+    </div>
     <p v-if="tooltip.content.note">{{ tooltip.content.note }}</p>
     <SafeLink
       v-if="tooltip.content.url"
@@ -88,6 +95,22 @@ const accent = computed(() =>
   ),
 );
 const role = computed(() => tooltip.value?.content.role || "dialog");
+const entryGroups = computed(() => {
+  const content = tooltip.value?.content;
+  const entries = content?.entries || [];
+  if (!entries.length) return [];
+  if (!content?.groupReviewers) return [{ label: "", entries }];
+  return [
+    {
+      label: "Required",
+      entries: entries.filter((entry) => entry.person?.required),
+    },
+    {
+      label: "Optional",
+      entries: entries.filter((entry) => !entry.person?.required),
+    },
+  ].filter((group) => group.entries.length);
+});
 const escape = (event: KeyboardEvent) => {
   if (event.key !== "Escape" || !tooltip.value) return;
   const anchor = tooltip.value.anchor;
@@ -169,6 +192,10 @@ onUnmounted(() => {
   margin: var(--space-3) 0;
   display: grid;
   gap: 0.625rem;
+}
+.evidence-tooltip .evidence-tooltip__group-heading {
+  font-size: inherit;
+  margin: var(--space-3) 0 0;
 }
 .evidence-tooltip__people .evidence-tooltip__item {
   display: flex;

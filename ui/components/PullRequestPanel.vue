@@ -166,9 +166,6 @@ const canPublish = computed(
 .pull-request-panel__publish {
   margin-inline-start: auto;
 }
-.pull-request-panel__link:hover {
-  text-decoration: underline;
-}
 .pull-request-panel__provider-icon {
   inline-size: 1.1875rem;
   block-size: 1.1875rem;

@@ -72,8 +72,43 @@ it("GitHub submitted verdicts stay separate from outstanding review requests", (
   ).toEqual(["requested-reviewer"]);
 });
 
-it("shows the review action on the comments signal for active ADO threads", () => {
+it("places review requests in the reviewer tile and keeps feedback actions on comments", () => {
+  const github = row({
+    scope: {
+      provider: "github",
+      organization: "example",
+      project: "repo",
+      repository: "repo",
+    },
+  });
+  const githubState = snapshot({ rows: [github] });
+  const reviewerTile = mount(SignalTile, {
+    ...provided(githubState),
+    props: {
+      row: github,
+      signal: "reviewers",
+      label: "PR reviewers",
+      chat,
+      state: githubState,
+      cardId: "card",
+    },
+  });
+  expect(
+    reviewerTile
+      .get('[data-signal="reviewers"] button')
+      .attributes("aria-label"),
+  ).toBe("Ask agent to request human review for PR #1");
+  expect(reviewerTile.find('[data-signal="reviewers"] button').exists()).toBe(
+    true,
+  );
+
   const review = row({
+    scope: {
+      provider: "azure-devops",
+      organization: "example",
+      project: "project",
+      repository: "repo",
+    },
     checks: {
       ...row().checks,
       comments: { color: "red", text: "2 active comments" },

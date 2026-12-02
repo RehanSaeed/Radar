@@ -56,13 +56,24 @@ const rowSchema = z.looseObject({
             provider: text,
             account: text,
             organization: text,
+            project: text,
             repository: text,
         }),
     ),
 });
+const workItemSchema = z.looseObject({
+    url: text,
+    scope: z.nullish(z.looseObject({ organization: text, project: text })),
+});
+const diagnosticSchema = z.looseObject({
+    provider: z.string(),
+    available: z.optional(z.boolean()),
+    errors: z.array(z.string()),
+});
 const snapshotSchema = z.looseObject({
     config: z.optional(z.unknown()),
     rows: z.nullish(z.array(rowSchema)),
+    workItems: z.nullish(z.array(workItemSchema)),
     groups: z.optional(z.array(groupSchema)),
     errors: z.nullish(z.array(z.string())),
     updatedAt: text,
@@ -124,6 +135,39 @@ const githubRowsForProject = (
             stale: true,
             refreshError: message,
         }));
+const sameText = (left?: string | null, right?: string | null) =>
+    left?.toLowerCase() === right?.toLowerCase();
+const cachedAzureDevopsProject = (
+    old: z.infer<typeof snapshotSchema>,
+    project: z.infer<typeof projectSchema>,
+    message: string,
+) => ({
+    rows: project.prs.flatMap((pr) =>
+        (old.rows || [])
+            .filter(
+                (row) =>
+                    row.id === pr.id &&
+                    row.scope?.provider === "azure-devops" &&
+                    sameText(row.scope.organization, project.organization) &&
+                    sameText(row.scope.project, project.project) &&
+                    sameText(row.scope.repository, project.repository),
+            )
+            .map((row) => ({
+                ...row,
+                sessions: pr.sessions || [],
+                stale: true,
+                refreshError: message,
+            })),
+    ),
+    workItems: (old.workItems || [])
+        .filter(
+            (item) =>
+                sameText(item.scope?.organization, project.organization) &&
+                sameText(item.scope?.project, project.project),
+        )
+        .map((item) => ({ ...item, stale: true })),
+    errors: [],
+});
 
 export function createRefreshController(
     load: Load,
@@ -135,7 +179,7 @@ export function createRefreshController(
     organizationBackoff: Map<string | undefined, number>,
     github?: GithubRefreshAdapters,
     discoverProjectData?: ProjectDiscovery,
-    checkConnectors?: (providers: string[]) => Promise<string[]>,
+    checkConnectors?: (providers: string[]) => Promise<unknown>,
 ) {
     return async function refresh(
         id: string,
@@ -184,6 +228,7 @@ export function createRefreshController(
             const rows: z.infer<typeof resultSchema>["rows"] = [];
             const workItems: z.infer<typeof resultSchema>["workItems"] = [];
             const errors: string[] = [];
+            const unavailableProviders = new Set<string>();
             if (checkConnectors) {
                 try {
                     const configured = projects.filter(
@@ -192,8 +237,9 @@ export function createRefreshController(
                             project.prs.length ||
                             project.workItemIds.length,
                     );
-                    errors.push(
-                        ...(await checkConnectors(
+                    const diagnostics = z.parse(
+                        z.array(diagnosticSchema),
+                        await checkConnectors(
                             configured.length
                                 ? configured.map((project) =>
                                       project.provider === "github"
@@ -201,8 +247,13 @@ export function createRefreshController(
                                           : "azureDevops",
                                   )
                                 : ["azureDevops", "github"],
-                        )),
+                        ),
                     );
+                    for (const diagnostic of diagnostics) {
+                        errors.push(...diagnostic.errors);
+                        if (diagnostic.available === false)
+                            unavailableProviders.add(diagnostic.provider);
+                    }
                 } catch (error) {
                     errors.push(`MCP prerequisites: ${errorMessage(error)}`);
                 }
@@ -378,6 +429,12 @@ export function createRefreshController(
                             };
                         }
                     }
+                } else if (unavailableProviders.has("azureDevops")) {
+                    result = cachedAzureDevopsProject(
+                        old,
+                        project,
+                        "Azure DevOps MCP is unavailable; showing last-known data.",
+                    );
                 } else {
                     result = await fetchProject(project, old, selection);
                 }

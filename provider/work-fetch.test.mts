@@ -22,7 +22,7 @@ test("loads work items, caches type icons and reports missing records", async ()
                     relations: [
                         {
                             rel: "System.LinkTypes.Hierarchy-Reverse",
-                            url: "https://dev.azure.com/example/_apis/wit/workItems/1",
+                            url: "https://dev.azure.com/example/Synthetic%20Project/_apis/wit/workItems/1",
                         },
                     ],
                     fields: {

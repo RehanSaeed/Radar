@@ -3,6 +3,7 @@ import * as z from "zod/mini";
 const sessionSchema = z.looseObject({
     id: z.string().check(z.minLength(1)),
     is_my_copilot: z.nullish(z.boolean()),
+    session_type: z.nullish(z.string()),
     coordinating_creator_session_id: z.nullish(z.string()),
     parent_session_id: z.nullish(z.string()),
     creator_session_id: z.nullish(z.string()),
@@ -144,7 +145,10 @@ export function groupSessions(input: unknown, excludedId: string) {
     for (const item of entries) {
         let current = item;
         const seen = new Set([item.id]);
-        let rootId = rootsWithChildren.has(item.id) ? item.id : null;
+        let rootId =
+            item.session_type === "agent" || rootsWithChildren.has(item.id)
+                ? item.id
+                : null;
         for (;;) {
             const id = parent(current);
             if (!id) break;

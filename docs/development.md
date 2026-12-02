@@ -130,6 +130,16 @@ missing author instead, using exact thread/comment IDs and the same authenticate
 request pacing. Each targeted response retains the same limit and validation;
 authentication, rate-limit and malformed-response failures are not bypassed.
 
+The comments signal's **Ask agent to address review feedback** action is limited
+to active Azure DevOps feedback and a directly linked, currently discoverable chat.
+Confirmation shows the exact request and active-thread count; replies are not
+separate unresolved findings. Before sending, Radar reads the PR and threads
+again without cached fallback and rejects changed heads, closed PRs, missing
+feedback or unavailable verification. Missing host messaging disables the action.
+Cancel sends nothing. Submission only acknowledges delivery, not fixes or thread
+resolution; uncertain sends are not automatically retried. The agent must recheck
+current feedback and must not merge or change auto-complete.
+
 The compact **Copy PR link** action beside a PR title copies that selected PR's
 recorded URL, not its associated Copilot conversation or local dashboard URL.
 It uses the canvas/browser Clipboard API only after activation; clipboard
@@ -185,6 +195,12 @@ Already selected project/repository GUIDs are used directly. A failed or
 mismatched lookup remains an explicit refresh error; Radar does not substitute
 another repository or infer a PR association.
 
+Linked tasks nest beneath directly linked user stories only when Azure DevOps
+returns a confirmed parent relationship. Parent URLs may include the work item's
+project name or GUID, including a project different from the PR's project;
+the organization must still match. Refresh after updating Radar to replace
+previously cached work items that lack that relationship.
+
 Refresh now checks the selected providers' live MCP tool lists (both providers
 on an unconfigured dashboard), and `get_dependencies` includes those diagnostics.
 An available tool is not proof of authentication or repository access. Failures
@@ -224,6 +240,15 @@ Azure DevOps sources still require explicit PR and conversation selections.
 Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
 cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.
 
+For active PRs, the reviewer signal tile offers a confirmed request to the
+verified owning chat. The agent is instructed to use WorkIQ MCP to identify an
+appropriate person from verified team or ownership context, then verify the
+current PR, provider account and request permissions before asking the PR
+provider to request the review. The provider may notify the person. The agent
+must stop rather than guess if WorkIQ, identity or permissions cannot be
+verified; uncertain delivery is not retried automatically. Radar itself does
+not identify people or write review requests.
+
 Conversation cards expose inherited styling hooks for their non-work-item content:
 `--card-inset`, `--card-text-size`, `--card-label-size`, `--card-detail-size` and
 `--card-line-height`. Header, PR and signal components share these values; the
@@ -233,6 +258,14 @@ border stays inside the SVG viewport, including at fractional badge widths.
 
 The Copilot app supplies `@microsoft/copilot-sdk`; do not install or bundle it.
 Projects/coordinators appear as group headings, not duplicate chat cards.
+The session list omits the entity type on some hosts. When native `get_session`
+is available, discovery reads details for untyped root chats and uses the host's
+`session_type: "agent"` Project identity, rather than a display name or repository
+container ID. Childless Projects remain visible as empty headings with zero chats;
+`general_chat` entries remain ordinary chats. Existing parent/coordinator links
+still determine membership. Hosts that omit both entity types and session-detail
+capability cannot distinguish a childless Project from an unassociated chat;
+Radar retains the existing relationship-based grouping in that case.
 The session hosting Radar is excluded from chat cards, but its native identity
 remains available to resolve coordination headings and links for its children.
 Live activity comes from `get_sessions_status`, whose response can be scoped to

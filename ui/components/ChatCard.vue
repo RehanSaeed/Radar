@@ -25,12 +25,9 @@
             >{{ card.chat.name }}</SafeLink
           >
         </h4>
-        <p class="chat-card__subtitle" :title="activityDetail">
-          {{ activityLabel }}
-        </p>
         <div class="chat-card__summary">
-          <p v-if="summaryMessage" class="chat-card__summary-text">
-            {{ summaryMessage }}
+          <p class="chat-card__subtitle" :title="activityDetail">
+            {{ activityLabel }}
           </p>
           <ActionButton
             :id="id + '-summary'"
@@ -43,6 +40,9 @@
             @activate="requestSummary"
           />
         </div>
+        <p v-if="summaryMessage" class="chat-card__summary-text">
+          {{ summaryMessage }}
+        </p>
         <div v-if="card.chats.length > 1" class="chat-card__related-chats">
           <span>Other chat linked to this PR:</span
           ><template v-for="other in card.chats" :key="other.url"
@@ -297,7 +297,7 @@ const requestSummary = (button: HTMLButtonElement) => {
 }
 .chat-card__title {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-2);
 }
 .chat-card__link {
@@ -305,7 +305,8 @@ const requestSummary = (button: HTMLButtonElement) => {
   overflow-wrap: anywhere;
 }
 .chat-card__subtitle {
-  margin: var(--space-2) 0 0 2.25rem;
+  min-inline-size: 0;
+  margin: 0;
   font-size: var(--card-detail-size);
   color: var(--gray);
   line-height: var(--card-line-height);
@@ -314,12 +315,12 @@ const requestSummary = (button: HTMLButtonElement) => {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-1) 0 0 2.25rem;
+  margin-inline-start: 2.25rem;
 }
 .chat-card__summary-text {
   flex: 1;
   min-inline-size: 0;
-  margin: 0;
+  margin: 0 0 0 2.25rem;
   color: var(--gray);
   font-size: var(--card-detail-size);
   line-height: var(--card-line-height);
@@ -373,14 +374,13 @@ const requestSummary = (button: HTMLButtonElement) => {
 }
 .chat-card .chat-card__heading {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.125rem;
   line-height: var(--card-line-height);
 }
 .chat-card .chat-card__heading .chat-card__link {
   color: var(--true-color-blue, #0969da);
   text-decoration: none;
 }
-.chat-card .chat-card__heading .chat-card__link:hover,
 .chat-card .chat-card__heading .chat-card__link:focus-visible {
   text-decoration: underline;
 }
