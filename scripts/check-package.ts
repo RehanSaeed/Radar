@@ -588,6 +588,14 @@ try {
       title: "Synthetic merge conflict",
       url: "https://dev.azure.com/synthetic/project/_git/repo/pullrequest/3",
       mergeStatus: "conflicts",
+      scope: {
+        provider: "azure-devops",
+        organization: "synthetic",
+        project: "Synthetic project",
+        repository: "synthetic",
+      },
+      commentAuthors: [],
+      evidence: { threads: { active: 0, other: 0 } },
       workItemIds: [],
     });
   }
