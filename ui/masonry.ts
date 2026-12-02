@@ -23,14 +23,20 @@ export const vMasonry: ObjectDirective<HTMLElement> = {
     const observed = new Set<Element>();
     const layout = () => {
       const gap = Number.parseFloat(getComputedStyle(list).columnGap);
-      const spans = [...list.children].map((item) =>
-        String(
-          Math.ceil(Number.parseFloat(getComputedStyle(item).blockSize) + gap),
-        ),
-      );
+      const nextRows = new Map<string, number>();
+      const positions = [...list.children].map((item) => {
+        const style = getComputedStyle(item);
+        const span = Math.ceil(Number.parseFloat(style.blockSize) + gap);
+        const row = nextRows.get(style.gridColumnStart) ?? 1;
+        nextRows.set(style.gridColumnStart, row + span);
+        return { row: String(row), span: String(span) };
+      });
       for (const [index, item] of [...list.children].entries()) {
-        if (item.getAttribute("data-masonry-span") !== spans[index])
-          item.setAttribute("data-masonry-span", spans[index]);
+        const position = positions[index];
+        if (item.getAttribute("data-masonry-span") !== position.span)
+          item.setAttribute("data-masonry-span", position.span);
+        if (item.getAttribute("data-masonry-row") !== position.row)
+          item.setAttribute("data-masonry-row", position.row);
       }
       list.setAttribute("data-masonry-ready", "");
     };

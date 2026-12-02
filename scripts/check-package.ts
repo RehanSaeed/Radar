@@ -1472,13 +1472,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           }
           assert.equal(columns.size, columnCount);
           assert.deepEqual(
-            [...layout.cards]
-              .sort((a, b) =>
-                Math.abs(a.y - b.y) <= 1 ? a.x - b.x : a.y - b.y,
-              )
-              .map((card) => card.name),
+            layout.cards.map((card) => card.name),
             chats.slice(0, layout.cards.length).map((chat) => chat.name),
-            "Cards must read left to right across each available row, not down columns",
+            "DOM order must preserve the existing chat order",
+          );
+          assert.deepEqual(
+            layout.cards.map((card) => Math.round(card.x)),
+            layout.cards.map((_, index) =>
+              Math.round(layout.cards[index % columnCount].x),
+            ),
+            "Cards must fill each row left to right and wrap to the first column, regardless of preceding card heights",
           );
           assert.equal(
             new Set(layout.cards.slice(0, columnCount).map((card) => card.y))

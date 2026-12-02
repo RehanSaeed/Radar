@@ -42,6 +42,7 @@ const setup = (supported = true) => {
   vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
     const style = document.createElement("div").style;
     style.columnGap = "20px";
+    style.gridColumnStart = element.textContent === "second" ? "2" : "1";
     style.blockSize = `${String(heights.get(element.textContent || "") ?? 0)}px`;
     return style;
   });
@@ -105,6 +106,16 @@ it("unobserves filtered cards and disconnects pending work when unmounted", asyn
   host.unmount();
   expect(disconnect).toHaveBeenCalledOnce();
   expect(cancel).toHaveBeenCalledWith(7);
+});
+
+it("stacks the next row in its CSS-assigned column rather than the shortest column", async () => {
+  const { host, names } = setup();
+  names.value.push("third");
+  await nextTick();
+  expect(
+    host.findAll("li").map((item) => item.attributes("data-masonry-row")),
+  ).toEqual(["1", "1", "152"]);
+  host.unmount();
 });
 
 it("leaves an ordinary grid intact when typed attribute spans are unsupported", () => {
