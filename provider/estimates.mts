@@ -21,6 +21,8 @@ const receiptSchema = z.object({
 
 const organizationKey = (scope: Partial<Scope> | undefined) =>
     scope?.organization?.toLowerCase();
+const providerKey = (scope: Partial<Scope>) =>
+    scope.provider === "azure-devops" ? "ado" : scope.provider || "ado";
 
 export function workItemIdentity(item: WorkItem): string {
     return (
@@ -48,9 +50,13 @@ export function linkedChatWorkItems(
                             !row.scope ||
                             (organizationKey(item.scope) ===
                                 organizationKey(row.scope) &&
+                                providerKey(item.scope) ===
+                                    providerKey(row.scope) &&
                                 (row.scope.provider !== "github" ||
-                                    item.scope.repository ===
-                                        row.scope.repository))),
+                                    (item.scope.repository.toLowerCase() ===
+                                        row.scope.repository.toLowerCase() &&
+                                        item.scope.account?.toLowerCase() ===
+                                            row.scope.account?.toLowerCase())))),
                 ) || { id, scope: row.scope },
         ),
     );

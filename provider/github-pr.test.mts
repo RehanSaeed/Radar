@@ -233,6 +233,84 @@ test("GitHub fetch populates supported signals and surfaces partial-read failure
     );
 });
 
+test("GitHub fetch shows only verified same-repository issue links and retains them on failed reads", async () => {
+    let failIssue = false;
+    const calls: number[] = [];
+    const fetch = createGithubProjectFetcher((tool, args) => {
+        if (tool === "issue_read") {
+            const id = Number(args.issue_number);
+            calls.push(id);
+            if (failIssue)
+                return Promise.resolve({
+                    isError: true,
+                    content: [{ type: "text", text: "private raw error" }],
+                });
+            if (id === 7)
+                return Promise.resolve(
+                    result({
+                        issue: {
+                            number: 7,
+                            html_url: "https://github.com/example/repo/pull/7",
+                            title: "Another PR",
+                            state: "open",
+                        },
+                    }),
+                );
+            return Promise.resolve(
+                result({
+                    issue: {
+                        number: id,
+                        html_url: `https://github.com/example/repo/issues/${String(id)}`,
+                        title: `Issue ${String(id)}`,
+                        state: "open",
+                        closed_by_pull_requests: {
+                            total_count: 1,
+                            references: [
+                                {
+                                    url:
+                                        id === 4
+                                            ? pr.html_url
+                                            : "https://github.com/example/repo/pull/99",
+                                },
+                            ],
+                        },
+                    },
+                }),
+            );
+        }
+        return Promise.resolve(
+            result(
+                tool === "get_me"
+                    ? { login: "selected" }
+                    : evidence[String(args.method)] || {
+                          ...pr,
+                          body: "Fixes https://github.com/example/repo/issues/4, mentions example/repo#5, other/repo#6 and #7.",
+                      },
+            ),
+        );
+    });
+    const config = { ...source, prs: [{ id: 12, sessions: [] }] };
+    const selection = { urls: new Set([pr.html_url]) };
+    const first = await fetch(config, { rows: [] }, selection, {}, new Map());
+    const parsed = (await import("../ui/schemas")).rowSchema.parse(
+        first.rows[0],
+    );
+    assert.deepEqual(parsed.workItemIds, [4]);
+    assert.deepEqual(calls, [4, 5, 7]);
+    assert.equal(first.workItems[0].title, "Issue 4");
+    assert.deepEqual(first.errors, []);
+    failIssue = true;
+    const next = await fetch(config, first, selection, {}, new Map());
+    assert.equal(next.workItems[0].stale, true);
+    assert.deepEqual(
+        (await import("../ui/schemas")).rowSchema.parse(next.rows[0])
+            .workItemIds,
+        [4],
+    );
+    assert.match(next.errors.join(" "), /issue links could not be read/i);
+    assert.doesNotMatch(next.errors.join(" "), /private raw error/);
+});
+
 test("GitHub rejects evidence when the PR head changes during reads", async () => {
     let gets = 0;
     const reader = await createGithubReader(source, {

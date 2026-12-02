@@ -25,6 +25,7 @@
         </div>
       </section>
       <WorkMosaic v-if="grouped.other.length" :items="grouped.other" />
+      <small v-if="emptyLabel">{{ emptyLabel }}</small>
       <div class="linked-work-summary__totals" :title="summary">
         <span v-if="grouped.groups.length">{{ totalsLabel }}</span>
         <span class="linked-work-summary__values"

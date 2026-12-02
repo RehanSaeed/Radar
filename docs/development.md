@@ -211,8 +211,12 @@ configuration and image markup in the description. Evidence is verified against
 an unchanged PR head; failed reads remain unknown with explicit refresh errors.
 Large first pages are labelled partial, never inferred complete. Review verdicts
 do not establish branch-protection approval requirements. Proof of Presence and
-screenshot comparison remain unknown, and linked GitHub issues are not exposed
-by the available PR connector. An empty issue summary is not proof of no links.
+screenshot comparison remain unknown. Radar checks up to 20 same-repository
+issue references in each PR description with `issue_read`, and displays only
+issues whose closing-PR relationship confirms that PR. Manual links, links in
+other repositories and references beyond that limit are not discovered; an
+empty or populated issue summary may therefore be incomplete. Failed issue
+reads retain last-known records as stale and report an actionable error.
 Azure DevOps sources still require explicit PR and conversation selections.
 Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
 cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.

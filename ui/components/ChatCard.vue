@@ -159,8 +159,8 @@ const items = computed(() =>
   linkedChatWorkItems(props.card.prs, props.state.workItems),
 );
 const emptyWorkLabel = computed(() =>
-  props.card.prs.every((row) => row.scope?.provider === "github")
-    ? "GitHub issues aren't available for this connector."
+  props.card.prs.some((row) => row.scope?.provider === "github")
+    ? "GitHub issue links may be incomplete; only verified references in PR descriptions are shown."
     : undefined,
 );
 const counts = computed(() =>

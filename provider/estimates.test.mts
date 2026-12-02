@@ -2,6 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
     deliverEstimateRequest,
+    linkedChatWorkItems,
     prepareEstimateRequest,
     workItemIdentity,
 } from "./estimates.mjs";
@@ -91,6 +92,44 @@ test("same-numbered items in separate organizations are not mixed", () => {
         workItems: [...items, other],
     };
     assert.deepEqual(prepare(data, [workItemIdentity(other)]).items, [other]);
+});
+test("linked items distinguish GitHub repositories and preserve legacy Azure scopes", () => {
+    const githubScope = {
+        provider: "github",
+        account: "selected",
+        organization: "example",
+        project: "repo",
+        repository: "repo",
+    };
+    const github = {
+        id: 1,
+        scope: githubScope,
+        url: "https://github.com/example/repo/issues/1",
+    };
+    const other = {
+        ...github,
+        scope: { ...githubScope, repository: "other" },
+        url: "https://github.com/example/other/issues/1",
+    };
+    assert.deepEqual(
+        linkedChatWorkItems(
+            [row({ scope: githubScope, workItemIds: [1] })],
+            [items[0], other, github],
+        ),
+        [github],
+    );
+    assert.deepEqual(
+        linkedChatWorkItems(
+            [
+                row({
+                    scope: { ...scope, provider: "azure-devops" },
+                    workItemIds: [1],
+                }),
+            ],
+            [items[0]],
+        ),
+        [items[0]],
+    );
 });
 test("Removed items are absent from confirmed estimate scopes and surviving items remain addressable", () => {
     const data = {

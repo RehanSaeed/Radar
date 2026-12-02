@@ -5,7 +5,7 @@ import ReadinessRing from "./ReadinessRing.vue";
 import ChatCard from "./ChatCard.vue";
 import { provided } from "../test/component-test-setup";
 
-it("GitHub cards explain unavailable issue links without claiming no links", () => {
+it("GitHub cards explain incomplete issue links without claiming no links", () => {
   const github = row({
     scope: {
       provider: "github",
@@ -26,7 +26,7 @@ it("GitHub cards explain unavailable issue links without claiming no links", () 
     ...provided(state),
   });
   expect(card.text()).toContain(
-    "GitHub issues aren't available for this connector.",
+    "GitHub issue links may be incomplete; only verified references in PR descriptions are shown.",
   );
   const notice = card.get(".linked-work-summary");
   expect(notice.element.previousElementSibling?.tagName).toBe("HR");
@@ -52,6 +52,42 @@ it("does not add a notice divider when work links are available", () => {
   expect(
     card.get(".linked-work-summary").element.previousElementSibling,
   ).toBeNull();
+});
+
+it("shows a verified GitHub issue with an incomplete-links notice", () => {
+  const scope = {
+    provider: "github",
+    account: "selected",
+    organization: "example",
+    project: "repo",
+    repository: "repo",
+  };
+  const github = row({ scope, workItemIds: [4] });
+  const state = snapshot({
+    rows: [github],
+    workItems: [
+      {
+        id: 4,
+        title: "Synthetic issue",
+        type: "Issue",
+        url: "https://github.com/example/repo/issues/4",
+        scope,
+      },
+    ],
+  });
+  const card = mount(ChatCard, {
+    props: {
+      card: { groupId: "project", chat, chats: [chat], prs: [github] },
+      state,
+      now: Date.now(),
+      collapsed: false,
+    },
+    ...provided(state),
+  });
+  expect(
+    card.get('a[href="https://github.com/example/repo/issues/4"]').text(),
+  ).toContain("#4");
+  expect(card.text()).toContain("GitHub issue links may be incomplete");
 });
 
 it("updates the provider icon and badge when selecting a PR without guessing from its URL", async () => {

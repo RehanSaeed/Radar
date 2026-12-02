@@ -63,6 +63,22 @@ const rowSchema = z.looseObject({
 const snapshotSchema = z.looseObject({
     config: z.optional(z.unknown()),
     rows: z.nullish(z.array(rowSchema)),
+    workItems: z.nullish(
+        z.array(
+            z.looseObject({
+                id: z.number(),
+                url: text,
+                scope: z.nullish(
+                    z.looseObject({
+                        provider: text,
+                        account: text,
+                        organization: text,
+                        repository: text,
+                    }),
+                ),
+            }),
+        ),
+    ),
     groups: z.optional(z.array(groupSchema)),
     errors: z.nullish(z.array(z.string())),
     updatedAt: text,
@@ -124,6 +140,22 @@ const githubRowsForProject = (
             stale: true,
             refreshError: message,
         }));
+const githubItemsForProject = (
+    items: NonNullable<z.infer<typeof snapshotSchema>["workItems"]>,
+    source: z.infer<typeof githubProjectSchema>,
+) =>
+    items
+        .filter(
+            (item) =>
+                item.scope?.provider === "github" &&
+                item.scope.account?.toLowerCase() ===
+                    source.account.toLowerCase() &&
+                item.scope.organization?.toLowerCase() ===
+                    source.organization.toLowerCase() &&
+                item.scope.repository?.toLowerCase() ===
+                    source.repository.toLowerCase(),
+        )
+        .map((item) => ({ ...item, stale: true }));
 
 export function createRefreshController(
     load: Load,
@@ -335,7 +367,10 @@ export function createRefreshController(
                             ).filter((row) =>
                                 source.prs.some((pr) => pr.id === row.id),
                             ),
-                            workItems: [],
+                            workItems: githubItemsForProject(
+                                old.workItems || [],
+                                source,
+                            ),
                             errors: [],
                         };
                     } else if (!github?.fetchProject) {
@@ -347,7 +382,10 @@ export function createRefreshController(
                             ).filter((row) =>
                                 source.prs.some((pr) => pr.id === row.id),
                             ),
-                            workItems: [],
+                            workItems: githubItemsForProject(
+                                old.workItems || [],
+                                source,
+                            ),
                             errors: [
                                 `GitHub ${source.organization}/${source.repository}: project fetcher is unavailable.`,
                             ],
@@ -371,7 +409,10 @@ export function createRefreshController(
                                 ).filter((row) =>
                                     source.prs.some((pr) => pr.id === row.id),
                                 ),
-                                workItems: [],
+                                workItems: githubItemsForProject(
+                                    old.workItems || [],
+                                    source,
+                                ),
                                 errors: [
                                     `GitHub ${source.organization}/${source.repository}: ${message}`,
                                 ],
