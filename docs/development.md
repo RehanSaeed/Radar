@@ -107,6 +107,16 @@ missing author instead, using exact thread/comment IDs and the same authenticate
 request pacing. Each targeted response retains the same limit and validation;
 authentication, rate-limit and malformed-response failures are not bypassed.
 
+The comments signal's **Ask agent to address review feedback** action is limited
+to active Azure DevOps feedback and a directly linked, currently discoverable chat.
+Confirmation shows the exact request and active-thread count; replies are not
+separate unresolved findings. Before sending, Radar reads the PR and threads
+again without cached fallback and rejects changed heads, closed PRs, missing
+feedback or unavailable verification. Missing host messaging disables the action.
+Cancel sends nothing. Submission only acknowledges delivery, not fixes or thread
+resolution; uncertain sends are not automatically retried. The agent must recheck
+current feedback and must not merge or change auto-complete.
+
 The compact **Copy PR link** action beside a PR title copies that selected PR's
 recorded URL, not its associated Copilot conversation or local dashboard URL.
 It uses the canvas/browser Clipboard API only after activation; clipboard

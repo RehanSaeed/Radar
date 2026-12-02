@@ -1,5 +1,7 @@
 import type { FixInput, Row, Snapshot } from "../ui/contracts";
-import { prPresentation } from "./model.mjs";
+import { z } from "zod";
+import { chatSchema, rowSchema } from "../ui/schemas";
+import { prPresentation, prUrl } from "./model.mjs";
 
 export function fixAvailable(
     row:
@@ -23,10 +25,10 @@ export function fixAvailable(
             : kind === "conflicts"
               ? prPresentation(row.status, row.mergeStatus).conflict
               : kind === "review" &&
-                (!row.scope?.provider ||
-                    row.scope.provider === "ado" ||
-                    row.scope.provider === "azure-devops") &&
+                (row.scope?.provider === "ado" ||
+                    row.scope?.provider === "azure-devops") &&
                 row.checks?.comments?.color === "red" &&
+                Number.isSafeInteger(row.evidence?.threads?.active) &&
                 (row.evidence?.threads?.active ?? 0) > 0 &&
                 !!row.commentAuthors?.some((author) => (author.count ?? 0) > 0))
     );
@@ -61,10 +63,11 @@ export function prepareFixRequest(snapshot: Partial<Snapshot>, input: unknown) {
     const row = snapshot.rows?.find((item) => item.url === request.prUrl);
     if (
         !chat?.id ||
-        !row?.sessions?.some(
-            (item) =>
-                (item.id && item.id === chat.id) ||
-                (item.url && item.url === chat.url),
+        !row?.sessions?.some((item) =>
+            request.kind === "review"
+                ? item.id === chat.id && item.url === chat.url
+                : (item.id && item.id === chat.id) ||
+                  (item.url && item.url === chat.url),
         )
     )
         throw new Error(
@@ -111,4 +114,104 @@ export function prepareFixRequest(snapshot: Partial<Snapshot>, input: unknown) {
         ),
     ].join("\n\n");
     return { chat, message };
+}
+
+export async function prepareFreshReviewRequest(
+    snapshot: Partial<Snapshot>,
+    input: unknown,
+    fetchProject: (
+        config: unknown,
+        previous: unknown,
+        selection: { urls: Set<string>; refreshWorkItems: boolean },
+    ) => Promise<unknown>,
+) {
+    const request = z
+        .object({
+            kind: z.literal("review"),
+            chatUrl: z.string(),
+            prUrl: z.string(),
+            expectedHead: z.string(),
+        })
+        .parse(input);
+    prepareFixRequest(snapshot, request);
+    const row = snapshot.rows?.find((item) => item.url === request.prUrl);
+    const scope = row?.scope;
+    if (
+        !row ||
+        !scope?.organization ||
+        !scope.project ||
+        !scope.repository ||
+        prUrl(scope, row.id) !== row.url
+    )
+        throw new Error(
+            "The Azure DevOps PR scope cannot be verified. Refresh the dashboard.",
+        );
+    const sourceSchema = z.object({
+        provider: z.string().optional(),
+        organization: z.string(),
+        project: z.string().optional(),
+        repository: z.string(),
+        prs: z.array(
+            z.object({
+                id: z.number(),
+                sessions: z.array(chatSchema).nullish(),
+            }),
+        ),
+    });
+    const config = z
+        .union([z.object({ projects: z.array(sourceSchema) }), sourceSchema])
+        .parse(snapshot.config);
+    const sources = "projects" in config ? config.projects : [config];
+    const selected = sources.find(
+        (source) =>
+            (!source.provider ||
+                ["ado", "azure-devops"].includes(source.provider)) &&
+            (["organization", "project", "repository"] as const).every(
+                (key) =>
+                    source[key]?.toLowerCase() === scope[key].toLowerCase(),
+            ) &&
+            source.prs.some(
+                (pr) =>
+                    pr.id === row.id &&
+                    pr.sessions?.some(
+                        (chat) =>
+                            chat.id &&
+                            chat.url === request.chatUrl &&
+                            row.sessions?.some(
+                                (linked) =>
+                                    linked.id === chat.id &&
+                                    linked.url === chat.url,
+                            ),
+                    ),
+            ),
+    );
+    if (!selected)
+        throw new Error(
+            "This PR/chat association is no longer configured. Refresh the dashboard.",
+        );
+    // No previous evidence is supplied: a failed read cannot retain cached feedback.
+    const fresh = z
+        .object({
+            rows: z.array(rowSchema),
+            errors: z.array(z.string()).optional(),
+        })
+        .parse(
+            await fetchProject(
+                {
+                    ...scope,
+                    prs: [{ id: row.id, sessions: row.sessions }],
+                    workItemIds: [],
+                },
+                {},
+                { urls: new Set([row.url]), refreshWorkItems: false },
+            ),
+        );
+    const current = fresh.rows.find((item) => item.url === row.url);
+    if (!current || current.stale || current.checks.comments.stale)
+        throw new Error(
+            "Unable to verify current Azure DevOps review feedback. " +
+                (fresh.errors?.join(" ") ||
+                    "Refresh the dashboard before sending a request."),
+        );
+    return prepareFixRequest({ ...snapshot, rows: fresh.rows }, request);
 }

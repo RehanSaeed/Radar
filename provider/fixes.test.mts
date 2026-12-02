@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import { z } from "zod";
 import { row as makeRow, snapshot as makeSnapshot } from "../ui/test/fixtures";
-import { prepareFixRequest } from "./fixes.mjs";
+import { prepareFixRequest, prepareFreshReviewRequest } from "./fixes.mjs";
 import { deliverChatRequest } from "./estimates.mjs";
 import { createChatRequestGuard } from "./chat-requests.mjs";
 
@@ -111,6 +111,12 @@ const buildRow = makeRow({
 test("review requests require fresh active ADO threads and a directly linked current head", () => {
     const reviewRow = makeRow({
         ...row,
+        scope: {
+            provider: "azure-devops",
+            organization: "example",
+            project: "project",
+            repository: "repo",
+        },
         checks: {
             ...row.checks,
             comments: { color: "red", text: "2 active comments" },
@@ -155,6 +161,8 @@ test("review requests require fresh active ADO threads and a directly linked cur
         { status: "Completed" },
         { evidence: { threads: { active: 0, other: 1 } } },
         { commentAuthors: [] },
+        { scope: undefined },
+        { sessions: [{ ...chat, id: "replaced" }] },
         {
             scope: {
                 provider: "github",
@@ -192,6 +200,112 @@ test("review requests require fresh active ADO threads and a directly linked cur
         );
     }
 });
+test("review dispatch reads uncached ADO evidence and rejects changed or unavailable scope", async () => {
+    const scope = {
+        provider: "azure-devops",
+        organization: "example",
+        project: "project",
+        repository: "repo",
+    };
+    const reviewRow = makeRow({
+        ...row,
+        url: "https://dev.azure.com/example/project/_git/repo/pullrequest/1",
+        scope,
+        checks: {
+            ...row.checks,
+            comments: { color: "red", text: "2 active comments" },
+        },
+        evidence: { threads: { active: 1, other: 0 } },
+        commentAuthors: [{ name: "Synthetic reviewer", count: 2 }],
+    });
+    const data = {
+        ...snapshot,
+        config: {
+            ...scope,
+            prs: [{ id: row.id, sessions: [chat] }],
+            workItemIds: [],
+        },
+        rows: [reviewRow],
+    };
+    const review = { ...input, kind: "review", prUrl: reviewRow.url };
+    let reads = 0;
+    const fetchProject = (
+        config: unknown,
+        previous: unknown,
+        selection: { urls: Set<string> },
+    ) => {
+        reads++;
+        assert.deepEqual(previous, {});
+        assert.ok(selection.urls.has(reviewRow.url));
+        assert.deepEqual(
+            z
+                .object({ prs: z.array(z.object({ id: z.number() })) })
+                .parse(config).prs,
+            [{ id: 1 }],
+        );
+        return Promise.resolve({ rows: [reviewRow] });
+    };
+    assert.match(
+        (await prepareFreshReviewRequest(data, review, fetchProject)).message,
+        /including replies/,
+    );
+    assert.equal(reads, 1);
+    for (const change of [
+        { head: "new-head" },
+        { status: "Completed" },
+        { stale: true },
+        { evidence: { threads: { active: 0, other: 1 } } },
+        {
+            checks: {
+                ...reviewRow.checks,
+                comments: { color: "red", text: "Cached", stale: true },
+            },
+        },
+    ]) {
+        await assert.rejects(
+            prepareFreshReviewRequest(data, review, () =>
+                Promise.resolve({ rows: [{ ...reviewRow, ...change }] }),
+            ),
+        );
+    }
+    await assert.rejects(
+        prepareFreshReviewRequest(data, review, () =>
+            Promise.reject(new Error("ADO unavailable")),
+        ),
+        /ADO unavailable/,
+    );
+    await assert.rejects(
+        prepareFreshReviewRequest(data, review, () =>
+            Promise.resolve({ rows: [{}] }),
+        ),
+    );
+    await assert.rejects(
+        prepareFreshReviewRequest(data, review, () =>
+            Promise.resolve({
+                rows: [{ ...reviewRow, stale: true }],
+                errors: ["ADO requested a cooldown."],
+            }),
+        ),
+        /Unable to verify current Azure DevOps review feedback.*cooldown/,
+    );
+    await assert.rejects(
+        prepareFreshReviewRequest(
+            { ...data, config: { ...data.config, prs: [] } },
+            review,
+            fetchProject,
+        ),
+        /no longer configured/,
+    );
+    await assert.rejects(
+        prepareFreshReviewRequest(
+            { ...data, rows: [{ ...reviewRow, url: row.url }] },
+            { ...review, prUrl: row.url },
+            fetchProject,
+        ),
+        /scope cannot be verified/,
+    );
+    assert.equal(reads, 1);
+});
 test("build fixes include failing evidence and reject healthy, running or unsupported requests", () => {
     const request = prepareFixRequest(
         { ...snapshot, rows: [buildRow] },
@@ -228,62 +342,100 @@ test("build fixes include failing evidence and reject healthy, running or unsupp
         /Invalid/,
     );
 });
-test("uncertain native sends cannot be replayed with the same request ID", async () => {
-    const provider = await readFile(
-        new URL("../.github/extensions/radar/extension.mjs", import.meta.url),
-        "utf8",
-    );
-    const start = provider.indexOf("async function requestFix(");
-    const end = provider.indexOf("\nasync function requestHumanReview(", start);
-    let attempts = 0;
-    let messagingAvailable = false;
-    const requestFix = z
-        .custom<
-            (
-                id: string,
-                request: typeof input & { requestId: string },
-            ) => Promise<unknown>
-        >((value) => typeof value === "function")
-        .parse(
-            runInNewContext("(" + provider.slice(start, end).trim() + ")", {
-                guardFixRequest: createChatRequestGuard("fix"),
-                load: () => Promise.resolve({ ...snapshot }),
-                discoverProjects: () => Promise.resolve(snapshot.groups),
-                prepareFixRequest,
-                deliverChatRequest,
-                session: {
-                    rpc: {
-                        tools: {
-                            getCurrentMetadata: () =>
-                                Promise.resolve({
-                                    tools: messagingAvailable
-                                        ? [{ name: "send_session_message" }]
-                                        : [],
-                                }),
-                            execute: () => {
-                                attempts++;
-                                return Promise.reject(
-                                    new Error(
-                                        "Connection interrupted; delivery uncertain",
-                                    ),
-                                );
+test.each(["conflicts", "review"])(
+    "native %s requests gate messaging, verify before sending and cannot replay uncertain sends",
+    async (kind) => {
+        const provider = await readFile(
+            new URL(
+                "../.github/extensions/radar/extension.mjs",
+                import.meta.url,
+            ),
+            "utf8",
+        );
+        const start = provider.indexOf("async function requestFix(");
+        const end = provider.indexOf(
+            "\nasync function requestHumanReview(",
+            start,
+        );
+        let attempts = 0;
+        let verifications = 0;
+        let verificationAvailable = false;
+        let messagingAvailable = false;
+        const requestFix = z
+            .custom<
+                (
+                    id: string,
+                    request: typeof input & { requestId: string },
+                ) => Promise<unknown>
+            >((value) => typeof value === "function")
+            .parse(
+                runInNewContext("(" + provider.slice(start, end).trim() + ")", {
+                    guardFixRequest: createChatRequestGuard("fix"),
+                    load: () => Promise.resolve({ ...snapshot }),
+                    discoverProjects: () => Promise.resolve(snapshot.groups),
+                    prepareFixRequest,
+                    prepareFreshReviewRequest: () => {
+                        verifications++;
+                        if (!verificationAvailable)
+                            return Promise.reject(
+                                new Error("Fresh verification unavailable"),
+                            );
+                        return Promise.resolve(
+                            prepareFixRequest(snapshot, input),
+                        );
+                    },
+                    fetchReviewProject: () => undefined,
+                    deliverChatRequest,
+                    session: {
+                        rpc: {
+                            tools: {
+                                getCurrentMetadata: () =>
+                                    Promise.resolve({
+                                        tools: messagingAvailable
+                                            ? [{ name: "send_session_message" }]
+                                            : [],
+                                    }),
+                                execute: () => {
+                                    attempts++;
+                                    return Promise.reject(
+                                        new Error(
+                                            "Connection interrupted; delivery uncertain",
+                                        ),
+                                    );
+                                },
                             },
                         },
                     },
-                },
-            }) as unknown,
+                }) as unknown,
+            );
+        const submitted = {
+            ...input,
+            kind,
+            requestId: "11111111-1111-1111-1111-111111111111",
+        };
+        await assert.rejects(
+            requestFix("test", submitted),
+            /does not expose chat messaging/,
         );
-    const submitted = {
-        ...input,
-        requestId: "11111111-1111-1111-1111-111111111111",
-    };
-    await assert.rejects(
-        requestFix("test", submitted),
-        /does not expose chat messaging/,
-    );
-    assert.equal(attempts, 0);
-    messagingAvailable = true;
-    await assert.rejects(requestFix("test", submitted), /delivery uncertain/);
-    await assert.rejects(requestFix("test", submitted), /already attempted/);
-    assert.equal(attempts, 1);
-});
+        assert.equal(attempts, 0);
+        messagingAvailable = true;
+        if (kind === "review") {
+            await assert.rejects(
+                requestFix("test", submitted),
+                /Fresh verification unavailable/,
+            );
+            assert.equal(attempts, 0);
+            verificationAvailable = true;
+        }
+        await assert.rejects(
+            requestFix("test", submitted),
+            /delivery uncertain/,
+        );
+        await assert.rejects(
+            requestFix("test", submitted),
+            /already attempted/,
+        );
+        assert.equal(attempts, 1);
+        assert.equal(verifications, kind === "review" ? 2 : 0);
+    },
+);

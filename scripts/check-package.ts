@@ -22,6 +22,7 @@ declare global {
   var __radarPackageCanvas: unknown;
   var __radarGithubMock: SyntheticMock;
   var __radarAdoMock: SyntheticMock;
+  var __radarFeedbackMock: { head: string; sent: number };
 }
 
 const canvasInput = z.object({
@@ -398,7 +399,15 @@ try {
     [{ threadId: "1", commentId: "1" }],
   );
   const syntheticSnapshot = {
-    config: null,
+    config: {
+      title: "Synthetic feedback preview",
+      provider: "azure-devops",
+      organization: "feedback",
+      project: "project",
+      repository: "repo",
+      prs: [{ id: 1, sessions: [chat] }],
+      workItemIds: [],
+    },
     columns,
     rows: [
       {
@@ -406,15 +415,15 @@ try {
         title: "Synthetic change",
         url: preview
           ? "https://github.com/synthetic/repo/pull/42"
-          : "https://example.test/pr/1",
+          : "https://dev.azure.com/feedback/project/_git/repo/pullrequest/1",
         status: "Active",
         mergeStatus: preview ? "succeeded" : "conflicts",
         head: "a".repeat(40),
         scope: {
           provider: "azure-devops",
-          organization: "synthetic",
-          project: preview ? "Synthetic project" : "project",
-          repository: preview ? "synthetic" : "repo",
+          organization: "feedback",
+          project: "project",
+          repository: "repo",
         },
         sessions: [chat],
         ...(preview
@@ -428,43 +437,47 @@ try {
             }
           : {}),
         workItemIds: preview ? [1, 2, 3] : [1],
-        commentAuthors: preview
-          ? []
-          : commentAuthors(
-              {},
-              [
-                {
-                  id: 1,
-                  status: "Active",
-                  comments: [1, 2].map((id) => ({
-                    id,
-                    author: {
-                      displayName: syntheticAuthor.displayName,
-                      uniqueName: "synthetic-author",
-                    },
-                    content: "Synthetic finding",
-                  })),
+        commentAuthors: commentAuthors(
+          {},
+          [
+            {
+              id: 1,
+              status: "Active",
+              comments: [1, 2].map((id) => ({
+                id,
+                author: {
+                  displayName: syntheticAuthor.displayName,
+                  uniqueName: "synthetic-author",
                 },
-              ],
-              syntheticThreadMetadata,
-            ),
-        evidence: { threads: { active: preview ? 0 : 1, other: 0 } },
+                content: "Synthetic finding",
+              })),
+            },
+          ],
+          syntheticThreadMetadata,
+        ),
+        evidence: { threads: { active: 1, other: 0 } },
         checks: Object.fromEntries(
           columns.map(([key]) => [
             key,
             {
-              color: preview
-                ? "green"
-                : key === "build" || key === "comments"
+              color:
+                key === "comments"
                   ? "red"
-                  : "green",
-              text: preview
-                ? "Verified"
-                : key === "build"
-                  ? "1 failed"
-                  : key === "comments"
-                    ? "2 active comments"
-                    : "Verified",
+                  : preview
+                    ? "green"
+                    : key === "build" || key === "comments"
+                      ? "red"
+                      : "green",
+              text:
+                key === "comments"
+                  ? "2 active comments"
+                  : preview
+                    ? "Verified"
+                    : key === "build"
+                      ? "1 failed"
+                      : key === "comments"
+                        ? "2 active comments"
+                        : "Verified",
               detail: "Synthetic evidence",
               ...(preview && key === "build"
                 ? {
@@ -622,6 +635,22 @@ try {
       kind: "Copilot coordination group",
       chats: [],
     });
+    const feedbackRow = syntheticSnapshot.rows[0];
+    if (!("commentAuthors" in feedbackRow))
+      throw new Error(
+        "The synthetic feedback preview requires comment evidence.",
+      );
+    syntheticSnapshot.rows.push({
+      ...feedbackRow,
+      title: "Synthetic ADO review feedback",
+      url: "https://dev.azure.com/feedback/project/_git/repo/pullrequest/1",
+      scope: {
+        provider: "azure-devops",
+        organization: "feedback",
+        project: "project",
+        repository: "repo",
+      },
+    });
     syntheticSnapshot.rows.push({
       ...syntheticSnapshot.rows[0],
       id: 3,
@@ -671,6 +700,13 @@ const preview = ${JSON.stringify(preview)};
 globalThis.__radarPackageMessages = [];
 let syntheticDraft = true;
 export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
+  if (serverName === "azure-devops" && args.orgName === "feedback") {
+    if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
+    if (args.project === "22222222-2222-4222-8222-222222222222" && args.repositoryId === "11111111-1111-4111-8111-111111111111" && args.pullRequestId === 1) {
+      if (toolName === "repo_pull_request" && args.action === "get") return {structuredContent:{pullRequestId:1,title:"Synthetic feedback PR",status:"Active",lastMergeSourceCommit:{commitId:globalThis.__radarFeedbackMock.head},workItemRefs:[]}};
+      if (toolName === "repo_pull_request_thread" && args.action === "list") return {structuredContent:[{status:"Active",comments:[{author:${JSON.stringify(syntheticAuthor)},content:"Synthetic finding"},{author:${JSON.stringify(syntheticAuthor)},content:"Synthetic reply"}]}]};
+    }
+  }
   if (preview && serverName === "azure-devops" && args.orgName === "synthetic" && args.project === "project" && args.repositoryId === "repo" && args.pullRequestId === 2) {
     if (toolName === "repo_pull_request" && args.action === "get") return {structuredContent:{pullRequestId:2,status:"active",isDraft:syntheticDraft,lastMergeSourceCommit:{commitId:"a".repeat(40)}}};
     if (toolName === "repo_pull_request_write" && args.action === "update" && args.isDraft === false) { syntheticDraft = false; return {structuredContent:{ok:true}}; }
@@ -706,15 +742,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
 } }, tools: { execute: async ({name, arguments: args}) => {
   if(name === "send_session_message" && args.session_id === "chat" && typeof args.message === "string") {
     globalThis.__radarPackageMessages.push({session_id: args.session_id, message: args.message});
+    globalThis.__radarFeedbackMock.sent++;
     return {resultType:"success",textResultForLlm:'{"status":"accepted"}'};
   }
   if(name === "get_sessions_status") return JSON.stringify({scope:"coordinated_sessions",sessions:[{id:"chat", activity:{status:"busy"}}]});
   if(name === "get_session" && args.project_session_id === "empty-project") return JSON.stringify({id:"empty-project",session_type:"agent"});
-  if(name === "list_sessions_and_chats" && !preview) return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42},{type:"chat",id:"empty-project",title:"Z synthetic childless Project",app_url:"ghapp://session/empty-project"}]);
+  if(name === "list_sessions_and_chats") return JSON.stringify([{id:"parent",title:"Synthetic group",app_url:"ghapp://session/parent"},{type:"session",id:"chat",name:"Synthetic conversation",app_url:"ghapp://session/chat",coordinating_creator_session_id:"parent",created_pr_repo:"synthetic/repo",created_pr_number:42},{type:"session",id:"other",name:"Unlinked conversation",app_url:"ghapp://session/other",coordinating_creator_session_id:"parent",created_pr_repo:"unselected/repo",created_pr_number:42},{type:"chat",id:"empty-project",title:"Z synthetic childless Project",app_url:"ghapp://session/empty-project"}]);
   return denied();
 }, getCurrentMetadata: async () => ({ tools: [{ name: "send_session_message" }, {name:"list_sessions_and_chats"}, {name:"get_sessions_status"}, {name:"get_session"}] }) } } }; }`;
   globalThis.__radarGithubMock = { calls: 0, throttle: false };
   globalThis.__radarAdoMock = { calls: 0, throttle: false };
+  globalThis.__radarFeedbackMock = { head: "a".repeat(40), sent: 0 };
   hooks = registerHooks({
     resolve(specifier, context, next) {
       return specifier === "@microsoft/copilot-sdk/extension"
@@ -847,7 +885,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         ),
       ) as unknown,
     );
-  saved.config = { title: "Synthetic portfolio", prs: [], workItemIds: [] };
+  saved.config = { ...syntheticSnapshot.config, title: "Synthetic portfolio" };
   await writeFile(
     join(workspace, "radar-dashboards", "synthetic.json"),
     JSON.stringify(saved),
@@ -1752,6 +1790,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         name: "Ask agent to address review feedback for PR #1",
       });
       await reviewAction.click();
+      const feedbackSent = globalThis.__radarFeedbackMock.sent;
       assert.match(
         await page.getByRole("dialog").innerText(),
         /include replies/,
@@ -1765,6 +1804,31 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         true,
         "Cancelling review feedback restores focus",
       );
+      assert.equal(globalThis.__radarFeedbackMock.sent, feedbackSent);
+      globalThis.__radarFeedbackMock.head = "b".repeat(40);
+      await reviewAction.click();
+      await page
+        .getByRole("button", { name: "Send request", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Close", exact: true }).waitFor();
+      assert.match(
+        await page.getByRole("dialog").innerText(),
+        /The PR revision changed/,
+      );
+      assert.equal(globalThis.__radarFeedbackMock.sent, feedbackSent);
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      globalThis.__radarFeedbackMock.head = "a".repeat(40);
+      await reviewAction.click();
+      await page
+        .getByRole("button", { name: "Send request", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Close", exact: true }).waitFor();
+      assert.match(
+        await page.getByRole("dialog").innerText(),
+        /does not mean feedback was addressed or threads were resolved/,
+      );
+      assert.equal(globalThis.__radarFeedbackMock.sent, feedbackSent + 1);
+      await page.getByRole("button", { name: "Close", exact: true }).click();
       await page
         .getByRole("button", { name: "Turn on auto-complete for PR #1" })
         .click();
@@ -2582,6 +2646,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   Reflect.deleteProperty(globalThis, "__radarPackageCanvas");
   Reflect.deleteProperty(globalThis, "__radarGithubMock");
   Reflect.deleteProperty(globalThis, "__radarAdoMock");
+  Reflect.deleteProperty(globalThis, "__radarFeedbackMock");
   // Remove only the uniquely-created synthetic package and artifacts.
   assert.ok(basename(temporary).startsWith("radar-package-"));
   await rm(temporary, { recursive: true, force: true });
