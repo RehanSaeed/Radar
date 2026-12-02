@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/extension";
-import { createAvatarCache, createAzureAvatarFetch, readAvatarThreads } from "./avatars.mjs";
+import { azureAccessToken, createAvatarCache, createAzureAvatarFetch, readAvatarThreads } from "./avatars.mjs";
 import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } from "./estimates.mjs";
 import { prepareFixRequest } from "./fixes.mjs";
 import { prepareSummaryRequest, verifySummaryPrompt } from "./summaries.mjs";
@@ -21,6 +21,7 @@ import {
 } from "./github-review.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
+import { createCompletionController } from "./completion.mjs";
 import { createPublishController } from "./publish-controller.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
@@ -46,6 +47,7 @@ const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ 
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
 const fetchProject = createProjectFetcher(call, fetchWorkItems, (source, references) => readAvatarThreads(source, fetchAvatarSource, references));
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
+const completion = createCompletionController(load, () => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth")), pending, mutatingDashboards);
 const publish = createPublishController(async (_serverName, toolName, args) => ({ structuredContent: await call(toolName, args) }), serverName => session.rpc.mcp.listTools({ serverName }), load, save, pending, mutatingDashboards);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.mcp.listTools({ serverName }), dependencies);
@@ -182,7 +184,7 @@ async function startServer(dashboardId) {
         dashboardId, html, estimateMessagingAvailable, githubReviewAvailable,
         syntheticPreview: process.env.RADAR_SYNTHETIC_PREVIEW === "true", filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
-        load, refresh, githubActivity, readActivity, setAutocomplete, publish,
+        load, refresh, githubActivity, readActivity, setAutocomplete, completion, publish,
         requestEstimates, requestFix, requestSummary, requestGithubReview,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,

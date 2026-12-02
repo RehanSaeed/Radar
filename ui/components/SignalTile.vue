@@ -1,5 +1,5 @@
 <template>
-  <section
+  <div
     class="signal-tile"
     :class="[
       statusClass(evidence.check.color),
@@ -8,7 +8,6 @@
       },
     ]"
     :data-signal="signal"
-    :aria-label="label"
   >
     <details class="signal-tile__details">
       <summary
@@ -77,7 +76,7 @@
       class="signal-tile__autocomplete"
       :row="row"
     />
-  </section>
+  </div>
 </template>
 <script setup lang="ts">
 import { computed } from "vue";

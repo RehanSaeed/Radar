@@ -41,7 +41,9 @@ function fetchAvatarImage(source: string, options: RequestInit = {}) {
             : timeout,
     });
 }
-async function azureAccessToken(configDirectory?: string): Promise<Token> {
+export async function azureAccessToken(
+    configDirectory?: string,
+): Promise<Token> {
     let stdout: string;
     try {
         ({ stdout } = await execute(
@@ -91,7 +93,13 @@ async function azureAccessToken(configDirectory?: string): Promise<Token> {
                       " Existing sign-in was not changed; no failed photo is cached.",
         );
     }
-    const token = tokenSchema.safeParse(JSON.parse(stdout) as unknown);
+    let output: unknown;
+    try {
+        output = JSON.parse(stdout) as unknown;
+    } catch {
+        throw new Error("Azure CLI returned invalid token output.");
+    }
+    const token = tokenSchema.safeParse(output);
     if (!token.success)
         throw new Error(
             "Azure CLI did not provide a valid Azure DevOps image access token.",

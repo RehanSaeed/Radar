@@ -48,41 +48,39 @@
           <small class="work-inventory__note">{{ group.count }}</small>
         </h3>
       </summary>
-      <section v-for="status in group.states" :key="status.state">
+      <div v-for="status in group.states" :key="status.state">
         <h4 class="work-inventory__work-status-heading">
           {{ status.state }}
           <small class="work-inventory__note">{{ status.items.length }}</small>
         </h4>
-        <div class="work-inventory__inventory">
-          <article
-            v-for="item in status.items"
-            :key="item.url || item.id"
-            class="work-inventory__work-item"
-          >
-            <WorkLink class="work-inventory__link" :item="item" full />
-            <p class="work-inventory__description">
-              {{ item.state }} ·
-              <template v-if="linkedRows(item).length"
-                ><SafeLink
-                  v-for="row in linkedRows(item)"
-                  :key="row.url"
-                  class="work-inventory__link"
-                  :href="row.url"
-                  >#{{ row.id }}
-                </SafeLink></template
-              ><span v-else>No direct PR association</span
-              ><sup
-                ><SafeLink
-                  class="work-inventory__link"
-                  :href="item.url"
-                  aria-label="Open work item source"
-                  >↗</SafeLink
-                ></sup
-              >
-            </p>
-          </article>
-        </div>
-      </section>
+        <ul class="work-inventory__inventory">
+          <li v-for="item in status.items" :key="item.url || item.id">
+            <article class="work-inventory__work-item">
+              <WorkLink class="work-inventory__link" :item="item" full />
+              <p class="work-inventory__description">
+                {{ item.state }} ·
+                <template v-if="linkedRows(item).length"
+                  ><SafeLink
+                    v-for="row in linkedRows(item)"
+                    :key="row.url"
+                    class="work-inventory__link"
+                    :href="row.url"
+                    >#{{ row.id }}
+                  </SafeLink></template
+                ><span v-else>No direct PR association</span
+                ><sup
+                  ><SafeLink
+                    class="work-inventory__link"
+                    :href="item.url"
+                    aria-label="Open work item source"
+                    >↗</SafeLink
+                  ></sup
+                >
+              </p>
+            </article>
+          </li>
+        </ul>
+      </div>
     </details>
   </section>
 </template>
@@ -240,6 +238,9 @@ const toggleState = (label: string) => {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .work-inventory__work-item {
   border: 1px solid var(--line);
