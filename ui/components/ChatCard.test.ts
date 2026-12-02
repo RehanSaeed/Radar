@@ -31,6 +31,54 @@ it("GitHub cards explain unavailable issue links without claiming no links", () 
   expect(card.text()).not.toContain("No directly linked work items");
 });
 
+it("offers a compact report action below the title without an unavailable-reply message", async () => {
+  const data = snapshot();
+  const { actions, global } = provided(data);
+  const card = mount(ChatCard, {
+    props: {
+      card: { chat, chats: [chat], prs: data.rows, groupId: "project" },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+    global,
+  });
+  expect(card.find(".chat-card__summary-text").exists()).toBe(false);
+  const action = card.get(".chat-card__summary-action");
+  const button = action.get("button");
+  expect(button.attributes("aria-label")).toBe(
+    "Ask agent for a status and blocker summary",
+  );
+  expect(button.attributes("disabled")).toBeUndefined();
+  expect(card.find(".chat-card__actions-toggle").exists()).toBe(false);
+  await button.trigger("click");
+  expect(actions.dialog?.title).toBe(
+    "Ask agent for a status and blocker summary?",
+  );
+  expect(actions.dialog?.prompt).toContain("report-only");
+});
+
+it("explains when report-only messaging and the summary request are unavailable", () => {
+  const data = snapshot();
+  const { actions, global } = provided(data);
+  actions.messaging = false;
+  const card = mount(ChatCard, {
+    props: {
+      card: { chat, chats: [chat], prs: data.rows, groupId: "project" },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+    global,
+  });
+  expect(
+    card.get(".chat-card__summary-action button").attributes("disabled"),
+  ).toBe("");
+  expect(card.get(".chat-card__summary-text").text()).toBe(
+    "Chat messaging unavailable.",
+  );
+});
+
 it("distinguishes scoped omissions, unknown host activity and expired observations", async () => {
   const data = snapshot();
   const now = Date.now();
