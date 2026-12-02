@@ -398,6 +398,26 @@ try {
     },
     [{ threadId: "1", commentId: "1" }],
   );
+  const previewReviewers = [
+    {
+      name: "Optional reviewer",
+      required: false,
+      color: "amber",
+      verdict: "Pending",
+    },
+    {
+      name: "Required reviewer",
+      required: true,
+      color: "green",
+      verdict: "Approved",
+    },
+    {
+      name: "Another optional reviewer",
+      required: false,
+      color: "green",
+      verdict: "Approved",
+    },
+  ];
   const syntheticSnapshot = {
     config: {
       title: "Synthetic feedback preview",
@@ -542,6 +562,8 @@ try {
               },
               sessions: [chat],
               workItemIds: [],
+              reviewers: previewReviewers,
+              evidence: { reviewers: previewReviewers },
               checks: Object.fromEntries(
                 columns.map(([key]) => [
                   key,
@@ -669,6 +691,7 @@ try {
         repository: "synthetic",
       },
       commentAuthors: [],
+      reviewers: undefined,
       evidence: { threads: { active: 0, other: 0 } },
       workItemIds: [],
     });
@@ -1542,6 +1565,33 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           style.remove();
         });
         await assertMasonry(3);
+        const projectSaved = masonryPage.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname === "/expansion" &&
+            response.request().method() === "POST",
+        );
+        await masonryPage
+          .getByRole("button", {
+            name: "Collapse Synthetic masonry",
+            exact: true,
+          })
+          .click();
+        await projectSaved;
+        await masonryPage.reload();
+        await masonryPage
+          .getByRole("button", {
+            name: "Expand Synthetic masonry",
+            exact: true,
+          })
+          .waitFor();
+        assert.equal(await cards.isVisible(), false);
+        await masonryPage
+          .getByRole("button", {
+            name: "Expand Synthetic masonry",
+            exact: true,
+          })
+          .click();
+        await assertMasonry(3);
         await masonryPage
           .getByRole("button", { name: "Collapse all", exact: true })
           .click();
@@ -1634,6 +1684,70 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .filter({ hasText: /^Working$/ })
         .first()
         .waitFor();
+      const workingCard = lifecyclePage
+        .locator(".chat-card")
+        .filter({ has: lifecyclePage.getByText("Working", { exact: true }) })
+        .first();
+      const indicator = await workingCard
+        .locator(".chat-card__heading")
+        .getByRole("progressbar")
+        .boundingBox();
+      const titleLink = await workingCard
+        .locator(".chat-card__heading .chat-card__link")
+        .boundingBox();
+      const subtitle = await workingCard
+        .locator(".chat-card__subtitle")
+        .boundingBox();
+      const action = await workingCard
+        .locator(".chat-card__summary-action")
+        .boundingBox();
+      assert.ok(indicator && titleLink && subtitle && action);
+      assert.ok(
+        Math.abs(
+          indicator.y +
+            indicator.height / 2 -
+            (titleLink.y + titleLink.height / 2),
+        ) < 1,
+        "Activity indicator and chat title must be vertically centered",
+      );
+      assert.ok(
+        Math.abs(
+          subtitle.y + subtitle.height / 2 - (action.y + action.height / 2),
+        ) < 1 && action.x > subtitle.x + subtitle.width,
+        "Activity text and agent action must share a row, with the action on the right",
+      );
+      assert.ok(
+        subtitle.y - (titleLink.y + titleLink.height) < 12,
+        `Activity label gap must be under 12px: ${JSON.stringify({ indicator, titleLink, subtitle, action })}`,
+      );
+      for (const selector of [
+        ".conversation-list__group-link",
+        ".chat-card__heading .chat-card__link",
+        ".pull-request-panel__link",
+      ]) {
+        const link = lifecyclePage.locator(selector).first();
+        await link.hover();
+        assert.equal(
+          await link.evaluate(
+            (element) => getComputedStyle(element).textDecorationLine,
+          ),
+          "none",
+          `${selector} must not be underlined on hover`,
+        );
+      }
+      const chatTitleSize = await lifecyclePage
+        .locator(".chat-card__heading")
+        .first()
+        .evaluate((element) =>
+          Number.parseFloat(getComputedStyle(element).fontSize),
+        );
+      const rootSize = await lifecyclePage.evaluate(() =>
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      );
+      assert.ok(
+        chatTitleSize > rootSize,
+        "Chat titles must be larger than 1rem",
+      );
       assert.equal(
         await lifecyclePage
           .getByRole("alert")
@@ -1642,6 +1756,56 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         0,
       );
       await lifecyclePage.close();
+      const expansionPage = await browser.newPage();
+      await expansionPage.goto(opened.url);
+      const projectToggle = expansionPage
+        .locator(".conversation-list__group-toggle")
+        .first();
+      const chatToggle = expansionPage.locator(".chat-card__collapse").first();
+      await chatToggle.waitFor();
+      const chatSaved = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await chatToggle.click();
+      await chatSaved;
+      const projectSaved = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await projectToggle.click();
+      await projectSaved;
+      await expansionPage.reload();
+      await projectToggle.waitFor();
+      await expansionPage.waitForFunction(
+        () =>
+          document
+            .querySelector(".conversation-list__group-toggle")
+            ?.getAttribute("aria-expanded") === "false",
+      );
+      const projectRestored = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await projectToggle.click();
+      await projectRestored;
+      await chatToggle.waitFor();
+      assert.equal(await chatToggle.getAttribute("aria-expanded"), "false");
+      const chatRestored = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await chatToggle.click();
+      await chatRestored;
+      await expansionPage.close();
       const page = await browser.newPage();
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));

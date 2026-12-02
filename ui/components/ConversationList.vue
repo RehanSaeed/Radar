@@ -24,7 +24,7 @@
         type="button"
         :aria-controls="cardsId"
         :aria-expanded="allExpanded"
-        :disabled="!visible.length"
+        :disabled="!visible.length || loadingExpansion"
         @click="toggleAll"
       >
         {{ expandLabel }}
@@ -40,6 +40,9 @@
       </li>
     </ul>
     <div role="alert">
+      <div v-if="expansionError" class="conversation-list__error">
+        {{ expansionError }}
+      </div>
       <div
         v-for="error in errors"
         :key="error"
@@ -56,6 +59,17 @@
         :aria-labelledby="id + '-group-' + group.id"
       >
         <div class="conversation-list__group-heading">
+          <button
+            type="button"
+            class="conversation-list__group-toggle"
+            :aria-expanded="!collapsedProjects.has(group.id)"
+            :aria-controls="id + '-group-content-' + group.id"
+            :aria-label="projectToggleLabel(group)"
+            :disabled="loadingExpansion"
+            @click="toggleProject(group.id)"
+          >
+            {{ projectToggleSymbol(group.id) }}
+          </button>
           <h3
             :id="id + '-group-' + group.id"
             class="conversation-list__group-title"
@@ -87,25 +101,34 @@
             >
           </h3>
         </div>
-        <ul v-if="state" v-masonry class="conversation-list__cards">
-          <li
-            v-for="card in group.cards"
-            :key="card.chat.id || card.chat.url"
-            class="conversation-list__item"
+        <div
+          :id="id + '-group-content-' + group.id"
+          :hidden="collapsedProjects.has(group.id)"
+        >
+          <ul
+            v-if="state && !loadingExpansion"
+            v-masonry
+            class="conversation-list__cards"
           >
-            <ChatCard
-              :card="card"
-              :state="state"
-              :activity="activity"
-              :now="now"
-              :collapsed="collapsed.has(card.chat.url)"
-              @collapse="toggle(card.chat.url)"
-            />
-          </li>
-        </ul>
-        <p v-if="!group.cards.length" class="u-muted">
-          No chats in this project.
-        </p>
+            <li
+              v-for="card in group.cards"
+              :key="card.chat.id || card.chat.url"
+              class="conversation-list__item"
+            >
+              <ChatCard
+                :card="card"
+                :state="state"
+                :activity="activity"
+                :now="now"
+                :collapsed="collapsed.has(chatKey(card))"
+                @collapse="toggle(chatKey(card))"
+              />
+            </li>
+          </ul>
+          <p v-if="!group.cards.length" class="u-muted">
+            No chats in this project.
+          </p>
+        </div>
       </section>
       <div v-if="state && !groups.length" class="conversation-list__empty">
         No matching chats. Select a group or refresh Copilot discovery.
@@ -114,8 +137,9 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, reactive, ref, useId, watch } from "vue";
+import { computed, onMounted, reactive, ref, useId, watch } from "vue";
 import { linkedChatWorkItems } from "../../provider/estimates.mjs";
+import { expansionSchema } from "../../provider/expansion.mjs";
 import type {
   Activity,
   Card,
@@ -124,6 +148,7 @@ import type {
   Snapshot,
 } from "../contracts";
 import { statusClass } from "../presentation";
+import { errorMessage, request } from "../client";
 import { hideTooltip } from "../tooltip";
 import { vMasonry } from "../masonry";
 const props = defineProps<{
@@ -153,6 +178,52 @@ const headingId = id + "-title";
 const cardsId = id + "-cards";
 const mode = ref<"all" | "attention" | "draft">("all");
 const collapsed = reactive(new Set<string>());
+const collapsedProjects = reactive(new Set<string>());
+const loadingExpansion = ref(true);
+const expansionError = ref("");
+let expansionLoaded = false;
+let saveQueue = Promise.resolve();
+onMounted(async () => {
+  try {
+    const saved = await request("/expansion", expansionSchema);
+    for (const id of saved.chats) collapsed.add(id);
+    for (const id of saved.projects) collapsedProjects.add(id);
+    expansionLoaded = true;
+  } catch (error) {
+    expansionError.value =
+      "Could not load expansion state; changes will not be saved: " +
+      errorMessage(error);
+  } finally {
+    loadingExpansion.value = false;
+  }
+});
+const saveExpansion = () => {
+  if (!expansionLoaded) return;
+  const state = {
+    chats: [...collapsed],
+    projects: [...collapsedProjects],
+  };
+  saveQueue = saveQueue.then(async () => {
+    try {
+      await request("/expansion", expansionSchema, "POST", state);
+      expansionError.value = "";
+    } catch (error) {
+      expansionError.value =
+        "Could not save expansion state: " + errorMessage(error);
+    }
+  });
+};
+const chatKey = (card: Card) => card.chat.id || card.chat.url;
+const projectToggleLabel = (group: Group) =>
+  (collapsedProjects.has(group.id) ? "Expand " : "Collapse ") + group.name;
+const projectToggleSymbol = (id: string) =>
+  collapsedProjects.has(id) ? "▸" : "▾";
+const toggleProject = (id: string) => {
+  if (collapsedProjects.has(id)) collapsedProjects.delete(id);
+  else collapsedProjects.add(id);
+  hideTooltip();
+  saveExpansion();
+};
 const visible = computed(() =>
   props.cards.filter(({ prs, chat, chats }) => {
     const q = query.value.toLowerCase();
@@ -223,22 +294,24 @@ const groups = computed(() =>
     ),
 );
 const allExpanded = computed(() =>
-  visible.value.some((card) => !collapsed.has(card.chat.url)),
+  visible.value.some((card) => !collapsed.has(chatKey(card))),
 );
 const expandLabel = computed(() =>
   allExpanded.value ? "Collapse all" : "Expand all",
 );
-const toggle = (url: string) => {
-  if (collapsed.has(url)) collapsed.delete(url);
-  else collapsed.add(url);
+const toggle = (id: string) => {
+  if (collapsed.has(id)) collapsed.delete(id);
+  else collapsed.add(id);
+  saveExpansion();
 };
 const toggleAll = () => {
   const collapse = allExpanded.value;
   for (const card of visible.value) {
-    if (collapse) collapsed.add(card.chat.url);
-    else collapsed.delete(card.chat.url);
+    if (collapse) collapsed.add(chatKey(card));
+    else collapsed.delete(chatKey(card));
   }
   hideTooltip();
+  saveExpansion();
 };
 const legend = [
   ["green", "Pass / on / present"],
@@ -329,6 +402,10 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   margin-block-end: var(--space-4);
   flex-wrap: wrap;
 }
+.conversation-list__group-toggle {
+  min-inline-size: 2rem;
+  min-block-size: 2rem;
+}
 .conversation-list__group-title {
   display: flex;
   align-items: center;
@@ -344,8 +421,5 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
 .conversation-list__group-link {
   color: inherit;
   text-decoration: none;
-}
-.conversation-list__group-link:hover {
-  text-decoration: underline;
 }
 </style>

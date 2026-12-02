@@ -86,6 +86,7 @@ export const signalEvidence = (row: Row, signal: Signal, label: string) => {
     title: label,
     fields,
     entries,
+    groupReviewers: signal === "reviewers" && !github,
     note: [check.detail, note].filter(Boolean).join(" "),
     url: check.url || row.url,
   };

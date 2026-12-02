@@ -22,6 +22,7 @@ export const vMasonry: ObjectDirective<HTMLElement> = {
     let frame: number | undefined;
     const observed = new Set<Element>();
     const layout = () => {
+      if (!list.getBoundingClientRect().width) return;
       const gap = Number.parseFloat(getComputedStyle(list).columnGap);
       const nextRows = new Map<string, number>();
       const positions = [...list.children].map((item) => {

@@ -39,6 +39,9 @@ const setup = (supported = true) => {
     ["first", 130.25],
     ["second", 220.5],
   ]);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, 0, 1000, 100),
+  );
   vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
     const style = document.createElement("div").style;
     style.columnGap = "20px";

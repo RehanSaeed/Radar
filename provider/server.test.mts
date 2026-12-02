@@ -115,6 +115,37 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         expect(
             (await fetch(new URL("state", entry.url), { headers })).status,
         ).toBe(200);
+        const expansionUrl = new URL("expansion", entry.url);
+        expect((await fetch(expansionUrl)).status).toBe(403);
+        expect(await (await fetch(expansionUrl, { headers })).json()).toEqual({
+            chats: [],
+            projects: [],
+        });
+        const expansion = { chats: ["chat-id"], projects: ["project-id"] };
+        expect(
+            (
+                await fetch(expansionUrl, {
+                    method: "POST",
+                    headers,
+                    body: JSON.stringify(expansion),
+                })
+            ).status,
+        ).toBe(200);
+        expect(await (await fetch(expansionUrl, { headers })).json()).toEqual(
+            expansion,
+        );
+        expect(
+            (
+                await fetch(expansionUrl, {
+                    method: "POST",
+                    headers,
+                    body: JSON.stringify({ ...expansion, extra: true }),
+                })
+            ).status,
+        ).toBe(500);
+        expect(await (await fetch(expansionUrl, { headers })).json()).toEqual(
+            expansion,
+        );
         const reviewRequest = await fetch(
             new URL("request-review", entry.url),
             {
