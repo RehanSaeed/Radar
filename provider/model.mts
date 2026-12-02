@@ -34,6 +34,7 @@ export {
 export { workItemRecord } from "./work-record.mjs";
 export {
     remainingWorkTotal,
+    storyTaskGroups,
     workProgress,
     workGrid,
     workMosaic,
