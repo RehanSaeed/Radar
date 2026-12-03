@@ -406,7 +406,6 @@ const requestSummary = (button: HTMLButtonElement) => {
   color: var(--true-color-blue, #0969da);
   text-decoration: none;
 }
-.chat-card .chat-card__heading .chat-card__link:hover,
 .chat-card .chat-card__heading .chat-card__link:focus-visible {
   text-decoration: underline;
 }
