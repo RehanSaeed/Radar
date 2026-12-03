@@ -20,6 +20,9 @@
   --ado-action-background: #0078d4;
   --ado-action-hover: #106ebe;
   --ado-action-text: #fff;
+  --github-action-background: #1f883d;
+  --github-action-hover: #1a7f37;
+  --github-action-text: #fff;
 }
 @media (prefers-color-scheme: dark) {
   :root {

@@ -16,7 +16,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Locator } from "@playwright/test";
 import { z } from "zod";
 
-type SyntheticMock = { calls: number; throttle: boolean };
+type SyntheticMock = {
+  calls: number;
+  throttle: boolean;
+  draft?: boolean;
+  merged?: boolean;
+};
 
 declare global {
   var __radarPackageCanvas: unknown;
@@ -398,6 +403,26 @@ try {
     },
     [{ threadId: "1", commentId: "1" }],
   );
+  const previewReviewers = [
+    {
+      name: "Optional reviewer",
+      required: false,
+      color: "amber",
+      verdict: "Pending",
+    },
+    {
+      name: "Required reviewer",
+      required: true,
+      color: "green",
+      verdict: "Approved",
+    },
+    {
+      name: "Another optional reviewer",
+      required: false,
+      color: "green",
+      verdict: "Approved",
+    },
+  ];
   const syntheticSnapshot = {
     config: {
       title: "Synthetic feedback preview",
@@ -530,6 +555,8 @@ try {
               },
               sessions: [chat],
               workItemIds: [],
+              reviewers: previewReviewers,
+              evidence: { reviewers: previewReviewers },
               checks: Object.fromEntries(
                 columns.map(([key]) => [
                   key,
@@ -667,6 +694,7 @@ try {
         repository: "synthetic",
       },
       commentAuthors: [],
+      reviewers: undefined,
       evidence: { threads: { active: 0, other: 0 } },
       workItemIds: [],
     });
@@ -702,7 +730,7 @@ const denied = async () => { throw new Error("Synthetic package: account operati
 const preview = ${JSON.stringify(preview)};
 globalThis.__radarPackageMessages = [];
 let syntheticDraft = true;
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "issue_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "issue_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(serverName === "github" ? [{name:"update_pull_request",inputSchema:{properties:{draft:{type:"boolean"}}}},{name:"merge_pull_request",inputSchema:{properties:{expectedHeadSha:{type:"string"},merge_method:{enum:["merge","squash","rebase"]}}}}] : []), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (serverName === "azure-devops" && args.orgName === "feedback") {
     if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
     if (args.project === "22222222-2222-4222-8222-222222222222" && args.repositoryId === "11111111-1111-4111-8111-111111111111" && args.pullRequestId === 1) {
@@ -717,15 +745,19 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   if (serverName === "github") {
     const mock = globalThis.__radarGithubMock;
     if (toolName === "issue_read" && args.owner === "synthetic" && args.repo === "repo" && args.issue_number === 17) return {structuredContent:{issue:{number:17,html_url:"https://github.com/synthetic/repo/issues/17",title:"Synthetic linked GitHub issue with a long title that needs truncation",state:"open",closed_by_pull_requests:{total_count:1,references:[{url:"https://github.com/synthetic/repo/pull/42"}]}}}};
+    if (args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
+      if (toolName === "update_pull_request" && args.draft === false) { mock.draft = false; return {structuredContent:{ok:true}}; }
+      if (toolName === "merge_pull_request" && args.expectedHeadSha === "a".repeat(40) && args.merge_method === "merge") { mock.merged = true; return {structuredContent:{merged:true}}; }
+    }
     if (preview) {
       if (toolName === "get_me") return {structuredContent:{login:"selected"}};
-      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:[],body:"Fixes #17",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:[],body:"Fixes #17",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
       if (toolName === "request_copilot_review" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) { mock.calls++; return {structuredContent:{status:"submitted"}}; }
       return denied();
     }
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
     if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
-      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Fixes #17",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
+      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Fixes #17",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
       if (args.method === "get_status") return {structuredContent:{sha:"a".repeat(40),state:"pending",total_count:0,statuses:[]}};
       if (args.method === "get_check_runs") return {structuredContent:{total_count:2,check_runs:[{id:1,name:"Synthetic build",status:"completed",conclusion:"success"},{id:2,name:"Synthetic failed job",status:"completed",conclusion:"failure",html_url:"https://github.com/synthetic/repo/actions/runs/10/job/2"}]}};
       if (args.method === "get_reviews") return {structuredContent:[{user:{login:"synthetic-reviewer"},state:"APPROVED",commit_id:"a".repeat(40)}]};
@@ -1199,6 +1231,25 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .getAttribute("aria-label"),
           "GitHub",
         );
+        for (const fontSize of ["12px", "16px", "32px"]) {
+          await page.locator("html").evaluate((element, size) => {
+            element.style.fontSize = size;
+          }, fontSize);
+          const icon = await page
+            .locator(".pull-request-panel__provider-icon")
+            .boundingBox();
+          const badge = await page
+            .locator(".pull-request-panel__badge")
+            .boundingBox();
+          assert.ok(icon && badge);
+          assert.ok(
+            Math.abs(icon.height - badge.height) < 0.1,
+            `GitHub icon matches badge height at ${fontSize} root font size`,
+          );
+        }
+        await page.locator("html").evaluate((element) => {
+          element.style.removeProperty("font-size");
+        });
         assert.match(
           await page
             .locator('[data-signal="build"] .signal-tile__status')
@@ -1459,6 +1510,25 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     const browser = await chromium.launch();
     try {
       const lifecyclePage = await browser.newPage();
+      let releaseGithub = () => {};
+      const githubGate = new Promise<void>((resolve) => {
+        releaseGithub = resolve;
+      });
+      await lifecyclePage.route("**/github-activity", async (route) => {
+        await githubGate;
+        await route.fulfill({
+          json: {
+            sources: [
+              {
+                organization: "synthetic",
+                login: "synthetic",
+                url: "https://example.test/org",
+                days: [{ date: "2026-01-01", count: 1 }],
+              },
+            ],
+          },
+        });
+      });
       await lifecyclePage.route("**/state", (route) =>
         route.fulfill({
           json: {
@@ -1488,6 +1558,89 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .filter({ hasText: /^Working$/ })
         .first()
         .waitFor();
+      const workingCard = lifecyclePage
+        .locator(".chat-card")
+        .filter({ has: lifecyclePage.getByText("Working", { exact: true }) })
+        .first();
+      const assertActivityGeometry = async () => {
+        // Read one layout frame: the contributions response can move the card.
+        const geometry = await workingCard.evaluate((card) => {
+          const bounds = (selector: string) => {
+            const element = card.querySelector(selector);
+            if (!element)
+              throw new Error(`Missing activity geometry target: ${selector}`);
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return { x, y, width, height };
+          };
+          return {
+            indicator: bounds('.chat-card__heading [role="progressbar"]'),
+            titleLink: bounds(".chat-card__heading .chat-card__link"),
+            subtitle: bounds(".chat-card__subtitle"),
+            action: bounds(".chat-card__summary-action"),
+          };
+        });
+        const { indicator, titleLink, subtitle, action } = geometry;
+        assert.ok(
+          Math.abs(
+            indicator.y +
+              indicator.height / 2 -
+              (titleLink.y + titleLink.height / 2),
+          ) < 1,
+          "Activity indicator and chat title must be vertically centered",
+        );
+        assert.ok(
+          Math.abs(
+            subtitle.y + subtitle.height / 2 - (action.y + action.height / 2),
+          ) < 1 && action.x > subtitle.x + subtitle.width,
+          `Activity text and agent action must share a row, with the action on the right: ${JSON.stringify(geometry)}`,
+        );
+        assert.ok(
+          subtitle.y - (titleLink.y + titleLink.height) < 12,
+          `Activity label gap must be under 12px: ${JSON.stringify(geometry)}`,
+        );
+        return geometry;
+      };
+      const beforeContributions = await assertActivityGeometry();
+      releaseGithub();
+      await lifecyclePage
+        .getByLabel("Microsoft GitHub contributions calendar", { exact: true })
+        .locator(".activity-calendar")
+        .waitFor();
+      const afterContributions = await assertActivityGeometry();
+      assert.ok(
+        Math.abs(
+          afterContributions.subtitle.y - beforeContributions.subtitle.y,
+        ) > 1,
+        "The delayed contributions calendar must exercise a real card reflow",
+      );
+      for (const selector of [
+        ".conversation-list__group-link",
+        ".chat-card__heading .chat-card__link",
+        ".pull-request-panel__link",
+      ]) {
+        const link = lifecyclePage.locator(selector).first();
+        await link.hover();
+        assert.equal(
+          await link.evaluate(
+            (element) => getComputedStyle(element).textDecorationLine,
+          ),
+          "none",
+          `${selector} must not be underlined on hover`,
+        );
+      }
+      const chatTitleSize = await lifecyclePage
+        .locator(".chat-card__heading")
+        .first()
+        .evaluate((element) =>
+          Number.parseFloat(getComputedStyle(element).fontSize),
+        );
+      const rootSize = await lifecyclePage.evaluate(() =>
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      );
+      assert.ok(
+        chatTitleSize > rootSize,
+        "Chat titles must be larger than 1rem",
+      );
       assert.equal(
         await lifecyclePage
           .getByRole("alert")
@@ -1496,6 +1649,56 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         0,
       );
       await lifecyclePage.close();
+      const expansionPage = await browser.newPage();
+      await expansionPage.goto(opened.url);
+      const projectToggle = expansionPage
+        .locator(".conversation-list__group-toggle")
+        .first();
+      const chatToggle = expansionPage.locator(".chat-card__collapse").first();
+      await chatToggle.waitFor();
+      const chatSaved = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await chatToggle.click();
+      await chatSaved;
+      const projectSaved = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await projectToggle.click();
+      await projectSaved;
+      await expansionPage.reload();
+      await projectToggle.waitFor();
+      await expansionPage.waitForFunction(
+        () =>
+          document
+            .querySelector(".conversation-list__group-toggle")
+            ?.getAttribute("aria-expanded") === "false",
+      );
+      const projectRestored = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await projectToggle.click();
+      await projectRestored;
+      await chatToggle.waitFor();
+      assert.equal(await chatToggle.getAttribute("aria-expanded"), "false");
+      const chatRestored = expansionPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/expansion" &&
+          response.request().method() === "POST" &&
+          response.status() === 200,
+      );
+      await chatToggle.click();
+      await chatRestored;
+      await expansionPage.close();
       const page = await browser.newPage();
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -1950,6 +2153,314 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await assertCount(page.locator("dialog"), 0);
+      const headerPage = await browser.newPage({
+        viewport: { width: 1280, height: 900 },
+      });
+      try {
+        for (const provider of ["azure-devops", "github"]) {
+          for (const titleText of [
+            "Short PR title",
+            "A wrapped pull request title that keeps its provider icon, status badge and copy control at the top of the header ".repeat(
+              3,
+            ),
+          ]) {
+            await headerPage.route("**/state", (route) =>
+              route.fulfill({
+                json: {
+                  ...syntheticSnapshot,
+                  rows: syntheticSnapshot.rows.slice(0, 1).map((row) => ({
+                    ...row,
+                    title: titleText,
+                    status: "Active",
+                    scope: { ...row.scope, provider },
+                  })),
+                },
+              }),
+            );
+            await headerPage.goto(opened.url);
+            const title = headerPage.locator(".pull-request-panel__title");
+            await title.waitFor();
+            const titleBounds = await title.boundingBox();
+            const linkBounds = await title
+              .locator(".pull-request-panel__link")
+              .boundingBox();
+            assert.ok(titleBounds && linkBounds);
+            const gaps = await title.evaluate((element) => {
+              const box = element.getBoundingClientRect();
+              const children = [...element.children].map((child) =>
+                child.getBoundingClientRect(),
+              );
+              return {
+                before:
+                  Math.min(...children.map((child) => child.top)) - box.top,
+                after:
+                  box.bottom -
+                  Math.max(...children.map((child) => child.bottom)),
+              };
+            });
+            assert.ok(
+              Math.abs(gaps.before - gaps.after) <= 1,
+              "The PR header has equal space above and below its content",
+            );
+            const copy = title.locator(".copy-pr-link");
+            const copyBounds = await copy.boundingBox();
+            const copyButtonBounds = await copy
+              .getByRole("button")
+              .boundingBox();
+            assert.ok(copyBounds && copyButtonBounds);
+            assert.ok(
+              Math.abs(
+                copyBounds.x +
+                  copyBounds.width -
+                  copyButtonBounds.x -
+                  copyButtonBounds.width,
+              ) <= 1,
+              "Empty copy feedback adds no trailing gap to the control",
+            );
+            if (titleText !== "Short PR title")
+              assert.ok(
+                linkBounds.height > 40,
+                `${provider} regression fixture has a multiline title`,
+              );
+            for (const selector of [
+              ".pull-request-panel__provider-icon",
+              ".pull-request-panel__badge",
+              ".copy-pr-link",
+            ]) {
+              const bounds = await title.locator(selector).boundingBox();
+              assert.ok(bounds);
+              assert.ok(
+                Math.abs(bounds.y - linkBounds.y) <= 1,
+                `${provider} ${selector} is top-aligned with the header`,
+              );
+            }
+            await headerPage.unroute("**/state");
+          }
+        }
+      } finally {
+        await headerPage.close();
+      }
+      const tabsPage = await browser.newPage();
+      try {
+        await tabsPage.route("**/state", (route) =>
+          route.fulfill({
+            json: {
+              ...syntheticSnapshot,
+              rows: Array.from({ length: 6 }, (_, index) => ({
+                ...syntheticSnapshot.rows[0],
+                id: index + 10,
+                url: `https://example.test/pr/${String(index + 10)}`,
+                title: "A long pull request title for wrapping tab navigation",
+              })),
+            },
+          }),
+        );
+        await tabsPage.goto(opened.url);
+        const tabs = tabsPage.getByRole("tablist");
+        await tabs.waitFor();
+        const card = tabsPage
+          .locator(".chat-card")
+          .filter({ has: tabsPage.locator(".pull-request-tabs") });
+        const collapse = card.locator(".chat-card__collapse");
+        for (const expanded of [true, false]) {
+          assert.equal(
+            await collapse.getAttribute("aria-expanded"),
+            String(expanded),
+          );
+          for (const hovered of [false, true]) {
+            if (hovered) await collapse.hover();
+            else
+              await card.locator(".chat-card__title .chat-card__link").hover();
+            assert.equal(
+              await collapse.evaluate((element) => element.matches(":hover")),
+              hovered,
+            );
+            const alignment = await card.evaluate((element) => {
+              const triangle = element.querySelector(
+                ".chat-card__collapse-icon path",
+              );
+              const title = element.querySelector(".chat-card__title");
+              const button = element.querySelector(".chat-card__collapse");
+              if (!triangle || !title || !button)
+                throw new Error("Missing card heading controls");
+              const triangleBounds = triangle.getBoundingClientRect();
+              const buttonBounds = button.getBoundingClientRect();
+              return {
+                inset: Math.abs(
+                  triangle.getBoundingClientRect().left -
+                    title.getBoundingClientRect().left,
+                ),
+                center: Math.abs(
+                  triangleBounds.left +
+                    triangleBounds.width / 2 -
+                    buttonBounds.left -
+                    buttonBounds.width / 2,
+                ),
+              };
+            });
+            assert.ok(
+              alignment.inset <= 1,
+              "The collapse triangle itself aligns with the content inset, with and without hover",
+            );
+            assert.ok(
+              alignment.center <= 1,
+              "The collapse triangle remains centered inside its full button target",
+            );
+          }
+          await collapse.click();
+        }
+        for (const width of [1280, 640, 360]) {
+          await tabsPage.setViewportSize({ width, height: 900 });
+          for (const zoom of [1, 2]) {
+            await tabsPage.evaluate((value) => {
+              document.documentElement.style.zoom = String(value);
+            }, zoom);
+            const layout = await tabs.evaluate((element) => {
+              const card = element.closest(".chat-card");
+              if (!(card instanceof HTMLElement))
+                throw new Error("Missing PR tab card");
+              const bounds = element.getBoundingClientRect();
+              const cardBounds = card.getBoundingClientRect();
+              const scale = cardBounds.width / card.offsetWidth;
+              const style = getComputedStyle(card);
+              return {
+                leftInset:
+                  bounds.left -
+                  cardBounds.left -
+                  parseFloat(style.borderLeftWidth) * scale,
+                rightInset:
+                  cardBounds.right -
+                  bounds.right -
+                  parseFloat(style.borderRightWidth) * scale,
+                overflow: element.scrollWidth > element.clientWidth,
+                rows: new Set(
+                  [...element.children].map(
+                    (child) => child.getBoundingClientRect().top,
+                  ),
+                ).size,
+                clipped: [...element.children].some(
+                  (child) =>
+                    child.getBoundingClientRect().right >
+                    element.getBoundingClientRect().right + 1,
+                ),
+              };
+            });
+            assert.ok(
+              Math.abs(layout.leftInset) <= 1 &&
+                Math.abs(layout.rightInset) <= 1,
+              "PR tabs extend to both card borders at every viewport and zoom",
+            );
+            assert.equal(
+              layout.overflow,
+              false,
+              "PR tabs never need horizontal scrolling",
+            );
+            assert.equal(
+              layout.clipped,
+              false,
+              "Every PR tab remains within the card",
+            );
+            if (width === 360)
+              assert.ok(
+                layout.rows > 1,
+                "Narrow cards wrap their tabs into visible rows",
+              );
+            await tabs.getByRole("tab").first().press("End");
+            assert.equal(
+              await tabs.getByRole("tab").last().getAttribute("aria-selected"),
+              "true",
+            );
+          }
+        }
+      } finally {
+        await tabsPage.close();
+      }
+      const githubActionsPage = await browser.newPage();
+      try {
+        const githubRow = {
+          ...syntheticSnapshot.rows[0],
+          id: 42,
+          title: "Synthetic GitHub PR",
+          url: "https://github.com/synthetic/repo/pull/42",
+          status: "Draft",
+          mergeStatus: "Succeeded",
+          scope: {
+            provider: "github",
+            account: "selected",
+            organization: "synthetic",
+            project: "repo",
+            repository: "repo",
+          },
+          checks: Object.fromEntries(
+            Object.entries(syntheticSnapshot.rows[0].checks).map(
+              ([key, check]) => [
+                key,
+                { ...check, color: "green", text: "Verified" },
+              ],
+            ),
+          ),
+        };
+        const writeGithubSnapshot = () =>
+          writeFile(
+            join(workspace, "radar-dashboards", "synthetic.json"),
+            JSON.stringify({ ...syntheticSnapshot, rows: [githubRow] }),
+          );
+        globalThis.__radarGithubMock.draft = true;
+        await writeGithubSnapshot();
+        await githubActionsPage.goto(opened.url);
+        await githubActionsPage
+          .getByRole("button", { name: "Ready for review PR #42" })
+          .click();
+        const dialog = githubActionsPage.getByRole("dialog");
+        assert.doesNotMatch(await dialog.innerText(), /Azure DevOps/);
+        assert.equal(
+          globalThis.__radarGithubMock.draft,
+          true,
+          "Opening confirmation never publishes",
+        );
+        await dialog
+          .getByRole("button", { name: "Ready for review", exact: true })
+          .click();
+        await dialog
+          .getByText("GitHub confirmed the pull request is ready for review.", {
+            exact: false,
+          })
+          .waitFor();
+        assert.equal(globalThis.__radarGithubMock.draft, false);
+        await dialog
+          .getByRole("button", { name: "Close", exact: true })
+          .click();
+        githubRow.status = "Active";
+        await writeGithubSnapshot();
+        await githubActionsPage.reload();
+        await githubActionsPage
+          .getByRole("button", { name: "Merge pull request PR #42" })
+          .click();
+        assert.match(await dialog.innerText(), /selected/);
+        assert.match(await dialog.innerText(), /expected head SHA/);
+        assert.notEqual(
+          globalThis.__radarGithubMock.merged,
+          true,
+          "Opening confirmation never merges",
+        );
+        await dialog
+          .getByRole("button", { name: "Merge pull request", exact: true })
+          .click();
+        await dialog
+          .getByText("GitHub confirmed this pull request is merged.", {
+            exact: false,
+          })
+          .waitFor();
+        assert.equal(globalThis.__radarGithubMock.merged, true);
+      } finally {
+        await githubActionsPage.close();
+        globalThis.__radarGithubMock.draft = false;
+        globalThis.__radarGithubMock.merged = false;
+        await writeFile(
+          join(workspace, "radar-dashboards", "synthetic.json"),
+          JSON.stringify(syntheticSnapshot),
+        );
+      }
       const completionPage = await browser.newPage({
         viewport: { width: 1280, height: 900 },
       });
@@ -2010,6 +2521,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const titleBounds = await title.boundingBox();
         const buttonBounds = await completion.boundingBox();
         assert.ok(titleBounds && buttonBounds);
+        assert.ok(
+          buttonBounds.height >= 24 && buttonBounds.height < 44,
+          "Complete is compact without losing its accessible target",
+        );
         for (const selector of [
           ".pull-request-panel__provider-icon",
           ".pull-request-panel__badge",
@@ -2019,12 +2534,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           const bounds = await title.locator(selector).boundingBox();
           assert.ok(bounds);
           assert.ok(
-            Math.abs(
-              bounds.y +
-                bounds.height / 2 -
-                (buttonBounds.y + buttonBounds.height / 2),
-            ) <= 1,
-            `${selector} is vertically aligned with Complete`,
+            Math.abs(bounds.y - buttonBounds.y) <= 1,
+            `${selector} is top-aligned with Complete`,
           );
         }
         assert.ok(
@@ -2559,15 +3070,22 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           "Azure DevOps",
         );
         const draftIconBounds = await draftIcon.boundingBox();
+        const draftBadgeBounds = await publishPage
+          .locator(".pull-request-panel__badge")
+          .boundingBox();
         const publishBounds = await publish.boundingBox();
-        assert.ok(draftIconBounds && publishBounds);
+        assert.ok(draftIconBounds && draftBadgeBounds && publishBounds);
         assert.ok(
-          Math.abs(
-            draftIconBounds.y +
-              draftIconBounds.height / 2 -
-              (publishBounds.y + publishBounds.height / 2),
-          ) <= 1,
-          "Draft provider icon is vertically aligned with Publish",
+          Math.abs(draftIconBounds.height - draftBadgeBounds.height) < 0.1,
+          "Azure DevOps icon matches badge height",
+        );
+        assert.ok(
+          publishBounds.height >= 24 && publishBounds.height < 44,
+          "Publish is compact without losing its accessible target",
+        );
+        assert.ok(
+          Math.abs(draftIconBounds.y - publishBounds.y) <= 1,
+          "Draft provider icon is top-aligned with Publish",
         );
         for (const width of [1280, 640, 360]) {
           await publishPage.setViewportSize({ width, height: 900 });

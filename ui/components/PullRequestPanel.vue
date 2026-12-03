@@ -130,6 +130,7 @@ const canPublish = computed(
   () =>
     props.row.status.toLowerCase() === "draft" &&
     (!props.row.scope?.provider ||
+      props.row.scope.provider === "github" ||
       props.row.scope.provider === "ado" ||
       props.row.scope.provider === "azure-devops"),
 );
@@ -137,14 +138,15 @@ const canPublish = computed(
 <style scoped>
 .pull-request-panel {
   container-type: inline-size;
+  --pull-request-badge-height: 1.375rem;
 }
 .pull-request-panel__title {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   padding-inline: var(--card-inset, 1.375rem);
-  margin-block-end: var(--space-4);
+  padding-block: var(--space-4);
   font-size: var(--card-text-size, 0.875rem);
   line-height: var(--card-line-height, 1.5);
 }
@@ -165,15 +167,11 @@ const canPublish = computed(
 .pull-request-panel__publish {
   margin-inline-start: auto;
 }
-.pull-request-panel__link:hover {
-  text-decoration: underline;
-}
 .pull-request-panel__provider-icon {
-  inline-size: 1.1875rem;
-  block-size: 1.1875rem;
+  inline-size: var(--pull-request-badge-height);
+  block-size: var(--pull-request-badge-height);
   flex: none;
   color: var(--canvas-text);
-  align-self: center;
 }
 .pull-request-panel__provider-cutout {
   fill: var(--canvas-background);
@@ -190,8 +188,8 @@ const canPublish = computed(
   display: inline-flex;
   flex: none;
   align-items: center;
-  min-block-size: 1.375rem;
-  padding: 2px 0.625rem;
+  min-block-size: var(--pull-request-badge-height);
+  padding: 0.125rem 0.625rem;
   white-space: nowrap;
   border-radius: 0.75rem;
   background: #656565;

@@ -88,6 +88,29 @@ policy read keeps the button hidden and appears in refresh errors; the existing
 completion confirmation still rechecks policies before writing. Policy evidence
 expires after ten minutes, even when automatic refresh is off.
 
+GitHub drafts use **Ready for review**; open GitHub PRs use **Merge pull request**.
+Both actions use the selected GitHub MCP account, not the Azure CLI sign-in.
+Ready for review requires an advertised `update_pull_request` draft write and
+rechecks the draft/head before writing and the open state afterward. It can notify
+reviewers or activate an existing auto-merge setting; the confirmation discloses
+these effects and the check/write race.
+
+GitHub merging requires an advertised `merge_pull_request` with
+`expectedHeadSha`, current recorded evidence without known failing/pending core
+checks or feedback, and a fresh GitHub clean/mergeable verdict. GitHub enforces
+repository rules; the observed signals are not treated as a branch-policy
+attestation. A two-minute, one-shot confirmation names the account, source,
+target and head, and offers GitHub's merge, squash and rebase methods. Confirmation rechecks these values, including the
+target revision, then sends the expected head SHA without bypass or branch
+deletion. The action verifies merged readback and invalidates saved evidence.
+An uncertain result is surfaced and never automatically retried. A repository's
+advertised merge methods are respected; absent method metadata uses GitHub's
+standard merge method initially. The user can choose another method before
+confirmation; GitHub rejects methods disabled by repository settings.
+
+Multiple PR tabs wrap into visible rows rather than a horizontally scrolling
+strip. Arrow keys, Home and End retain tab selection and focus behavior.
+
 After a temporary avatar failure, **Refresh now** retries failed portraits even
 when the PR refresh is in cooldown or automatic refresh is off. Successfully
 loaded portraits are retained. Undisplayable portraits are removed from the
@@ -480,6 +503,11 @@ also drives that built page in Chromium with synthetic data. This does not claim
 to exercise the Copilot app's installer, real SDK routing or authenticated ADO
 mutations. Those require a separate explicitly approved installation and account.
 Do not install/reload a live session-scoped dashboard just to test repository code.
+
+The activity-row browser regression delays a synthetic contributions
+response and checks alignment before and after the resulting card reflow.
+Related geometry must be sampled in one browser evaluation so that measurements
+cannot mix layout frames while asynchronous dashboard sections load.
 
 `npm run check:marketplace` additionally requires Copilot CLI 1.0.115-7 for the
 full canvas lifecycle check. Set `COPILOT_TEST_CLI` to an absolute CLI executable

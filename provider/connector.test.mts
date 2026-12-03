@@ -16,6 +16,8 @@ test("checks live tool availability without claiming to verify authentication", 
     );
     expect(await inspect(["synthetic", "synthetic"])).toEqual([
         {
+            provider: "synthetic",
+            available: true,
             serverName: "synthetic",
             missingTools: [],
             authentication: "unverified",
@@ -46,6 +48,49 @@ test("distinguishes missing MCP tools from server failures and preserves the exa
         ),
     ]);
     expect(result[1].authentication).toBe("unverified");
+    expect(result[1].available).toBe(false);
+});
+
+test("waits for a server that is still connecting at startup", async () => {
+    let attempts = 0;
+    const pauses: number[] = [];
+    const inspect = createConnectorDiagnostics(
+        () =>
+            ++attempts < 3
+                ? Promise.reject(
+                      new Error('MCP server "synthetic" is not connected'),
+                  )
+                : Promise.resolve({ tools: [{ name: "read_pr" }] }),
+        { synthetic: { serverName: "synthetic", readTools: ["read_pr"] } },
+        (milliseconds) => {
+            pauses.push(milliseconds);
+            return Promise.resolve();
+        },
+    );
+    expect(await inspect(["synthetic"])).toMatchObject([
+        { available: true, errors: [] },
+    ]);
+    expect(pauses).toEqual([1000, 2000]);
+});
+
+test("reports a server that never connects once after bounded retries", async () => {
+    let attempts = 0;
+    const inspect = createConnectorDiagnostics(
+        () => {
+            attempts++;
+            return Promise.reject(
+                new Error('MCP server "synthetic" is not connected'),
+            );
+        },
+        { synthetic: { serverName: "synthetic", readTools: ["read_pr"] } },
+        () => Promise.resolve(),
+    );
+    const [diagnostic] = await inspect(["synthetic"]);
+    expect(diagnostic.available).toBe(false);
+    expect(diagnostic.errors).toEqual([
+        expect.stringContaining("synthetic MCP tool discovery failed"),
+    ]);
+    expect(attempts).toBe(4);
 });
 
 test.each([

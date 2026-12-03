@@ -46,7 +46,12 @@ test("reports connector failures without treating unlinked chats as discovery er
         undefined,
         (providers) => {
             checked.push(providers);
-            return Promise.resolve(["synthetic MCP tool discovery failed"]);
+            return Promise.resolve([
+                {
+                    provider: "azureDevops",
+                    errors: ["synthetic MCP tool discovery failed"],
+                },
+            ]);
         },
     );
     const refreshed = await refresh("default", true);
@@ -376,6 +381,97 @@ test("keeps last-known GitHub associations scoped to the selected account on dis
             },
         ],
         errors: ["Copilot group discovery: Synthetic discovery failure"],
+    });
+});
+
+test("keeps last-known Azure DevOps data without raw tool errors when its MCP is unavailable", async () => {
+    const scope = {
+        provider: "azure-devops",
+        organization: "example",
+        project: "project",
+        repository: "repo",
+    };
+    let current: unknown = {
+        config: {
+            title: "Synthetic",
+            organization: "example",
+            project: "project",
+            repository: "repo",
+            prs: [{ id: 1, sessions: [{ id: "chat", url: "ghapp://chat" }] }],
+            workItemIds: [7],
+        },
+        rows: [
+            {
+                id: 1,
+                url: "https://example.test/pr/1",
+                title: "Cached PR",
+                sessions: [],
+                scope,
+            },
+        ],
+        workItems: [
+            {
+                id: 7,
+                url: "https://example.test/wi/7",
+                scope: { organization: "example", project: "project" },
+            },
+            {
+                id: 8,
+                url: "https://example.test/wi/8",
+                scope: { organization: "other", project: "project" },
+            },
+            {
+                id: 9,
+                url: "https://github.com/example/project/issues/9",
+                scope: {
+                    provider: "github",
+                    organization: "example",
+                    project: "project",
+                    repository: "project",
+                },
+            },
+        ],
+        errors: [],
+        updatedAt: null,
+    };
+    const unavailable =
+        "azure-devops MCP tool discovery failed: Server not connected.";
+    const refresh = createRefreshController(
+        () => Promise.resolve(current),
+        (_id, data) => {
+            current = data;
+            return Promise.resolve();
+        },
+        createProjectFetcher(
+            () => Promise.reject(new Error("Tool not found on azure-devops")),
+            () => Promise.reject(new Error("Tool not found on azure-devops")),
+        ),
+        () => Promise.resolve([]),
+        new Map(),
+        new Set(),
+        new Map(),
+        undefined,
+        undefined,
+        () =>
+            Promise.resolve([
+                {
+                    provider: "azureDevops",
+                    available: false,
+                    errors: [unavailable],
+                },
+            ]),
+    );
+    await expect(refresh("dashboard", true)).resolves.toMatchObject({
+        rows: [
+            {
+                id: 1,
+                title: "Cached PR",
+                stale: true,
+                sessions: [{ id: "chat" }],
+            },
+        ],
+        workItems: [{ id: 7, stale: true }],
+        errors: [unavailable],
     });
 });
 

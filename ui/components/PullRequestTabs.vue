@@ -92,17 +92,18 @@ const navigate = (event: KeyboardEvent, index: number) => {
 <style scoped>
 .pull-request-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  overflow-x: auto;
-  margin: 0 var(--card-inset, 1.375rem) var(--space-4);
   border-block-end: 1px solid var(--line);
-  padding-block-end: 1px;
+  padding-block: var(--space-4) 1px;
 }
 .pull-request-tabs__tab {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex: none;
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   border: 0;
   border-block-end: 2px solid transparent;
   border-radius: 0.25rem 0.25rem 0 0;

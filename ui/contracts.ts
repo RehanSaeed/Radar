@@ -79,6 +79,8 @@ export interface Tooltip {
   fields: TooltipField[];
   /** Detailed recorded people, builds or source events. */
   entries?: TooltipEntry[];
+  /** Group reviewer entries by their recorded required flag. */
+  groupReviewers?: boolean;
   /** Limitations or interpretation guidance. */
   note?: string;
   /** Evidence source link. */
