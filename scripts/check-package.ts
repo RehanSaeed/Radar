@@ -1611,18 +1611,29 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await chatToggle.click();
       await chatRestored;
       await expansionPage.close();
-      const page = await browser.newPage();
-      const errors: string[] = [];
-      page.on("pageerror", (error) => errors.push(error.message));
-      await page.goto(opened.url);
-      assert.equal(await page.title(), "GitHub Copilot Radar");
-      const relatedLink = page
+      const relatedPage = await browser.newPage();
+      await relatedPage.goto(opened.url);
+      const relatedLink = relatedPage
         .locator(".chat-card__related-chats")
         .getByRole("link", {
           name: "Synthetic conversation (session: recreated-chat)",
         });
       await relatedLink.waitFor();
       assert.equal(await relatedLink.getAttribute("href"), recreatedChat.url);
+      const relatedPosition = await relatedLink.evaluate((element) => {
+        const card = element.closest(".chat-card");
+        const activity = card?.querySelector(".chat-card__subtitle");
+        const related = element.closest(".chat-card__related-chats");
+        if (!activity || !related) throw new Error("Missing card activity");
+        const activityBox = activity.getBoundingClientRect();
+        const relatedBox = related.getBoundingClientRect();
+        return {
+          leftDifference: Math.abs(relatedBox.left - activityBox.left),
+          belowActivity: relatedBox.top >= activityBox.bottom,
+        };
+      });
+      assert.ok(relatedPosition.leftDifference < 1);
+      assert.equal(relatedPosition.belowActivity, true);
       assert.equal(
         await relatedLink.evaluate(
           (element) => getComputedStyle(element).textDecorationLine,
@@ -1643,6 +1654,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         ),
         "none",
       );
+      await relatedPage.close();
+      const page = await browser.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(opened.url);
+      assert.equal(await page.title(), "GitHub Copilot Radar");
       await page
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })
@@ -3031,7 +3048,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       }
       await page.route("**/state", (route) =>
         route.fulfill({
-          json: { ...syntheticSnapshot, rows: [], workItems: [] },
+          json: {
+            ...syntheticSnapshot,
+            groups: [{ ...syntheticSnapshot.groups[0], chats: [chat] }],
+            rows: [],
+            workItems: [],
+          },
         }),
       );
       await page.reload();

@@ -40,9 +40,6 @@
             @activate="requestSummary"
           />
         </div>
-        <p v-if="summaryMessage" class="chat-card__summary-text">
-          {{ summaryMessage }}
-        </p>
         <div v-if="relatedChats.length" class="chat-card__related-chats">
           <span>Other linked chats:</span
           ><SafeLink
@@ -54,6 +51,9 @@
             >{{ other.label }}</SafeLink
           >
         </div>
+        <p v-if="summaryMessage" class="chat-card__summary-text">
+          {{ summaryMessage }}
+        </p>
       </div>
       <ReadinessRing v-if="active" :counts="counts" />
     </div>
@@ -373,6 +373,7 @@ const requestSummary = (button: HTMLButtonElement) => {
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
   margin-block-start: var(--space-2);
+  margin-inline-start: 2.25rem;
   font-size: var(--card-detail-size);
   line-height: var(--card-line-height);
 }
