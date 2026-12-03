@@ -1754,11 +1754,18 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           style.remove();
         });
         await assertMasonry(2);
-        const projectSaved = masonryPage.waitForResponse(
-          (response) =>
-            new URL(response.url()).pathname === "/expansion" &&
-            response.request().method() === "POST",
-        );
+        const projectSaved = masonryPage.waitForResponse((response) => {
+          if (
+            new URL(response.url()).pathname !== "/expansion" ||
+            response.request().method() !== "POST"
+          )
+            return false;
+          const body: unknown = response.request().postDataJSON();
+          const parsed = z
+            .object({ projects: z.array(z.string()) })
+            .safeParse(body);
+          return parsed.success && parsed.data.projects.includes("masonry");
+        });
         await masonryPage
           .getByRole("button", {
             name: "Collapse Synthetic masonry",
@@ -2171,7 +2178,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await autoRefresh.focus();
       const refreshHelp = page.getByRole("tooltip");
       await refreshHelp.waitFor();
-      assert.match(await refreshHelp.innerText(), /Last refresh:/);
+      assert.match(await refreshHelp.innerText(), /Last dashboard refresh:/);
       assert.match(await refreshHelp.innerText(), /one PR per minute/);
       assert.equal(
         await autoRefresh.getAttribute("aria-describedby"),
@@ -2228,7 +2235,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await page
           .locator("main")
           .innerText()
-          .then((text) => text.includes("Last refresh:")),
+          .then((text) => text.includes("Last dashboard refresh:")),
         false,
       );
       await nav.locator("img").evaluate(async (image) => {
