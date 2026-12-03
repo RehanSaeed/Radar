@@ -75,7 +75,7 @@ jobs:
             echo "Release tag already exists or could not be checked."
             exit 1
           fi
-      - run: npm ci
+      - run: npm ci --prefer-offline
       - run: npm run build:distribution
         env:
           RADAR_RELEASE_VERSION: ${{ steps.version.outputs.value }}
@@ -85,9 +85,6 @@ jobs:
           (cd dist/radar && zip -qr "$RUNNER_TEMP/radar.zip" .github source-revision.txt)
           mkdir "$RUNNER_TEMP/radar-extracted"
           unzip -q "$RUNNER_TEMP/radar.zip" -d "$RUNNER_TEMP/radar-extracted"
-      - run: npm run check:package
-        env:
-          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
       - name: Verify isolated marketplace and runtime canvas
         env:
           GH_TOKEN: ${{ github.token }}

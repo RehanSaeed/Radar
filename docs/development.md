@@ -351,15 +351,28 @@ and provider build under ignored `node_modules/.cache/typescript/`. Both command
 still check changed dependencies and report errors; removing that directory forces
 a cold check.
 
-GitHub Actions runs quality checks and unit coverage independently of the build,
+GitHub Actions runs `Tests` for every push, pull request (including drafts and
+updates), and manual dispatch. There are no branch or path filters and no skipped
+validation jobs for documentation-only changes.
+
+CI runs quality checks and unit coverage independently of the build,
 package, real-runtime and browser checks. The final `test` check requires both
 jobs to succeed, including on failure or cancellation. Superseded runs on the same
 branch/PR are canceled. CI caches dependency downloads and TypeScript build
 information, not compiled extension assets. CI archives, extracts and tests the
 actual compiled payload before publishing that same archive as an artifact.
+Distribution publication consumes only a successful `main` push's exact tested
+archive, and release preparation still requires successful `main` push validation
+for its source SHA. Keep the `Tests` workflow and `Quality and unit tests`,
+`Build and runtime tests` and `test` check names stable for repository rules.
 Browser checks install only Chromium's
 headless shell; the normal interactive development instructions above still
 install the full browser.
+`test:browser` runs the complete package checker before and alongside its browser
+assertions, so CI does not also invoke the standalone `check:package` command on
+the same archive. Local `check:package` remains available for a fast non-browser
+check. Dependency installation prefers the existing npm download cache while
+retaining lockfile integrity checks, lifecycle scripts and npm's audit.
 
 Vue components in `ui/components/` are auto-imported in templates by
 `unplugin-vue-components`, shared by Vite and Vitest. The production build
@@ -390,9 +403,13 @@ opens Vitest's local UI. Append `-- --project ui` to either interactive command 
 focus on components. Neither command starts an installed canvas or uses real
 dashboard data.
 
-`npm run test:coverage` runs the same full suite with V8 coverage and writes
-text, HTML and LCOV reports to ignored `coverage/`. CI runs this command and
-uploads the report. Coverage includes UI and shared provider/helper modules;
+`npm run test:coverage` runs every tooling test first, then every provider and UI
+test with V8 coverage, and writes text, HTML and LCOV reports to ignored
+`coverage/`. Tooling tests exercise build scripts and ESLint, which are outside
+the coverage include set; keeping their TypeScript/ESLint internals out of V8's
+collection avoids instrumentation overhead without removing tests or covered
+application files. Both runs must succeed. CI runs this command and uploads the
+report. Coverage includes UI and shared provider/helper modules;
 the bootstrapping `ui/main.ts` and host-SDK `extension.mjs` entry points are
 instead exercised by the separate compiled-package/browser checks below, which
 are not included in Vitest coverage. No coverage percentage gate is claimed.
