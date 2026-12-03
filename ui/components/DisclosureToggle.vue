@@ -30,9 +30,7 @@ const props = defineProps<{
   /** Prevents changes while expansion state is loading. */
   disabled?: boolean;
 }>();
-const path = computed(() =>
-  props.expanded ? "M0 2h8L4 6z" : "M0 0 8 4 0 8z",
-);
+const path = computed(() => (props.expanded ? "M0 2h8L4 6z" : "M0 0 8 4 0 8z"));
 </script>
 <style scoped>
 .disclosure-toggle {
