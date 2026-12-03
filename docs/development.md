@@ -242,7 +242,9 @@ empty or populated issue summary may therefore be incomplete. Failed issue
 reads retain last-known records as stale and report an actionable error.
 Azure DevOps sources still require explicit PR and conversation selections.
 Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
-cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.
+cooldowns are tracked per account. Azure DevOps `Retry-After` cooldowns include
+an additional ten percent, with a minimum of one second and a maximum of
+30 seconds. Caching and cooldowns cannot guarantee avoiding rate limits.
 
 For active PRs, the reviewer signal tile offers a confirmed request to the
 verified owning chat. The agent is instructed to use WorkIQ MCP to identify an
