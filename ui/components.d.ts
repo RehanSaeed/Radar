@@ -21,6 +21,7 @@ declare module 'vue' {
     ConfirmationDialog: typeof import('./components/ConfirmationDialog.vue')['default']
     ConversationList: typeof import('./components/ConversationList.vue')['default']
     CopyPrLinkButton: typeof import('./components/CopyPrLinkButton.vue')['default']
+    DisclosureToggle: typeof import('./components/DisclosureToggle.vue')['default']
     EstimateButton: typeof import('./components/EstimateButton.vue')['default']
     FixButton: typeof import('./components/FixButton.vue')['default']
     GithubReviewButton: typeof import('./components/GithubReviewButton.vue')['default']

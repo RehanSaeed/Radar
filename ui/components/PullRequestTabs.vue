@@ -9,17 +9,17 @@
       :id="tab.id"
       :key="tab.row.url"
       class="pull-request-tabs__tab"
-      :class="statusClass(tab.tone)"
+      :class="tab.statusClass"
       type="button"
       role="tab"
       :aria-selected="tab.selected"
       :aria-controls="cardId + '-pr-panel'"
       :tabindex="tab.tabIndex"
-      :aria-label="'#' + tab.row.id + ' · ' + tab.row.title"
+      :aria-label="tab.label"
       @click="select(index)"
       @keydown="navigate($event, index)"
     >
-      <i class="radar-status__dot" aria-hidden="true"></i
+      <i class="pull-request-tabs__dot" aria-hidden="true"></i
       ><span class="pull-request-tabs__label"
         >#{{ tab.row.id }} · {{ tab.row.title }}</span
       >
@@ -28,8 +28,9 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick } from "vue";
+import { prPresentation } from "../../provider/model.mjs";
 import type { Row } from "../contracts";
-import { distribution, prTabId, statusClass } from "../presentation";
+import { prStatusLabel, prTabId } from "../presentation";
 import { hideTooltip } from "../tooltip";
 const props = defineProps<{
   /** Verified PRs offered by this conversation card, in display order. */
@@ -47,17 +48,15 @@ const emit = defineEmits<{
 }>();
 const tabs = computed(() =>
   props.rows.map((row) => {
-    const counts = distribution(row);
+    const presentation = prPresentation(row.status, row.mergeStatus);
     return {
       row,
       id: prTabId(props.cardId, row.url),
-      tone: counts.red
-        ? "red"
-        : counts.amber
-          ? "amber"
-          : counts.gray
-            ? "gray"
-            : "green",
+      statusClass: [
+        "pull-request-tabs__tab--" + presentation.tone,
+        { "pull-request-tabs__tab--github": row.scope?.provider === "github" },
+      ],
+      label: `${prStatusLabel(row)} · #${String(row.id)} · ${row.title}`,
       selected: row.url === props.selected,
       tabIndex: row.url === props.selected ? 0 : -1,
     };
@@ -105,8 +104,8 @@ const navigate = (event: KeyboardEvent, index: number) => {
   min-inline-size: 0;
   max-inline-size: 100%;
   border: 0;
-  border-block-end: 2px solid transparent;
-  border-radius: 0.25rem 0.25rem 0 0;
+  border-block-end: 3px solid transparent;
+  border-radius: 0.375rem 0.375rem 0 0;
   padding: var(--space-2) 0.625rem;
   background: transparent;
   color: var(--gray);
@@ -118,20 +117,56 @@ const navigate = (event: KeyboardEvent, index: number) => {
   background: var(--surface);
 }
 .pull-request-tabs__tab[aria-selected="true"] {
-  border-block-end-color: var(--true-color-blue, #0969da);
+  border-block-end-color: var(--refresh-accent);
+  background: var(--surface);
   color: var(--canvas-text);
   font-weight: 600;
 }
-.pull-request-tabs__tab .radar-status__dot {
-  inline-size: 0.4375rem;
-  block-size: 0.4375rem;
-  flex-basis: 0.4375rem;
-  margin: 0;
+.pull-request-tabs__tab:focus-visible {
+  outline: 2px solid var(--color-focus-outline, #0969da);
+  outline-offset: -3px;
+}
+.pull-request-tabs__dot {
+  flex: 0 0 0.5rem;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--gray);
+}
+.pull-request-tabs__tab--active .pull-request-tabs__dot {
+  background: var(--ado-action-background);
+}
+.pull-request-tabs__tab--completed .pull-request-tabs__dot {
+  background: var(--green);
+}
+.pull-request-tabs__tab--github.pull-request-tabs__tab--active
+  .pull-request-tabs__dot {
+  background: var(--green);
+}
+.pull-request-tabs__tab--github.pull-request-tabs__tab--completed
+  .pull-request-tabs__dot {
+  background: var(--true-color-purple, #8250df);
+}
+.pull-request-tabs__tab--github.pull-request-tabs__tab--abandoned
+  .pull-request-tabs__dot {
+  background: var(--red);
 }
 .pull-request-tabs__label {
   max-inline-size: 13.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .pull-request-tabs__tab[aria-selected="true"] {
+    border-block-end-color: Highlight;
+    color: CanvasText;
+  }
+  .pull-request-tabs__tab:focus-visible {
+    outline-color: Highlight;
+  }
+  .pull-request-tabs__dot {
+    background: CanvasText;
+  }
 }
 </style>

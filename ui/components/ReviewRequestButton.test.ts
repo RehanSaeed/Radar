@@ -28,10 +28,11 @@ it("asks the verified owning chat to request review after explicit confirmation"
   vi.stubGlobal("fetch", fetcher);
 
   await button.get("button").trigger("click");
-  expect(actions.dialog?.description).toContain("WorkIQ MCP");
+  expect(actions.dialog?.description).toContain("verified ownership or team");
   expect(actions.dialog?.description).toContain("may notify the person");
   expect(actions.dialog?.prompt).toContain("Do not guess");
-  expect(actions.dialog?.prompt).toContain("WorkIQ MCP is unavailable");
+  expect(actions.dialog?.prompt).toContain("available, authorized sources");
+  expect(actions.dialog?.prompt).not.toContain("WorkIQ");
   expect(actions.dialog?.prompt).toContain("GitHub tools");
   expect(fetcher).not.toHaveBeenCalled();
 

@@ -17,7 +17,7 @@
     "test:ui": "vitest run --project ui",
     "test:watch": "vitest --watch",
     "test:explore": "vitest --ui --watch",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "npm run test:lint && vitest run --project provider --project ui --coverage",
     "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typescript/typecheck.tsbuildinfo",
     "lint": "eslint ui provider scripts vite.config.ts vitest.config.ts eslint.config.js --max-warnings 0",
     "format": "prettier --write .",
@@ -56,5 +56,14 @@
     "vite-plugin-singlefile": "^2.3.0",
     "vitest": "4.1.12",
     "vue-tsc": "^3.1.5"
+  },
+  "overrides": {
+    "cross-spawn": "https://codeload.github.com/moxystudio/node-cross-spawn/tar.gz/515dc55a97592a3d96745b8ed47d084baff00f1f",
+    "editorconfig": {
+      "minimatch": "11.0.9"
+    },
+    "js-beautify": {
+      "glob": "14.0.6"
+    }
   }
 }

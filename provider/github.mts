@@ -7,12 +7,6 @@ const graphResponseSchema = z.object({
     errors: z.array(z.object({ message: z.string() })).optional(),
     data: z.unknown(),
 });
-const organizationSchema = z.object({
-    id: z.string(),
-    login: z.string(),
-    url: z.string(),
-});
-const organizationsSchema = z.record(z.string(), organizationSchema.nullable());
 const viewerSchema = z.object({
     viewer: z.looseObject({ login: z.string().min(1), url: z.string() }),
 });
@@ -31,14 +25,6 @@ const contributionSchema = z.object({
         ),
     }),
 });
-export const microsoftOrganizations = [
-    "microsoft",
-    "Azure",
-    "dotnet",
-    "aspnet",
-    "OfficeDev",
-    "PowerShell",
-];
 async function graphql(
     query: string,
     env: NodeJS.ProcessEnv,
@@ -66,24 +52,6 @@ export async function readGithubActivity(
         env: NodeJS.ProcessEnv,
     ) => Promise<unknown> = graphql,
 ) {
-    const organizations = organizationsSchema.parse(
-        await query(
-            "query{" +
-                microsoftOrganizations
-                    .map(
-                        (name, i) =>
-                            `org${String(i)}:organization(login:${JSON.stringify(name)}){id login url}`,
-                    )
-                    .join(" ") +
-                "}",
-            env,
-        ),
-    );
-    const scopes = Object.values(organizations).filter((org) => org !== null);
-    if (!scopes.length)
-        throw new Error(
-            "Microsoft GitHub organizations could not be resolved.",
-        );
     const accounts = [
         env,
         ...Object.entries(env)
@@ -95,8 +63,6 @@ export async function readGithubActivity(
     ];
     const sources: {
         login: string;
-        profileUrl: string;
-        organization: string;
         url: string;
         restricted: number;
         days: { date: string; count: number }[];
@@ -105,35 +71,28 @@ export async function readGithubActivity(
     const seen = new Set<string>();
     for (const account of accounts) {
         try {
-            const fields = scopes
-                .map(
-                    (org, i) =>
-                        `org${String(i)}:contributionsCollection(organizationID:${JSON.stringify(org.id)}){restrictedContributionsCount contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}`,
-                )
-                .join(" ");
             const { viewer } = viewerSchema.parse(
-                await query("query{viewer{login url " + fields + "}}", account),
+                await query(
+                    "query{viewer{login url contributionsCollection{restrictedContributionsCount contributionCalendar{weeks{contributionDays{date contributionCount}}}}}}",
+                    account,
+                ),
             );
             if (seen.has(viewer.login.toLowerCase())) continue;
+            const contribution = contributionSchema.parse(
+                viewer.contributionsCollection,
+            );
             seen.add(viewer.login.toLowerCase());
-            for (const [i, organization] of scopes.entries()) {
-                const contribution = contributionSchema.parse(
-                    viewer["org" + String(i)],
-                );
-                sources.push({
-                    login: viewer.login,
-                    profileUrl: viewer.url,
-                    organization: organization.login,
-                    url: organization.url,
-                    restricted: contribution.restrictedContributionsCount,
-                    days: contribution.contributionCalendar.weeks
-                        .flatMap((week) => week.contributionDays)
-                        .map((day) => ({
-                            date: day.date,
-                            count: day.contributionCount,
-                        })),
-                });
-            }
+            sources.push({
+                login: viewer.login,
+                url: viewer.url,
+                restricted: contribution.restrictedContributionsCount,
+                days: contribution.contributionCalendar.weeks
+                    .flatMap((week) => week.contributionDays)
+                    .map((day) => ({
+                        date: day.date,
+                        count: day.contributionCount,
+                    })),
+            });
         } catch (error) {
             errors.push(
                 "GitHub account activity: " +
@@ -146,5 +105,10 @@ export async function readGithubActivity(
             errors.join("\n") ||
                 "No GitHub contribution calendars were returned.",
         );
-    return { sources, errors, observedAt: new Date().toISOString() };
+    return {
+        scope: "account" as const,
+        sources,
+        errors,
+        observedAt: new Date().toISOString(),
+    };
 }

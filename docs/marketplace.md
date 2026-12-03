@@ -54,7 +54,7 @@ Public/default marketplace inclusion would require a separate submission to
 that marketplace's maintainers, their review, and a distribution/access decision.
 This private catalog neither requests nor implies that inclusion.
 
-## Sam and Andrew: add, install and open in the app
+## Add, install and open in the app
 
 1. Use a current GitHub Copilot desktop app with plugin canvas support. Sign in
    with your own account, with read access to `RehanSaeed/Radar`. Organization

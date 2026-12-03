@@ -1,4 +1,8 @@
-import { visibleColumns, workTypePresentation } from "../provider/model.mjs";
+import {
+  prPresentation,
+  visibleColumns,
+  workTypePresentation,
+} from "../provider/model.mjs";
 import type {
   Color,
   Column,
@@ -13,6 +17,20 @@ import type {
 export const colors: Color[] = ["green", "amber", "red", "gray"];
 export const prTabId = (cardId: string, url: string) =>
   cardId + "-pr-" + encodeURIComponent(url);
+export const prStatusLabel = (row: Row) => {
+  const presentation = prPresentation(row.status, row.mergeStatus);
+  if (row.scope?.provider !== "github") return presentation.label;
+  switch (presentation.tone) {
+    case "active":
+      return "Open";
+    case "completed":
+      return "Merged";
+    case "abandoned":
+      return "Closed";
+    default:
+      return presentation.label;
+  }
+};
 export const formatWork = (value: number) =>
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 export const statusClass = (color?: string) =>
@@ -205,15 +223,13 @@ export const calendarTooltip = (
     for (const source of sources) {
       const count = source.days.find((value) => value.date === day.date)?.count;
       entries.push({
-        label: source.organization,
+        label: source.login,
         url: source.url,
         color: (count || 0) > 0 ? "green" : "gray",
         detail:
-          source.login +
-          " · " +
-          (count === undefined || count === null
+          count === undefined || count === null
             ? "Not returned"
-            : String(count) + " contributions"),
+            : String(count) + " contributions",
       });
     }
   } else {
@@ -255,7 +271,7 @@ export const calendarTooltip = (
     ],
     entries,
     note: sources
-      ? "Only returned Microsoft organization calendars are included. Missing or restricted history does not mean no activity."
+      ? "Contributions include all accessible organizations and repositories for each account, not just selected projects. Missing or restricted history does not mean no activity."
       : "Recorded PR events only, not a complete measure of work.",
   };
 };

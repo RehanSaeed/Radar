@@ -38,6 +38,7 @@ tests/e2e/**/*-snapshots/
 **/.azure/
 **/artifacts/
 **/avatar-cache/
+**/node-compile-cache/
 **/node_modules/
 **/.source-write.lock
 *.log

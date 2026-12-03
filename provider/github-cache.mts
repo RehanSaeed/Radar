@@ -4,7 +4,12 @@ import { join } from "node:path";
 import * as z from "zod/mini";
 
 const snapshotSchema = z.looseObject({
-    githubActivity: z.nullish(z.looseObject({ observedAt: z.string() })),
+    githubActivity: z.nullish(
+        z.looseObject({
+            observedAt: z.string(),
+            scope: z.optional(z.string()),
+        }),
+    ),
 });
 
 export function createGithubActivityCache(
@@ -24,6 +29,7 @@ export function createGithubActivityCache(
             ).githubActivity;
             if (
                 previous &&
+                previous.scope === "account" &&
                 Date.now() - Date.parse(previous.observedAt) < 3600000
             )
                 return previous;

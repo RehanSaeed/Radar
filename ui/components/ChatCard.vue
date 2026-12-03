@@ -3,23 +3,13 @@
     <div class="chat-card__top">
       <div>
         <h4 class="chat-card__title chat-card__heading">
-          <button
+          <DisclosureToggle
             class="chat-card__collapse"
-            type="button"
-            :aria-controls="bodyId"
-            :aria-expanded="!collapsed"
-            :aria-label="collapseLabel"
+            :controls="bodyId"
+            :expanded="!collapsed"
+            :label="collapseLabel"
             @click="collapse"
-          >
-            <svg
-              class="chat-card__collapse-icon"
-              viewBox="0 0 8 8"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path :d="collapsePath" />
-            </svg></button
-          ><ChatActivity :chat="chat" /><SafeLink
+          /><ChatActivity :chat="chat" /><SafeLink
             class="chat-card__link"
             :href="card.chat.url"
             >{{ card.chat.name }}</SafeLink
@@ -40,21 +30,20 @@
             @activate="requestSummary"
           />
         </div>
+        <div v-if="relatedChats.length" class="chat-card__related-chats">
+          <span>Other linked chats:</span
+          ><SafeLink
+            v-for="other in relatedChats"
+            :key="other.url"
+            class="chat-card__link"
+            :href="other.url"
+            title="A distinct session linked to the same work."
+            >{{ other.label }}</SafeLink
+          >
+        </div>
         <p v-if="summaryMessage" class="chat-card__summary-text">
           {{ summaryMessage }}
         </p>
-        <div v-if="card.chats.length > 1" class="chat-card__related-chats">
-          <span>Other chat linked to this PR:</span
-          ><template v-for="other in card.chats" :key="other.url"
-            ><SafeLink
-              v-if="other.url !== card.chat.url"
-              class="chat-card__link"
-              :href="other.url"
-              title="Copilot reports a distinct session linked to the same PR, not a second copy of this card."
-              >{{ other.name }}</SafeLink
-            ></template
-          >
-        </div>
       </div>
       <ReadinessRing v-if="active" :counts="counts" />
     </div>
@@ -120,6 +109,27 @@ const active = computed<Row | undefined>(
     props.card.prs[0],
 );
 const instanceId = useId();
+const relatedChats = computed(() => {
+  const primary = props.card.chat;
+  const others = props.card.chats.filter(
+    (other) =>
+      other.url !== primary.url &&
+      !(primary.id && other.id && primary.id === other.id),
+  );
+  const names = [primary, ...others].map((chat) =>
+    chat.name.trim().toLocaleLowerCase(),
+  );
+  return others.map((other) => {
+    const name = other.name.trim().toLocaleLowerCase();
+    return {
+      ...other,
+      label:
+        names.filter((item) => item === name).length > 1
+          ? `${other.name} (session: ${other.id || other.url})`
+          : other.name,
+    };
+  });
+});
 const id = computed(
   () => instanceId + "-card-" + encodeURIComponent(props.card.chat.url),
 );
@@ -201,9 +211,6 @@ const chat = computed(() => ({
 const collapseLabel = computed(
   () => (props.collapsed ? "Expand " : "Collapse ") + props.card.chat.name,
 );
-const collapsePath = computed(() =>
-  props.collapsed ? "M0 0 8 4 0 8z" : "M0 2h8L4 6z",
-);
 const activityLabel = computed(() =>
   chat.value.needsInput
     ? "Needs your input"
@@ -266,27 +273,7 @@ const requestSummary = (button: HTMLButtonElement) => {
   gap: var(--space-4);
 }
 .chat-card__collapse {
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  flex: none;
-  display: grid;
-  place-items: center;
   margin-inline: -0.625rem 0.625rem;
-  padding: 0;
-  border: 0;
-  border-radius: 0.25rem;
-  background: transparent;
-  color: var(--gray);
-  font-size: 0.9375rem;
-}
-.chat-card__collapse:hover {
-  background: var(--surface);
-  color: var(--canvas-text);
-}
-.chat-card__collapse-icon {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  fill: currentColor;
 }
 .chat-card__body[hidden] {
   display: none;
@@ -299,6 +286,11 @@ const requestSummary = (button: HTMLButtonElement) => {
 .chat-card__link {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.chat-card__link:hover,
+.chat-card__link:focus-visible {
+  text-decoration: underline;
 }
 .chat-card__subtitle {
   min-inline-size: 0;
@@ -343,7 +335,7 @@ const requestSummary = (button: HTMLButtonElement) => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
-  margin-block-start: var(--space-2);
+  margin-inline-start: 2.25rem;
   font-size: var(--card-detail-size);
   line-height: var(--card-line-height);
 }

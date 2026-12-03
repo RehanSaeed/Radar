@@ -87,7 +87,7 @@
 import { computed, useId } from "vue";
 import { prPresentation, visibleColumns } from "../../provider/model.mjs";
 import type { Chat, Row, Snapshot } from "../contracts";
-import { colors, distribution } from "../presentation";
+import { colors, distribution, prStatusLabel } from "../presentation";
 const props = defineProps<{
   /** Selected PR whose metadata and recorded readiness evidence are displayed. */
   row: Row;
@@ -106,19 +106,7 @@ const azureDevops = computed(
     props.row.scope?.provider === "azure-devops" ||
     props.row.scope?.provider === "ado",
 );
-const statusLabel = computed(() => {
-  if (!github.value) return presentation.value.label;
-  switch (presentation.value.tone) {
-    case "active":
-      return "Open";
-    case "completed":
-      return "Merged";
-    case "abandoned":
-      return "Closed";
-    default:
-      return presentation.value.label;
-  }
-});
+const statusLabel = computed(() => prStatusLabel(props.row));
 const parts = computed(() => {
   const counts = distribution(props.row);
   return colors.map((color) => ({ color, count: counts[color] }));

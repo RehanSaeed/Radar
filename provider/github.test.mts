@@ -2,29 +2,17 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { readGithubActivity } from "./github.mjs";
 
-test("GitHub contribution requests are organization-scoped and duplicate accounts are not counted twice", async () => {
-    const seen = [];
+test("requests all contributions and deduplicates signed-in accounts", async () => {
+    const queries: string[] = [];
     const result = await readGithubActivity(
         { COPILOT_GH_ACCOUNT_github_2E_com_test: "test-placeholder" },
         (query) => {
-            seen.push(query);
-            if (query.includes("organization(login:"))
-                return Promise.resolve({
-                    org0: {
-                        id: "verified-org",
-                        login: "microsoft",
-                        url: "https://github.com/microsoft",
-                    },
-                });
-            assert.match(
-                query,
-                /contributionsCollection\(organizationID:"verified-org"\)/,
-            );
+            queries.push(query);
             return Promise.resolve({
                 viewer: {
                     login: "same-account",
                     url: "https://github.com/same-account",
-                    org0: {
+                    contributionsCollection: {
                         restrictedContributionsCount: 0,
                         contributionCalendar: {
                             weeks: [
@@ -43,28 +31,54 @@ test("GitHub contribution requests are organization-scoped and duplicate account
             });
         },
     );
+    assert.equal(result.scope, "account");
     assert.equal(result.sources.length, 1);
     assert.equal(result.sources[0].days[0].count, 2);
-    assert.equal(seen.length, 3);
+    assert.equal(queries.length, 2);
+    for (const query of queries) {
+        assert.match(query, /contributionsCollection\{/);
+        assert.doesNotMatch(query, /organizationID|organization\(login:/);
+    }
 });
+
 test("unavailable GitHub credentials produce a failure rather than a zero-contribution fallback", async () => {
     await assert.rejects(
-        readGithubActivity({}, (query) => {
-            if (query.includes("organization(login:"))
-                return Promise.resolve({
-                    org0: {
-                        id: "org",
-                        login: "microsoft",
-                        url: "https://github.com/microsoft",
-                    },
-                });
-            return Promise.reject(Error("Sign in required"));
-        }),
+        readGithubActivity({}, () => Promise.reject(Error("Sign in required"))),
         /Sign in required/,
     );
 });
+
+test("reports a failed account while retaining another account's activity", async () => {
+    const result = await readGithubActivity(
+        { COPILOT_GH_ACCOUNT_github_2E_com_test: "test-placeholder" },
+        (_query, env) =>
+            env.GH_TOKEN
+                ? Promise.reject(Error("Sign in required"))
+                : Promise.resolve({
+                      viewer: {
+                          login: "synthetic",
+                          url: "https://example.test/synthetic",
+                          contributionsCollection: {
+                              restrictedContributionsCount: 0,
+                              contributionCalendar: { weeks: [] },
+                          },
+                      },
+                  }),
+    );
+    assert.equal(result.sources.length, 1);
+    assert.match(result.errors[0], /Sign in required/);
+});
+
 test("malformed GitHub responses are rejected", async () => {
     await assert.rejects(
-        readGithubActivity({}, () => Promise.resolve({ org0: { id: 5 } })),
+        readGithubActivity({}, () =>
+            Promise.resolve({
+                viewer: {
+                    login: "synthetic",
+                    url: "https://example.test",
+                    contributionsCollection: {},
+                },
+            }),
+        ),
     );
 });

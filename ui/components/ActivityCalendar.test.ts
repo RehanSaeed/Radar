@@ -31,14 +31,15 @@ it("calendar tooltips preserve missing GitHub counts and aggregate ADO events by
     "contributions",
     [
       {
-        organization: "microsoft",
         login: "synthetic",
-        url: "https://github.com/microsoft",
+        url: "https://github.com/synthetic",
         days: [],
       },
     ],
   );
   expect(github.entries?.[0].detail).toContain("Not returned");
+  expect(github.entries?.[0].label).toBe("synthetic");
+  expect(github.note).toContain("not just selected projects");
   const ado = calendarTooltip(
     {
       date: "2026-11-26",

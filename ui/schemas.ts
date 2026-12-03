@@ -134,7 +134,7 @@ export const daySchema = z.object({
   events: z.array(eventSchema).optional(),
 });
 export const githubSourceSchema = z.object({
-  organization: z.string(),
+  organization: z.string().optional(),
   login: z.string(),
   url: z.string(),
   days: z.array(daySchema),
@@ -142,6 +142,7 @@ export const githubSourceSchema = z.object({
 });
 export const githubActivitySchema = z.object({
   ...freshness,
+  scope: z.literal("account").optional(),
   sources: z.array(githubSourceSchema),
   errors: z.array(z.string()).optional(),
 });

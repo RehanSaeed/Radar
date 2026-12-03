@@ -205,33 +205,27 @@ try {
     );
   const activity = z
     .object({
-      sources: z.array(z.object({ organization: z.string() })),
+      sources: z.array(z.object({ login: z.string() })),
     })
     .parse(
       await github.readGithubActivity({}, (text) =>
         Promise.resolve(
-          text.includes("organization(login:")
+          text.includes("contributionsCollection")
             ? {
-                org0: {
-                  id: "org",
-                  login: "synthetic",
-                  url: "https://example.test/org",
-                },
-              }
-            : {
                 viewer: {
                   login: "synthetic",
                   url: "https://example.test/user",
-                  org0: {
+                  contributionsCollection: {
                     restrictedContributionsCount: 0,
                     contributionCalendar: { weeks: [] },
                   },
                 },
-              },
+              }
+            : {},
         ),
       ),
     );
-  assert.equal(activity.sources[0]?.organization, "synthetic");
+  assert.equal(activity.sources[0]?.login, "synthetic");
   const avatars = z
     .object({
       readAvatarThreads: z.custom<
@@ -366,6 +360,11 @@ try {
     name: "Synthetic GitHub conversation",
     url: "ghapp://session/github-chat",
   };
+  const recreatedChat = {
+    id: "recreated-chat",
+    name: chat.name,
+    url: "ghapp://session/recreated-chat",
+  };
   const { columns, workItemRecord, commentAuthors } = z
     .object({
       columns: z.array(z.tuple([z.string(), z.string()])),
@@ -448,7 +447,7 @@ try {
           project: "project",
           repository: "repo",
         },
-        sessions: [chat],
+        sessions: [chat, recreatedChat],
         workItemIds: preview ? [1, 2, 3] : [1],
         commentAuthors: commentAuthors(
           {},
@@ -647,6 +646,7 @@ try {
         chats: preview
           ? [
               chat,
+              recreatedChat,
               githubChat,
               {
                 id: "unlinked",
@@ -659,7 +659,7 @@ try {
                 url: `ghapp://session/masonry-preview-${String(index)}`,
               })),
             ]
-          : [chat],
+          : [chat, recreatedChat],
       },
     ],
   };
@@ -1430,7 +1430,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           .waitFor();
         await page
           .locator("dialog")
-          .getByText(/WorkIQ MCP/)
+          .getByText(/verified ownership or team information/)
           .first()
           .waitFor();
         await page
@@ -1441,7 +1441,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await page.getByText("Request text").click();
         await page.getByText(/Do not guess/).waitFor();
         await page.getByRole("button", { name: "Send request" }).click();
-        await page.getByText(/agent has been asked to use WorkIQ/).waitFor();
+        await page
+          .getByText(/agent has been asked to identify a suitable reviewer/)
+          .waitFor();
         await page.getByRole("button", { name: "Close", exact: true }).click();
         const messages = Reflect.get(globalThis, "__radarPackageMessages") as {
           session_id: string;
@@ -1450,7 +1452,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const reviewMessage = messages.at(-1);
         assert.ok(reviewMessage);
         assert.equal(reviewMessage.session_id, "chat");
-        assert.match(reviewMessage.message, /WorkIQ MCP/);
+        assert.match(reviewMessage.message, /available, authorized sources/);
       } finally {
         await browser.close();
       }
@@ -1829,9 +1831,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await githubGate;
         await route.fulfill({
           json: {
+            scope: "account",
             sources: [
               {
-                organization: "synthetic",
                 login: "synthetic",
                 url: "https://example.test/org",
                 days: [{ date: "2026-01-01", count: 1 }],
@@ -1914,7 +1916,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const beforeContributions = await assertActivityGeometry();
       releaseGithub();
       await lifecyclePage
-        .getByLabel("Microsoft GitHub contributions calendar", { exact: true })
+        .getByLabel("GitHub contributions calendar", { exact: true })
         .locator(".activity-calendar")
         .waitFor();
       const afterContributions = await assertActivityGeometry();
@@ -1967,6 +1969,42 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .first();
       const chatToggle = expansionPage.locator(".chat-card__collapse").first();
       await chatToggle.waitFor();
+      const toggleAppearance = (element: Element) => {
+        const style = getComputedStyle(element);
+        const icon = element.querySelector("svg");
+        if (!icon) throw new Error("Disclosure toggle icon is missing.");
+        const iconStyle = getComputedStyle(icon);
+        return {
+          button: [
+            "inline-size",
+            "block-size",
+            "padding",
+            "border-width",
+            "border-radius",
+            "background-color",
+            "color",
+          ].map((property) => style.getPropertyValue(property)),
+          icon: ["inline-size", "block-size", "fill"].map((property) =>
+            iconStyle.getPropertyValue(property),
+          ),
+          path: icon.querySelector("path")?.getAttribute("d"),
+        };
+      };
+      for (const colorScheme of ["light", "dark"] as const) {
+        await expansionPage.emulateMedia({ colorScheme });
+        for (const hovered of [false, true]) {
+          await expansionPage.mouse.move(0, 0);
+          if (hovered) await chatToggle.hover();
+          const chatAppearance = await chatToggle.evaluate(toggleAppearance);
+          await expansionPage.mouse.move(0, 0);
+          if (hovered) await projectToggle.hover();
+          assert.deepEqual(
+            await projectToggle.evaluate(toggleAppearance),
+            chatAppearance,
+            `Project and chat toggles match in ${colorScheme} mode, hover=${String(hovered)}`,
+          );
+        }
+      }
       const chatSaved = expansionPage.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/expansion" &&
@@ -1975,14 +2013,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await chatToggle.click();
       await chatSaved;
+      const collapsedPath = await chatToggle.locator("path").getAttribute("d");
       const projectSaved = expansionPage.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/expansion" &&
           response.request().method() === "POST" &&
           response.status() === 200,
       );
-      await projectToggle.click();
+      await projectToggle.focus();
+      await expansionPage.keyboard.press("Enter");
       await projectSaved;
+      assert.equal(
+        await projectToggle.locator("path").getAttribute("d"),
+        collapsedPath,
+      );
       await expansionPage.reload();
       await projectToggle.waitFor();
       await expansionPage.waitForFunction(
@@ -2010,6 +2054,52 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await chatToggle.click();
       await chatRestored;
       await expansionPage.close();
+      const relatedPage = await browser.newPage();
+      await relatedPage.goto(opened.url);
+      const relatedLink = relatedPage
+        .locator(".chat-card__related-chats")
+        .getByRole("link", {
+          name: "Synthetic conversation (session: recreated-chat)",
+        });
+      await relatedLink.waitFor();
+      assert.equal(await relatedLink.getAttribute("href"), recreatedChat.url);
+      const relatedPosition = await relatedLink.evaluate((element) => {
+        const card = element.closest(".chat-card");
+        const activity = card?.querySelector(".chat-card__subtitle");
+        const related = element.closest(".chat-card__related-chats");
+        if (!activity || !related) throw new Error("Missing card activity");
+        const activityBox = activity.getBoundingClientRect();
+        const relatedBox = related.getBoundingClientRect();
+        return {
+          leftDifference: Math.abs(relatedBox.left - activityBox.left),
+          activityGap: relatedBox.top - activityBox.bottom,
+        };
+      });
+      assert.ok(relatedPosition.leftDifference < 1);
+      assert.ok(
+        relatedPosition.activityGap >= 0 && relatedPosition.activityGap <= 8,
+      );
+      assert.equal(
+        await relatedLink.evaluate(
+          (element) => getComputedStyle(element).textDecorationLine,
+        ),
+        "none",
+      );
+      await relatedLink.hover();
+      assert.equal(
+        await relatedLink.evaluate(
+          (element) => getComputedStyle(element).textDecorationLine,
+        ),
+        "underline",
+      );
+      await relatedLink.focus();
+      assert.notEqual(
+        await relatedLink.evaluate(
+          (element) => getComputedStyle(element).outlineStyle,
+        ),
+        "none",
+      );
+      await relatedPage.close();
       const page = await browser.newPage();
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -2557,6 +2647,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
                 id: index + 10,
                 url: `https://example.test/pr/${String(index + 10)}`,
                 title: "A long pull request title for wrapping tab navigation",
+                status: index === 1 ? "Draft" : "Active",
               })),
             },
           }),
@@ -2564,6 +2655,57 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await tabsPage.goto(opened.url);
         const tabs = tabsPage.getByRole("tablist");
         await tabs.waitFor();
+        const firstTab = tabs.getByRole("tab").first();
+        const draftTab = tabs.getByRole("tab").nth(1);
+        assert.match(
+          (await firstTab.getAttribute("aria-label")) || "",
+          /^Active/,
+        );
+        assert.match(
+          (await draftTab.getAttribute("aria-label")) || "",
+          /^Draft/,
+        );
+        assert.notEqual(
+          await firstTab
+            .locator(".pull-request-tabs__dot")
+            .evaluate((element) => getComputedStyle(element).backgroundColor),
+          await draftTab
+            .locator(".pull-request-tabs__dot")
+            .evaluate((element) => getComputedStyle(element).backgroundColor),
+          "Lifecycle status, not readiness signals, determines the tab dot",
+        );
+        await firstTab.focus();
+        assert.equal(
+          await firstTab.evaluate((element) =>
+            element.matches(":focus-visible"),
+          ),
+          true,
+        );
+        const focused = await firstTab.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return {
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            borderBottomStyle: style.borderBottomStyle,
+            borderBottomColor: style.borderBottomColor,
+            borderRightWidth: style.borderRightWidth,
+          };
+        });
+        assert.equal(focused.outlineStyle, "solid");
+        assert.equal(focused.outlineWidth, "2px");
+        assert.equal(focused.borderBottomStyle, "solid");
+        assert.equal(focused.borderRightWidth, "0px");
+        await tabsPage.emulateMedia({ forcedColors: "active" });
+        const forcedColors = await firstTab.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return {
+            border: style.borderBottomColor,
+            outline: style.outlineStyle,
+          };
+        });
+        assert.notEqual(forcedColors.border, "rgba(0, 0, 0, 0)");
+        assert.equal(forcedColors.outline, "solid");
+        await tabsPage.emulateMedia({ forcedColors: "none" });
         const card = tabsPage
           .locator(".chat-card")
           .filter({ has: tabsPage.locator(".pull-request-tabs") });
@@ -2583,7 +2725,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             );
             const alignment = await card.evaluate((element) => {
               const triangle = element.querySelector(
-                ".chat-card__collapse-icon path",
+                ".disclosure-toggle__icon path",
               );
               const title = element.querySelector(".chat-card__title");
               const button = element.querySelector(".chat-card__collapse");
@@ -3427,7 +3569,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       }
       await page.route("**/state", (route) =>
         route.fulfill({
-          json: { ...syntheticSnapshot, rows: [], workItems: [] },
+          json: {
+            ...syntheticSnapshot,
+            groups: [{ ...syntheticSnapshot.groups[0], chats: [chat] }],
+            rows: [],
+            workItems: [],
+          },
         }),
       );
       await page.reload();
@@ -3510,9 +3657,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await avatarPage
         .getByRole("button", { name: "Refresh now", exact: true })
         .click();
-      const avatar = avatarPage
-        .locator('.person-avatar[title="Synthetic reviewer"] img')
-        .first();
+      const avatar = avatarPage.locator(
+        '.person-avatar--review[title="Synthetic reviewer"] .person-avatar__image',
+      );
       await avatar.waitFor();
       await avatar.evaluate(async (element) => {
         if (!(element instanceof HTMLImageElement))
