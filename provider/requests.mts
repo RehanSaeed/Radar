@@ -21,7 +21,12 @@ interface RefreshProject {
 }
 
 interface RefreshSnapshot {
-    rows?: { url: string; lastAttemptedAt?: string; observedAt?: string }[];
+    rows?: {
+        url: string;
+        lastAttemptedAt?: string;
+        observedAt?: string;
+        stale?: boolean;
+    }[];
     workItemsAttemptedAt?: string;
     updatedAt?: string;
 }
@@ -74,12 +79,24 @@ export function refreshProjectSelection(
             Date.parse(row.lastAttemptedAt || row.observedAt || "") || 0,
         ]),
     );
+    const recovery = new Set(
+        urls.filter((url) => {
+            const row = previous.rows?.find((item) => item.url === url);
+            return (
+                (!row?.observedAt || row.stale) &&
+                now - (attempts.get(url) || 0) >= 5 * refreshInterval
+            );
+        }),
+    );
     const selected =
         manual || !previous.rows?.length
             ? urls
             : urls
                   .sort(
-                      (a, b) => (attempts.get(a) || 0) - (attempts.get(b) || 0),
+                      (a, b) =>
+                          Number(recovery.has(b)) -
+                              Number(recovery.has(a)) ||
+                          (attempts.get(a) || 0) - (attempts.get(b) || 0),
                   )
                   .slice(0, 1);
     const workItemsAttempted = Date.parse(

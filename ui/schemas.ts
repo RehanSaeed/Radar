@@ -61,6 +61,10 @@ const buildSchema = z.object({
   id: z.number(),
   name: z.string(),
   status: z.string(),
+  /** Last attempted PR read, distinct from a successful observation. */
+  lastAttemptedAt: z.string().optional(),
+  /** Recorded read failure; never evidence that a PR completed. */
+  refreshError: z.string().optional(),
   color: colorSchema,
   url: z.string(),
 });

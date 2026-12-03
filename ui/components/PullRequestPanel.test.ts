@@ -15,6 +15,42 @@ const verifiedPolicies = () => ({
   requiredPoliciesHead: "revision",
 });
 
+it("distinguishes a never-read disconnected PR from a previously observed stale PR", async () => {
+  const record = row({
+    title: "Unable to read PR",
+    observedAt: undefined,
+    stale: true,
+    lastAttemptedAt: "2026-01-01T09:00:00Z",
+    refreshError: "Azure DevOps MCP is unavailable; showing last-known data.",
+  });
+  const data = snapshot({ rows: [record] });
+  const panel = mount(PullRequestPanel, {
+    ...provided(data),
+    props: { row: record, chat, state: data },
+  });
+  expect(panel.text()).toContain(
+    "Connection unavailable. Never successfully read.",
+  );
+  expect(panel.text()).toContain("Last PR attempt:");
+  expect(panel.text()).toContain("Azure DevOps MCP is unavailable");
+  expect(panel.text()).not.toContain("Last successful PR read:");
+  await panel.setProps({
+    row: {
+      ...record,
+      observedAt: "2026-01-01T08:00:00Z",
+      refreshError: "PR read failed",
+    },
+  });
+  expect(panel.text()).toContain("Last-known PR data. Last successful PR read:");
+  expect(panel.text()).not.toContain("Never successfully read");
+  await panel.setProps({
+    row: { ...record, stale: false, observedAt: new Date().toISOString(), refreshError: undefined },
+  });
+  expect(panel.text()).toContain("Last successful PR read:");
+  expect(panel.text()).not.toContain("Last PR attempt:");
+  expect(panel.text()).not.toContain("Connection unavailable");
+});
+
 it.each([
   ["Active", "Open"],
   ["Completed", "Merged"],

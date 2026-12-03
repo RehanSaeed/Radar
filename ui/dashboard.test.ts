@@ -131,6 +131,7 @@ it.each([
     const inspect = createConnectorDiagnostics(
       () => Promise.reject(new Error(reason)),
       { synthetic: { serverName: "synthetic", readTools: ["read_pr"] } },
+      () => Promise.resolve(),
     );
     const [diagnostic] = await inspect(["synthetic"]);
     const { dashboard, paths } = setup(

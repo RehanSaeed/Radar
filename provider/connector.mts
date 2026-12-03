@@ -1,6 +1,6 @@
 import * as z from "zod/mini";
 import { parseResult } from "./discovery.mjs";
-import { retryInterruptedRead } from "./model.mjs";
+import { connectionInterrupted, retryInterruptedRead } from "./model.mjs";
 import type { createRequestScheduler } from "./requests.mjs";
 
 const headersSchema = z.record(z.string(), z.string());
@@ -41,9 +41,6 @@ const toolsSchema = z.looseObject({
 // The host connects MCP servers asynchronously, so a dashboard opened at
 // startup can observe a configured server before it has connected.
 const startupRetryDelays = [1000, 2000, 4000];
-const notConnected = (error: unknown) =>
-    /\bnot connected\b/i.test(errorMessage(error));
-
 export function createConnectorDiagnostics(
     listTools: (serverName: string) => Promise<unknown>,
     dependencies: Partial<
@@ -57,7 +54,7 @@ export function createConnectorDiagnostics(
             try {
                 return await listTools(serverName);
             } catch (error) {
-                if (!notConnected(error)) throw error;
+                if (!connectionInterrupted(error)) throw error;
                 await pause(delay);
             }
         }

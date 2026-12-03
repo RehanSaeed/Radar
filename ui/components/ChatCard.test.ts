@@ -318,7 +318,7 @@ it("no-PR cards stay compact and honest while linked PR failures retain evidence
   });
   expect(card.findComponent(ReadinessRing).exists()).toBe(false);
   expect(card.get(".chat-card__empty").text()).toBe(
-    "No linked pull request. PR checks unavailable.",
+    "No active linked pull request. PR checks unavailable.",
   );
   expect(card.get(".chat-card__title a").attributes("href")).toBe(chat.url);
   expect(card.get(".chat-card__subtitle").text()).toBe("Activity unavailable");

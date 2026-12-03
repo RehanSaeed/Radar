@@ -22,6 +22,50 @@ test("GitHub refresh selection uses GitHub URLs", () => {
     );
 });
 
+test("recovery prioritizes unread and stale PRs without starving healthy PRs on repeated failures", () => {
+    const now = Date.parse("2026-01-01T12:00:00Z");
+    const project = {
+        organization: "example",
+        project: "project",
+        repository: "repo",
+        prs: [{ id: 1 }, { id: 2 }, { id: 3 }],
+    };
+    const urls = project.prs.map((pr) => prUrl(project, pr.id));
+    const previous = {
+        rows: [
+            {
+                url: urls[0],
+                observedAt: new Date(now - 3600000).toISOString(),
+            },
+            {
+                url: urls[1],
+                lastAttemptedAt: new Date(now - 600000).toISOString(),
+                stale: true,
+            },
+            {
+                url: urls[2],
+                observedAt: new Date(now - 7200000).toISOString(),
+                lastAttemptedAt: new Date(now - 300000).toISOString(),
+                stale: true,
+            },
+        ],
+    };
+    assert.deepEqual(
+        [...refreshProjectSelection([project], previous, false, now).urls],
+        [urls[1]],
+    );
+    previous.rows[1].lastAttemptedAt = new Date(now).toISOString();
+    assert.deepEqual(
+        [...refreshProjectSelection([project], previous, false, now).urls],
+        [urls[2]],
+    );
+    previous.rows[2].lastAttemptedAt = new Date(now).toISOString();
+    assert.deepEqual(
+        [...refreshProjectSelection([project], previous, false, now).urls],
+        [urls[0]],
+    );
+});
+
 test("same-organization calls are serialized and spaced across concurrent consumers", async () => {
     let time = 0,
         active = 0;
