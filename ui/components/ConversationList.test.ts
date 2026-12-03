@@ -325,10 +325,28 @@ it("restores collapsed chats and projects after remount and preserves them acros
     errors: [],
   };
   const first = mount(ConversationList, { ...provided(data), props });
+  expect(
+    first.get('[aria-label="Collapse Original"]').attributes("disabled"),
+  ).toBeDefined();
   await flushPromises();
+  const projectToggle = first.get('[aria-label="Collapse Original"]');
+  const chatToggle = first.get('[aria-label="Collapse ' + chat.name + '"]');
+  expect(projectToggle.attributes("disabled")).toBeUndefined();
+  expect(projectToggle.get("svg").attributes("aria-hidden")).toBe("true");
+  expect(projectToggle.get("path").attributes("d")).toBe(
+    chatToggle.get("path").attributes("d"),
+  );
   await first.get('[aria-label="Collapse ' + chat.name + '"]').trigger("click");
   await first.get('[aria-label="Collapse Original"]').trigger("click");
   await flushPromises();
+  expect(
+    first.get('[aria-label="Expand Original"]').get("path").attributes("d"),
+  ).toBe(
+    first
+      .get('[aria-label="Expand ' + chat.name + '"]')
+      .get("path")
+      .attributes("d"),
+  );
   expect(saved).toEqual({
     chats: [chat.id || chat.url],
     projects: ["project"],

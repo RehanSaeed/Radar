@@ -460,6 +460,10 @@ the full-grid/empty-grid phases. It does not sample CSS through the page's mocke
 timer clock. Set `RADAR_MOTION_FRAMES` to an external artifact directory when
 running `npm run test:browser` to retain the indicator-only PNG samples.
 
+`DisclosureToggle` shares the borderless caret control between project headings
+and chat cards. The compiled-provider browser check compares their resting and
+hover styles in light and dark modes and retains expansion persistence coverage.
+
 `ChatCard` owns conversation presentation, selected-PR identity and collapse
 requests to `ConversationList`. `PullRequestTabs` owns roving focus and keyboard
 navigation while emitting selection changes; stable tab IDs still identify the
