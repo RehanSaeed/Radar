@@ -137,7 +137,7 @@ const canPublish = computed(
 <style scoped>
 .pull-request-panel {
   container-type: inline-size;
-  --pull-request-badge-height: max(1.375rem, 1.125rem + 4px);
+  --pull-request-badge-height: 1.375rem;
 }
 .pull-request-panel__title {
   display: flex;
@@ -189,7 +189,7 @@ const canPublish = computed(
   flex: none;
   align-items: center;
   min-block-size: var(--pull-request-badge-height);
-  padding: 2px 0.625rem;
+  padding: 0.125rem 0.625rem;
   white-space: nowrap;
   border-radius: 0.75rem;
   background: #656565;
