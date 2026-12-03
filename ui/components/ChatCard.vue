@@ -372,7 +372,6 @@ const requestSummary = (button: HTMLButtonElement) => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
-  margin-block-start: var(--space-2);
   margin-inline-start: 2.25rem;
   font-size: var(--card-detail-size);
   line-height: var(--card-line-height);

@@ -1629,11 +1629,13 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const relatedBox = related.getBoundingClientRect();
         return {
           leftDifference: Math.abs(relatedBox.left - activityBox.left),
-          belowActivity: relatedBox.top >= activityBox.bottom,
+          activityGap: relatedBox.top - activityBox.bottom,
         };
       });
       assert.ok(relatedPosition.leftDifference < 1);
-      assert.equal(relatedPosition.belowActivity, true);
+      assert.ok(
+        relatedPosition.activityGap >= 0 && relatedPosition.activityGap <= 8,
+      );
       assert.equal(
         await relatedLink.evaluate(
           (element) => getComputedStyle(element).textDecorationLine,
