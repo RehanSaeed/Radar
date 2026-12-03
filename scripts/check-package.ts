@@ -1026,7 +1026,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           0,
         );
         await page
-          .getByText("No linked pull request. PR checks unavailable.")
+          .getByText("No active linked pull request. PR checks unavailable.")
           .first()
           .waitFor();
         assert.equal(
@@ -1128,7 +1128,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           });
         assert.equal(
           await page
-            .getByText("No linked pull request. PR checks unavailable.")
+            .getByText("No active linked pull request. PR checks unavailable.")
             .count(),
           1,
         );
@@ -1407,7 +1407,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             });
         assert.equal(
           await page
-            .getByText("No linked pull request. PR checks unavailable.")
+            .getByText("No active linked pull request. PR checks unavailable.")
             .count(),
           1,
         );
@@ -1516,6 +1516,57 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     };
     const browser = await chromium.launch();
     try {
+      const recoveryPage = await browser.newPage();
+      try {
+        let recovered = false;
+        const recoverySnapshot = () => ({
+          ...syntheticSnapshot,
+          rows: [
+            syntheticSnapshot.rows[0],
+            {
+              ...syntheticSnapshot.rows[0],
+              id: 2,
+              url: "https://example.test/pr/2",
+              title: recovered
+                ? "Confirmed completed work"
+                : "Unable to read PR",
+              status: recovered ? "Completed" : "Unavailable",
+              stale: !recovered,
+              observedAt: recovered ? new Date().toISOString() : undefined,
+              lastAttemptedAt: "2026-01-01T09:00:00Z",
+              refreshError: recovered
+                ? undefined
+                : "Azure DevOps MCP is unavailable; showing last-known data.",
+            },
+          ],
+        });
+        await recoveryPage.route("**/state", (route) =>
+          route.fulfill({ json: recoverySnapshot() }),
+        );
+        await recoveryPage.route("**/refresh*", (route) => {
+          recovered = true;
+          return route.fulfill({ json: recoverySnapshot() });
+        });
+        await recoveryPage.goto(opened.url);
+        const unreadTab = recoveryPage.getByRole("tab", {
+          name: /Unable to read PR/,
+        });
+        await unreadTab.click();
+        await recoveryPage
+          .getByText("Connection unavailable. Never successfully read.", {
+            exact: false,
+          })
+          .waitFor();
+        await recoveryPage.locator('nav button:not([role="switch"])').click();
+        await assertCount(recoveryPage.getByRole("tablist"), 0);
+        await assertCount(
+          recoveryPage.getByRole("link", { name: /Confirmed completed work/ }),
+          0,
+        );
+        await assertCount(recoveryPage.locator(".pull-request-panel"), 1);
+      } finally {
+        await recoveryPage.close();
+      }
       const masonryPage = await browser.newPage({
         viewport: { width: 1440, height: 900 },
       });
@@ -3580,7 +3631,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page.reload();
       const emptyCard = page.locator(".chat-card");
       await emptyCard
-        .getByText("No linked pull request. PR checks unavailable.")
+        .getByText("No active linked pull request. PR checks unavailable.")
         .waitFor();
       assert.equal(await emptyCard.locator(".readiness-ring").count(), 0);
       assert.equal(await emptyCard.locator('a[href="#pr-setup"]').count(), 0);

@@ -41,10 +41,17 @@ it("distinguishes a never-read disconnected PR from a previously observed stale 
       refreshError: "PR read failed",
     },
   });
-  expect(panel.text()).toContain("Last-known PR data. Last successful PR read:");
+  expect(panel.text()).toContain(
+    "Last-known PR data. Last successful PR read:",
+  );
   expect(panel.text()).not.toContain("Never successfully read");
   await panel.setProps({
-    row: { ...record, stale: false, observedAt: new Date().toISOString(), refreshError: undefined },
+    row: {
+      ...record,
+      stale: false,
+      observedAt: new Date().toISOString(),
+      refreshError: undefined,
+    },
   });
   expect(panel.text()).toContain("Last successful PR read:");
   expect(panel.text()).not.toContain("Last PR attempt:");

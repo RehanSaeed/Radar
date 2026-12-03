@@ -32,11 +32,19 @@ it("removes a newly completed PR from active tabs without deleting its recorded 
     await flushPromises();
     expect(app.findAll('[role="tab"]')).toHaveLength(2);
     await app.findAll('[role="tab"]')[1].trigger("click");
-    expect(app.get(".pull-request-panel").text()).toContain("Never successfully read.");
+    expect(app.get(".pull-request-panel").text()).toContain(
+      "Never successfully read.",
+    );
     data = snapshot({
       rows: [
         active,
-        { ...unread, title: "Finished work", status: "Completed", stale: false, observedAt: new Date().toISOString() },
+        {
+          ...unread,
+          title: "Finished work",
+          status: "Completed",
+          stale: false,
+          observedAt: new Date().toISOString(),
+        },
       ],
     });
     await app.get('nav button:not([role="switch"])').trigger("click");
@@ -45,11 +53,15 @@ it("removes a newly completed PR from active tabs without deleting its recorded 
     expect(app.get(".pull-request-panel").text()).toContain(active.title);
     expect(app.get(".chat-card").text()).not.toContain("Finished work");
     expect(data.rows).toHaveLength(2);
-    data = snapshot({ rows: data.rows.map((record) => ({ ...record, status: "Completed" })) });
+    data = snapshot({
+      rows: data.rows.map((record) => ({ ...record, status: "Completed" })),
+    });
     await app.get('nav button:not([role="switch"])').trigger("click");
     await flushPromises();
     expect(app.find(".pull-request-panel").exists()).toBe(false);
-    expect(app.get(".chat-card").text()).toContain("No active linked pull request.");
+    expect(app.get(".chat-card").text()).toContain(
+      "No active linked pull request.",
+    );
   } finally {
     app.unmount();
   }

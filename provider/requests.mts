@@ -94,8 +94,7 @@ export function refreshProjectSelection(
             : urls
                   .sort(
                       (a, b) =>
-                          Number(recovery.has(b)) -
-                              Number(recovery.has(a)) ||
+                          Number(recovery.has(b)) - Number(recovery.has(a)) ||
                           (attempts.get(a) || 0) - (attempts.get(b) || 0),
                   )
                   .slice(0, 1);
