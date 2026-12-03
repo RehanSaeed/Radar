@@ -3136,7 +3136,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await avatarPage
         .getByRole("button", { name: "Refresh now", exact: true })
         .click();
-      const avatar = avatarPage.locator(".person-avatar__image").first();
+      const avatar = avatarPage.locator(
+        '.person-avatar--review[title="Synthetic reviewer"] .person-avatar__image',
+      );
       await avatar.waitFor();
       await avatar.evaluate(async (element) => {
         if (!(element instanceof HTMLImageElement))
