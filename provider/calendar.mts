@@ -9,13 +9,11 @@ export function githubCalendar(
         | undefined,
     dates: Pick<Day, "date">[],
 ) {
-    if (!activity?.sources?.length) return null;
+    if (activity?.scope !== "account" || !activity.sources?.length) return null;
     const sources = [
         ...new Map(
             activity.sources.map((source) => [
-                source.login.toLowerCase() +
-                    "/" +
-                    source.organization.toLowerCase(),
+                source.login.toLowerCase(),
                 source,
             ]),
         ).values(),

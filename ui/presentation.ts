@@ -223,15 +223,13 @@ export const calendarTooltip = (
     for (const source of sources) {
       const count = source.days.find((value) => value.date === day.date)?.count;
       entries.push({
-        label: source.organization,
+        label: source.login,
         url: source.url,
         color: (count || 0) > 0 ? "green" : "gray",
         detail:
-          source.login +
-          " · " +
-          (count === undefined || count === null
+          count === undefined || count === null
             ? "Not returned"
-            : String(count) + " contributions"),
+            : String(count) + " contributions",
       });
     }
   } else {
@@ -273,7 +271,7 @@ export const calendarTooltip = (
     ],
     entries,
     note: sources
-      ? "Only returned Microsoft organization calendars are included. Missing or restricted history does not mean no activity."
+      ? "Contributions include all accessible organizations and repositories for each account, not just selected projects. Missing or restricted history does not mean no activity."
       : "Recorded PR events only, not a complete measure of work.",
   };
 };

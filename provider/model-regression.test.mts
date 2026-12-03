@@ -106,21 +106,21 @@ test("quarter-ring separators align on the axes without tapered angular gaps", (
     }
     assert.equal(readinessArcs({ green: 1 })[0].separator, null);
 });
-test("GitHub activity deduplicates account/organization sources and distinguishes unavailable dates", () => {
+test("GitHub activity deduplicates account sources and distinguishes unavailable dates", () => {
     const source = {
         login: "account",
-        organization: "microsoft",
         url: "https://github.com/example",
         days: [{ date: "2026-11-26", count: 4 }],
     };
     const calendar = githubCalendar(
         {
+            scope: "account",
             sources: [
                 source,
                 source,
                 {
                     ...source,
-                    organization: "Azure",
+                    login: "other-account",
                     days: [{ date: "2026-11-26", count: 2 }],
                 },
             ],
@@ -133,14 +133,17 @@ test("GitHub activity deduplicates account/organization sources and distinguishe
         [null, 6],
     );
     assert.equal(githubCalendar(null, []), null);
+    assert.equal(githubCalendar({ sources: [source] }, []), null);
     assert.equal(
-        githubCalendar({ sources: [source], stale: true }, [])?.partial,
+        githubCalendar({ scope: "account", sources: [source], stale: true }, [])
+            ?.partial,
         true,
     );
     assert.throws(
         () =>
             githubCalendar(
                 {
+                    scope: "account",
                     sources: [
                         {
                             ...source,

@@ -1,3 +1,15 @@
+<template>
+  <ActionButton
+    v-if="humanReviewAvailable(row)"
+    :id="cardId + '-human-review'"
+    class="review-request-button"
+    :label="'Ask agent to request human review for PR #' + row.id"
+    kind="reviewers"
+    :reason="reason"
+    :tip="tip"
+    @activate="activate"
+  />
+</template>
 <script setup lang="ts">
 import { computed } from "vue";
 import { humanReviewAvailable } from "../../provider/review-request.mjs";
@@ -41,7 +53,7 @@ const tip = computed<Tooltip>(() => ({
     ],
     [
       "Request",
-      reason.value || "Use WorkIQ to identify a suitable person",
+      reason.value || "Use verified ownership or team information",
       reason.value ? "amber" : "green",
     ],
   ],
@@ -51,15 +63,3 @@ const activate = (button: HTMLButtonElement) => {
   if (owner.value) actions.requestHumanReview(props.row, owner.value, button);
 };
 </script>
-<template>
-  <ActionButton
-    v-if="humanReviewAvailable(row)"
-    :id="cardId + '-human-review'"
-    class="review-request-button"
-    :label="'Ask agent to request human review for PR #' + row.id"
-    kind="reviewers"
-    :reason="reason"
-    :tip="tip"
-    @activate="activate"
-  />
-</template>

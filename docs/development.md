@@ -63,7 +63,9 @@ transferred between users or artifact workspaces.
 2. Ask Copilot to open the `radar` canvas with `dashboardId` set
    to `default`, discover your coordination groups, and configure the
    sources you want to monitor.
-3. Optional GitHub contribution calendars use your own GitHub CLI accounts.
+3. Optional GitHub contribution calendars use your own GitHub CLI accounts and
+   include accessible contributions across all organizations and repositories,
+   not only selected projects.
    Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
 
@@ -245,11 +247,11 @@ Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
 cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.
 
 For active PRs, the reviewer signal tile offers a confirmed request to the
-verified owning chat. The agent is instructed to use WorkIQ MCP to identify an
-appropriate person from verified team or ownership context, then verify the
-current PR, provider account and request permissions before asking the PR
+verified owning chat. The agent is instructed to identify an appropriate person
+from verified team or ownership context using available, authorized sources, then
+verify the current PR, provider account and request permissions before asking the PR
 provider to request the review. The provider may notify the person. The agent
-must stop rather than guess if WorkIQ, identity or permissions cannot be
+must stop rather than guess if identity, ownership or permissions cannot be
 verified; uncertain delivery is not retried automatically. Radar itself does
 not identify people or write review requests.
 

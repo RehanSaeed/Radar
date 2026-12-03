@@ -33,10 +33,10 @@
         </p>
       </template>
     </div>
-    <h3>GitHub · Microsoft organizations</h3>
+    <h3>GitHub · All contributions</h3>
     <div
       class="project-activity__calendar"
-      aria-label="Microsoft GitHub contributions calendar"
+      aria-label="GitHub contributions calendar"
     >
       <ActivityCalendar
         v-if="github"

@@ -205,33 +205,27 @@ try {
     );
   const activity = z
     .object({
-      sources: z.array(z.object({ organization: z.string() })),
+      sources: z.array(z.object({ login: z.string() })),
     })
     .parse(
       await github.readGithubActivity({}, (text) =>
         Promise.resolve(
-          text.includes("organization(login:")
+          text.includes("contributionsCollection")
             ? {
-                org0: {
-                  id: "org",
-                  login: "synthetic",
-                  url: "https://example.test/org",
-                },
-              }
-            : {
                 viewer: {
                   login: "synthetic",
                   url: "https://example.test/user",
-                  org0: {
+                  contributionsCollection: {
                     restrictedContributionsCount: 0,
                     contributionCalendar: { weeks: [] },
                   },
                 },
-              },
+              }
+            : {},
         ),
       ),
     );
-  assert.equal(activity.sources[0]?.organization, "synthetic");
+  assert.equal(activity.sources[0]?.login, "synthetic");
   const avatars = z
     .object({
       readAvatarThreads: z.custom<
@@ -1430,7 +1424,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           .waitFor();
         await page
           .locator("dialog")
-          .getByText(/WorkIQ MCP/)
+          .getByText(/verified ownership or team information/)
           .first()
           .waitFor();
         await page
@@ -1441,7 +1435,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await page.getByText("Request text").click();
         await page.getByText(/Do not guess/).waitFor();
         await page.getByRole("button", { name: "Send request" }).click();
-        await page.getByText(/agent has been asked to use WorkIQ/).waitFor();
+        await page
+          .getByText(/agent has been asked to identify a suitable reviewer/)
+          .waitFor();
         await page.getByRole("button", { name: "Close", exact: true }).click();
         const messages = Reflect.get(globalThis, "__radarPackageMessages") as {
           session_id: string;
@@ -1450,7 +1446,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const reviewMessage = messages.at(-1);
         assert.ok(reviewMessage);
         assert.equal(reviewMessage.session_id, "chat");
-        assert.match(reviewMessage.message, /WorkIQ MCP/);
+        assert.match(reviewMessage.message, /available, authorized sources/);
       } finally {
         await browser.close();
       }
@@ -1829,9 +1825,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await githubGate;
         await route.fulfill({
           json: {
+            scope: "account",
             sources: [
               {
-                organization: "synthetic",
                 login: "synthetic",
                 url: "https://example.test/org",
                 days: [{ date: "2026-01-01", count: 1 }],
@@ -1914,7 +1910,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const beforeContributions = await assertActivityGeometry();
       releaseGithub();
       await lifecyclePage
-        .getByLabel("Microsoft GitHub contributions calendar", { exact: true })
+        .getByLabel("GitHub contributions calendar", { exact: true })
         .locator(".activity-calendar")
         .waitFor();
       const afterContributions = await assertActivityGeometry();
