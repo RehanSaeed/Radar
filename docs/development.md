@@ -320,6 +320,15 @@ allowlist rather than copying a session or workspace recursively.
 
 Use Node.js 22.18 or later. From the repository root:
 
+The `cross-spawn` override uses the immutable upstream 7.1.0 release source
+archive, with its SHA-512 recorded in the lockfile. The registries currently do
+not serve that release, while 7.0.6 remains affected by
+[GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+Do not downgrade it to make installation succeed. Once the patched package is
+available from npm, regenerate the lockfile with npm and verify a cold-cache
+installation before switching back. CI requires a separate uncached install;
+cached quality and runtime jobs alone do not prove package availability.
+
 ```powershell
 npm ci
 npm run typecheck

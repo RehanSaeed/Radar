@@ -45,11 +45,34 @@ test("CI preserves validation for every push, PR and manual dispatch", async () 
   );
   assert.match(
     workflow,
-    / {2}test:\r?\n {4}if: always\(\)\r?\n {4}needs: \[quality, package\]/,
-    "The stable test check must require both validation jobs even on failure",
+    / {2}test:\r?\n {4}if: always\(\)\r?\n {4}needs: \[clean-install, quality, package\]/,
+    "The stable test check must require every validation job even on failure",
   );
+  assert.ok(workflow.includes('test "$CLEAN_INSTALL_RESULT" = success'));
   assert.ok(workflow.includes('test "$QUALITY_RESULT" = success'));
   assert.ok(workflow.includes('test "$PACKAGE_RESULT" = success'));
+});
+
+test("CI verifies dependency availability without a restored npm cache", async () => {
+  const workflow = await readFile(
+    new URL("../.github/workflows/tests.yml", import.meta.url),
+    "utf8",
+  );
+  const cleanInstall = workflow
+    .split("  clean-install:")[1]
+    ?.split("  quality:")[0];
+  assert.ok(cleanInstall, "A dedicated clean-install job must exist");
+  assert.ok(cleanInstall.includes("actions/setup-node@v4"));
+  assert.ok(
+    cleanInstall.includes(
+      'npm ci --cache "$RUNNER_TEMP/radar-npm-clean-cache" --prefer-online',
+    ),
+    "The install must download and integrity-check the locked artifacts",
+  );
+  assert.doesNotMatch(
+    cleanInstall,
+    /cache: npm|actions\/cache|--prefer-offline/,
+  );
 });
 
 test("distribution and releases still depend on successful main push validation", async () => {
