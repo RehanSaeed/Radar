@@ -32,3 +32,68 @@ it("supports tablist semantics and keyboard selection with focus restoration", a
   expect(tabs.emitted("select")?.[0]).toEqual([second.url]);
   expect(document.activeElement).toBe(secondTab.element);
 });
+
+it("uses PR lifecycle status rather than readiness for the dot and accessible name", async () => {
+  const github = {
+    provider: "github",
+    account: "selected",
+    organization: "synthetic",
+    project: "repo",
+    repository: "repo",
+  };
+  const records = [
+    row(),
+    row({ id: 2, url: "https://example.test/pr/2", status: "Draft" }),
+    row({
+      id: 3,
+      url: "https://example.test/pr/3",
+      status: "Active",
+      scope: github,
+    }),
+    row({
+      id: 4,
+      url: "https://example.test/pr/4",
+      status: "Completed",
+      scope: github,
+    }),
+    row({
+      id: 5,
+      url: "https://example.test/pr/5",
+      status: "Abandoned",
+      scope: github,
+    }),
+    row({ id: 6, url: "https://example.test/pr/6", status: "Unknown" }),
+  ];
+  const tabs = mount(PullRequestTabs, {
+    props: {
+      rows: records,
+      selected: records[0].url,
+      cardId: "card",
+      chatName: "Synthetic chat",
+    },
+  });
+  const buttons = tabs.findAll('[role="tab"]');
+  for (const [index, [label, tone]] of [
+    ["Active", "active"],
+    ["Draft", "neutral"],
+    ["Open", "active"],
+    ["Merged", "completed"],
+    ["Closed", "abandoned"],
+    ["Unavailable", "neutral"],
+  ].entries()) {
+    expect(buttons[index].attributes("aria-label")).toContain(label);
+    expect(buttons[index].classes()).toContain(
+      `pull-request-tabs__tab--${tone}`,
+    );
+  }
+  expect(buttons[0].classes()).not.toContain("radar-status--red");
+  expect(buttons[2].classes()).toContain("pull-request-tabs__tab--github");
+
+  await tabs.setProps({
+    rows: [row({ status: "Draft", url: records[0].url })],
+  });
+  expect(tabs.get('[role="tab"]').attributes("aria-label")).toContain("Draft");
+  expect(tabs.get('[role="tab"]').classes()).toContain(
+    "pull-request-tabs__tab--neutral",
+  );
+});

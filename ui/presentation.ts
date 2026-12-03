@@ -1,4 +1,8 @@
-import { visibleColumns, workTypePresentation } from "../provider/model.mjs";
+import {
+  prPresentation,
+  visibleColumns,
+  workTypePresentation,
+} from "../provider/model.mjs";
 import type {
   Color,
   Column,
@@ -13,6 +17,20 @@ import type {
 export const colors: Color[] = ["green", "amber", "red", "gray"];
 export const prTabId = (cardId: string, url: string) =>
   cardId + "-pr-" + encodeURIComponent(url);
+export const prStatusLabel = (row: Row) => {
+  const presentation = prPresentation(row.status, row.mergeStatus);
+  if (row.scope?.provider !== "github") return presentation.label;
+  switch (presentation.tone) {
+    case "active":
+      return "Open";
+    case "completed":
+      return "Merged";
+    case "abandoned":
+      return "Closed";
+    default:
+      return presentation.label;
+  }
+};
 export const formatWork = (value: number) =>
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 export const statusClass = (color?: string) =>
