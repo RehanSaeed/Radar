@@ -63,7 +63,9 @@ transferred between users or artifact workspaces.
 2. Ask Copilot to open the `radar` canvas with `dashboardId` set
    to `default`, discover your coordination groups, and configure the
    sources you want to monitor.
-3. Optional GitHub contribution calendars use your own GitHub CLI accounts.
+3. Optional GitHub contribution calendars use your own GitHub CLI accounts and
+   include accessible contributions across all organizations and repositories,
+   not only selected projects.
    Avatar downloads can use your own Azure CLI sign-in, with a browser
    authentication fallback.
 

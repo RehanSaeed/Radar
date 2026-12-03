@@ -205,33 +205,27 @@ try {
     );
   const activity = z
     .object({
-      sources: z.array(z.object({ organization: z.string() })),
+      sources: z.array(z.object({ login: z.string() })),
     })
     .parse(
       await github.readGithubActivity({}, (text) =>
         Promise.resolve(
-          text.includes("organization(login:")
+          text.includes("contributionsCollection")
             ? {
-                org0: {
-                  id: "org",
-                  login: "synthetic",
-                  url: "https://example.test/org",
-                },
-              }
-            : {
                 viewer: {
                   login: "synthetic",
                   url: "https://example.test/user",
-                  org0: {
+                  contributionsCollection: {
                     restrictedContributionsCount: 0,
                     contributionCalendar: { weeks: [] },
                   },
                 },
-              },
+              }
+            : {},
         ),
       ),
     );
-  assert.equal(activity.sources[0]?.organization, "synthetic");
+  assert.equal(activity.sources[0]?.login, "synthetic");
   const avatars = z
     .object({
       readAvatarThreads: z.custom<
@@ -1829,9 +1823,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await githubGate;
         await route.fulfill({
           json: {
+            scope: "account",
             sources: [
               {
-                organization: "synthetic",
                 login: "synthetic",
                 url: "https://example.test/org",
                 days: [{ date: "2026-01-01", count: 1 }],
@@ -1914,7 +1908,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const beforeContributions = await assertActivityGeometry();
       releaseGithub();
       await lifecyclePage
-        .getByLabel("Microsoft GitHub contributions calendar", { exact: true })
+        .getByLabel("GitHub contributions calendar", { exact: true })
         .locator(".activity-calendar")
         .waitFor();
       const afterContributions = await assertActivityGeometry();
