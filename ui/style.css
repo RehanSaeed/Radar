@@ -50,7 +50,6 @@ body {
 }
 main {
   padding: var(--space-6);
-  max-inline-size: 90rem;
   margin: auto;
 }
 header {

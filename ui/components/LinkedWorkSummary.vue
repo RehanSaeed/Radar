@@ -25,28 +25,36 @@
         </div>
       </section>
       <WorkMosaic v-if="grouped.other.length" :items="grouped.other" />
-      <div class="linked-work-summary__totals" :title="summary">
-        <span v-if="grouped.groups.length">{{ totalsLabel }}</span>
+      <div
+        v-if="estimableItems.length"
+        class="linked-work-summary__totals"
+        :title="summary"
+      >
+        <span v-if="estimateGroups.groups.length">{{ totalsLabel }}</span>
         <span class="linked-work-summary__values"
           ><strong class="linked-work-summary__value">{{ remaining }}</strong
           ><span>(remaining)</span><span>/</span
           ><strong class="linked-work-summary__value">{{ original }}</strong
           ><span>(total)</span></span
         >
-        <ProgressMark :items="grouped.estimateItems" inline /><EstimateButton
+        <ProgressMark
+          :items="estimateGroups.estimateItems"
+          inline
+        /><EstimateButton
           :chat="chat"
-          :items="items"
+          :items="estimableItems"
           :card-id="cardId"
         />
       </div>
     </template>
     <div v-else class="linked-work-summary__empty">
-      <small>{{ emptyLabel || "No directly linked work items" }}</small>
+      <small>No directly linked work items</small>
     </div>
   </div>
 </template>
 <script setup lang="ts">
 import { computed } from "vue";
+import { isEstimableWorkItem } from "../../provider/estimates.mjs";
 import { remainingWorkTotal, storyTaskGroups } from "../../provider/model.mjs";
 import type { Chat, WorkItem } from "../contracts";
 import { formatWork } from "../presentation";
@@ -57,19 +65,21 @@ const props = defineProps<{
   chat: Chat;
   /** Stable card identity used by the estimate action and focus return. */
   cardId: string;
-  /** Explains unavailable provider link evidence instead of asserting no links. */
-  emptyLabel?: string;
 }>();
 const grouped = computed(() => storyTaskGroups(props.items));
-const total = computed(() => remainingWorkTotal(grouped.value.estimateItems));
+const estimableItems = computed(() => props.items.filter(isEstimableWorkItem));
+const estimateGroups = computed(() => storyTaskGroups(estimableItems.value));
+const total = computed(() =>
+  remainingWorkTotal(estimateGroups.value.estimateItems),
+);
 const totalsLabel = computed(() =>
-  grouped.value.other.length
+  estimateGroups.value.other.length
     ? "Task and other work estimates"
     : "Task estimates",
 );
 const summary = computed(
   () =>
-    `${String(props.items.length)} work items · project work units${total.value.unknown || total.value.originalUnknown ? " · partial estimates" : ""}. Parent stories with linked tasks are excluded from totals. ≥ indicates a partial total; ? means no estimate was returned. Missing estimates are never counted as zero.`,
+    `${String(estimableItems.value.length)} work items · project work units${total.value.unknown || total.value.originalUnknown ? " · partial estimates" : ""}. Parent stories with linked tasks are excluded from totals. ≥ indicates a partial total; ? means no estimate was returned. Missing estimates are never counted as zero.`,
 );
 const remaining = computed(() =>
   total.value.estimated

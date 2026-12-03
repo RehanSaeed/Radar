@@ -420,6 +420,16 @@ test("keeps last-known Azure DevOps data without raw tool errors when its MCP is
                 url: "https://example.test/wi/8",
                 scope: { organization: "other", project: "project" },
             },
+            {
+                id: 9,
+                url: "https://github.com/example/project/issues/9",
+                scope: {
+                    provider: "github",
+                    organization: "example",
+                    project: "project",
+                    repository: "project",
+                },
+            },
         ],
         errors: [],
         updatedAt: null,

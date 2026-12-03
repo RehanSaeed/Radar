@@ -69,7 +69,7 @@ export type GithubPullRequest = ReturnType<typeof parseGithubPullRequest> & {
 };
 /** Account-verified wrapper around the GitHub MCP read tools. */
 export type GithubApi = (
-    toolName: "get_me" | "pull_request_read",
+    toolName: "get_me" | "pull_request_read" | "issue_read",
     args: Record<string, unknown>,
 ) => Promise<unknown>;
 export type GithubSessionPr = {
@@ -265,16 +265,24 @@ export function githubSessionPrs(
     return [...prs.values()];
 }
 
-export async function createGithubReader(
+export async function createGithubApi(
     source: GithubPrSource,
     options: GithubReaderOptions,
-): Promise<(id: number) => Promise<GithubPullRequest>> {
+): Promise<GithubApi> {
     const clients = options.clients || new Map<string, Promise<GithubApi>>();
     const key = source.account.toLowerCase();
     if (!clients.has(key))
         clients.set(key, createGithubClient(source, options));
     const api = await clients.get(key);
     if (!api) throw new Error("Unable to create the selected GitHub client.");
+    return api;
+}
+
+export async function createGithubReader(
+    source: GithubPrSource,
+    options: GithubReaderOptions,
+): Promise<(id: number) => Promise<GithubPullRequest>> {
+    const api = await createGithubApi(source, options);
     return async (id) => {
         let pr: GithubPullRequest;
         try {

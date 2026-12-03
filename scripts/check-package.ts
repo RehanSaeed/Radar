@@ -443,9 +443,7 @@ try {
       {
         id: 1,
         title: "Synthetic change",
-        url: preview
-          ? "https://github.com/synthetic/repo/pull/42"
-          : "https://dev.azure.com/feedback/project/_git/repo/pullrequest/1",
+        url: "https://dev.azure.com/feedback/project/_git/repo/pullrequest/1",
         status: "Active",
         mergeStatus: preview ? "succeeded" : "conflicts",
         head: "a".repeat(40),
@@ -456,16 +454,6 @@ try {
           repository: "repo",
         },
         sessions: [chat, recreatedChat],
-        ...(preview
-          ? {
-              scope: {
-                provider: "github",
-                organization: "synthetic",
-                project: "repo",
-                repository: "repo",
-              },
-            }
-          : {}),
         workItemIds: preview ? [1, 2, 3] : [1],
         commentAuthors: commentAuthors(
           {},
@@ -535,7 +523,7 @@ try {
                 repository: "repo",
               },
               sessions: [githubChat],
-              workItemIds: [],
+              workItemIds: [17],
               evidence: { reviewers: [], reviewRequestsKnown: true },
               checks: Object.fromEntries(
                 columns.map(([key]) => [
@@ -606,6 +594,21 @@ try {
       ),
       ...(preview
         ? [
+            {
+              id: 17,
+              title:
+                "Synthetic linked GitHub issue with a long title that needs truncation",
+              type: "Issue",
+              state: "open",
+              url: "https://github.com/synthetic/repo/issues/17",
+              scope: {
+                provider: "github",
+                account: "selected",
+                organization: "synthetic",
+                project: "repo",
+                repository: "repo",
+              },
+            },
             workItemRecord(
               {
                 id: 2,
@@ -656,6 +659,11 @@ try {
                 name: "Synthetic unlinked chat",
                 url: "ghapp://session/unlinked",
               },
+              ...Array.from({ length: 4 }, (_, index) => ({
+                id: `masonry-preview-${String(index)}`,
+                name: `Synthetic layout chat ${String(index + 1)}`,
+                url: `ghapp://session/masonry-preview-${String(index)}`,
+              })),
             ]
           : [chat, recreatedChat],
       },
@@ -669,7 +677,7 @@ try {
       chats: [],
     });
     const feedbackRow = syntheticSnapshot.rows[0];
-    if (!("commentAuthors" in feedbackRow))
+    if (!feedbackRow.commentAuthors)
       throw new Error(
         "The synthetic feedback preview requires comment evidence.",
       );
@@ -733,7 +741,7 @@ const denied = async () => { throw new Error("Synthetic package: account operati
 const preview = ${JSON.stringify(preview)};
 globalThis.__radarPackageMessages = [];
 let syntheticDraft = true;
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(serverName === "github" ? [{name:"update_pull_request",inputSchema:{properties:{draft:{type:"boolean"}}}},{name:"merge_pull_request",inputSchema:{properties:{expectedHeadSha:{type:"string"},merge_method:{enum:["merge","squash","rebase"]}}}}] : []), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "issue_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(serverName === "github" ? [{name:"update_pull_request",inputSchema:{properties:{draft:{type:"boolean"}}}},{name:"merge_pull_request",inputSchema:{properties:{expectedHeadSha:{type:"string"},merge_method:{enum:["merge","squash","rebase"]}}}}] : []), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (serverName === "azure-devops" && args.orgName === "feedback") {
     if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
     if (args.project === "22222222-2222-4222-8222-222222222222" && args.repositoryId === "11111111-1111-4111-8111-111111111111" && args.pullRequestId === 1) {
@@ -747,19 +755,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   }
   if (serverName === "github") {
     const mock = globalThis.__radarGithubMock;
+    if (toolName === "issue_read" && args.owner === "synthetic" && args.repo === "repo" && args.issue_number === 17) return {structuredContent:{issue:{number:17,html_url:"https://github.com/synthetic/repo/issues/17",title:"Synthetic linked GitHub issue with a long title that needs truncation",state:"open",closed_by_pull_requests:{total_count:1,references:[{url:"https://github.com/synthetic/repo/pull/42"}]}}}};
     if (args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
       if (toolName === "update_pull_request" && args.draft === false) { mock.draft = false; return {structuredContent:{ok:true}}; }
       if (toolName === "merge_pull_request" && args.expectedHeadSha === "a".repeat(40) && args.merge_method === "merge") { mock.merged = true; return {structuredContent:{merged:true}}; }
     }
     if (preview) {
       if (toolName === "get_me") return {structuredContent:{login:"selected"}};
-      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:[],body:"Synthetic PR description",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
+      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:[],body:"Fixes #17",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
       if (toolName === "request_copilot_review" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) { mock.calls++; return {structuredContent:{status:"submitted"}}; }
       return denied();
     }
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
     if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
-      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Synthetic PR description",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
+      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Fixes #17",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
       if (args.method === "get_status") return {structuredContent:{sha:"a".repeat(40),state:"pending",total_count:0,statuses:[]}};
       if (args.method === "get_check_runs") return {structuredContent:{total_count:2,check_runs:[{id:1,name:"Synthetic build",status:"completed",conclusion:"success"},{id:2,name:"Synthetic failed job",status:"completed",conclusion:"failure",html_url:"https://github.com/synthetic/repo/actions/runs/10/job/2"}]}};
       if (args.method === "get_reviews") return {structuredContent:[{user:{login:"synthetic-reviewer"},state:"APPROVED",commit_id:"a".repeat(40)}]};
@@ -1279,19 +1288,109 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .getAttribute("href"),
           "https://github.com/synthetic/repo/actions/runs/10/job/2",
         );
-        await page
-          .getByText("GitHub issues aren't available for this connector.", {
-            exact: true,
-          })
-          .waitFor();
+        const githubCard = page
+          .locator(".chat-card")
+          .filter({ hasText: "Synthetic GitHub PR" });
+        const issueLink = githubCard.locator(
+          'a[href="https://github.com/synthetic/repo/issues/17"]',
+        );
+        assert.equal(await issueLink.count(), 1);
         assert.equal(
-          await page
-            .locator(".chat-card__pr-divider + .linked-work-summary")
-            .getByText("GitHub issues aren't available for this connector.", {
-              exact: true,
-            })
+          await githubCard
+            .getByText("GitHub issue links may be incomplete", { exact: false })
             .count(),
+          0,
+        );
+        assert.match(
+          (await issueLink.innerText()).replace(/\s+/g, " ").trim(),
+          /^#17 · Synthetic linked GitHub issue with a long title that needs truncation$/,
+        );
+        assert.equal(
+          await issueLink.locator("svg.work-link__work-icon").count(),
           1,
+        );
+        assert.deepEqual(
+          await issueLink.locator(".work-link__title").evaluate((element) => ({
+            ellipsis: getComputedStyle(element).textOverflow,
+            clipped: element.scrollWidth > element.clientWidth,
+          })),
+          { ellipsis: "ellipsis", clipped: true },
+        );
+        const titleWidth = await issueLink
+          .locator(".work-link__title")
+          .evaluate((element) => {
+            const context = document.createElement("canvas").getContext("2d");
+            if (!context) throw new Error("Missing canvas context");
+            context.font = getComputedStyle(element).font;
+            return (
+              element.getBoundingClientRect().width /
+              context.measureText("0").width
+            );
+          });
+        assert.ok(
+          titleWidth >= 25,
+          "GitHub issue titles show at least 25 characters when space permits",
+        );
+        for (const [scheme, open, closed] of [
+          ["light", "rgb(26, 127, 55)", "rgb(130, 80, 223)"],
+          ["dark", "rgb(63, 185, 80)", "rgb(163, 113, 247)"],
+        ] as const) {
+          await page.emulateMedia({ colorScheme: scheme });
+          const palette = await issueLink.evaluate((element) => {
+            const icon = element.querySelector(".work-link__work-icon");
+            const outline = element.querySelector(".work-link__type-outline");
+            if (!icon || !outline)
+              throw new Error("Missing GitHub issue icon or outline");
+            const openColor = getComputedStyle(icon).color;
+            const openStroke = getComputedStyle(outline).stroke;
+            element.classList.replace(
+              "work-link--github-open",
+              "work-link--github-closed",
+            );
+            const closedColor = getComputedStyle(icon).color;
+            const closedStroke = getComputedStyle(outline).stroke;
+            element.classList.replace(
+              "work-link--github-closed",
+              "work-link--github-open",
+            );
+            return { openColor, openStroke, closedColor, closedStroke };
+          });
+          assert.deepEqual(palette, {
+            openColor: open,
+            openStroke: open,
+            closedColor: closed,
+            closedStroke: closed,
+          });
+        }
+        await page.emulateMedia({ colorScheme: "light" });
+        await page.setViewportSize({ width: 320, height: 900 });
+        const narrowIssue = await issueLink.evaluate((element) => {
+          const title = element.querySelector(".work-link__title");
+          if (!title) throw new Error("Missing GitHub issue title");
+          const box = element.getBoundingClientRect();
+          return {
+            clipped: title.scrollWidth > title.clientWidth,
+            left: box.left,
+            right: box.right,
+            viewport: window.innerWidth,
+          };
+        });
+        assert.ok(
+          narrowIssue.clipped,
+          "Long issue titles truncate on narrow screens",
+        );
+        assert.ok(
+          narrowIssue.left >= 0 && narrowIssue.right <= narrowIssue.viewport,
+          "The issue badge fits the narrow viewport",
+        );
+        await page.setViewportSize({ width: 1280, height: 720 });
+        assert.equal(
+          await githubCard.locator(".linked-work-summary__totals").count(),
+          0,
+        );
+        assert.equal(
+          await githubCard.getByLabel("Update estimates").count(),
+          0,
         );
         assert.equal(
           await page.getByText("Not read", { exact: true }).count(),
@@ -1421,6 +1520,312 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     };
     const browser = await chromium.launch();
     try {
+      const masonryPage = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+      });
+      try {
+        const chats = Array.from({ length: 13 }, (_, index) => ({
+          id: `masonry-${String(index)}`,
+          name: `Masonry chat ${String(index)}${index < 2 ? " paired: Preserve responsive dashboard expansion and review readiness" : ""}`,
+          url: `ghapp://session/masonry-${String(index)}`,
+        }));
+        await masonryPage.route("**/state", (route) =>
+          route.fulfill({
+            json: {
+              ...syntheticSnapshot,
+              rows: [0, 1].map((index) => ({
+                ...syntheticSnapshot.rows[0],
+                id: index + 1,
+                title:
+                  index === 0
+                    ? "Preserve expanded conversation cards across responsive dashboard layouts"
+                    : "Improve pull request readiness signals and keyboard navigation",
+                url: `https://dev.azure.com/feedback/project/_git/repo/pullrequest/${String(index + 1)}`,
+                sessions: [chats[index]],
+              })),
+              groups: [
+                {
+                  id: "masonry",
+                  name: "Synthetic masonry",
+                  kind: "Coordinator",
+                  chats: chats.slice(0, 12),
+                },
+                {
+                  id: "following",
+                  name: "Following project",
+                  kind: "Coordinator",
+                  chats: chats.slice(12),
+                },
+              ],
+            },
+          }),
+        );
+        await masonryPage.goto(opened.url);
+        await masonryPage
+          .getByRole("heading", { name: chats[12].name })
+          .waitFor();
+        const cards = masonryPage.locator(".conversation-list__cards").first();
+        const assertMasonry = async (columnCount: number) => {
+          await masonryPage.evaluate(
+            () =>
+              new Promise<void>((resolve) => {
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => {
+                    resolve();
+                  }),
+                );
+              }),
+          );
+          assert.equal(await cards.getAttribute("data-masonry-ready"), "");
+          const layout = await cards.evaluate((list) => {
+            const bounds = list.getBoundingClientRect();
+            return {
+              left: bounds.left,
+              right: bounds.right,
+              bottom: bounds.bottom,
+              gap:
+                Number.parseFloat(getComputedStyle(list).columnGap) *
+                (bounds.width / list.clientWidth),
+              scale: bounds.width / list.clientWidth,
+              cards: [...list.children].map((item) => {
+                const card = item.firstElementChild;
+                if (!card) throw new Error("Missing masonry card");
+                const rect = card.getBoundingClientRect();
+                return {
+                  x: rect.x,
+                  y: rect.y,
+                  right: rect.right,
+                  bottom: rect.bottom,
+                  fragments: card.getClientRects().length,
+                  itemFragments: item.getClientRects().length,
+                  name: card.querySelector("h4 a")?.textContent,
+                };
+              }),
+            };
+          });
+          const columns = new Map<number, typeof layout.cards>();
+          for (const card of layout.cards) {
+            assert.equal(card.fragments, 1, "Cards must not fragment");
+            assert.equal(card.itemFragments, 1, "List items must not fragment");
+            assert.ok(
+              card.x >= layout.left - 1 &&
+                card.right <= layout.right + 1 &&
+                card.bottom <= layout.bottom + 1,
+              "Cards must remain inside their project's columns",
+            );
+            const x = Math.round(card.x);
+            const column = columns.get(x) ?? [];
+            const previous = column.at(-1);
+            if (previous)
+              assert.ok(
+                card.y - previous.bottom >= layout.gap - 0.1 &&
+                  card.y - previous.bottom < layout.gap + layout.scale + 0.1,
+                "Each card must pack directly below its column predecessor without overlap or row-sized gaps",
+              );
+            column.push(card);
+            columns.set(x, column);
+          }
+          assert.equal(columns.size, columnCount);
+          assert.ok(
+            Math.abs(layout.cards[columnCount - 1].right - layout.right) <= 1,
+            "The first row must fill the group's width without an unused extra column",
+          );
+          if (columnCount > 1)
+            assert.ok(
+              layout.cards[0].right - layout.cards[0].x >=
+                640 * layout.scale - 1,
+              "Side-by-side cards must retain at least 40rem of width",
+            );
+          assert.deepEqual(
+            layout.cards.map((card) => card.name),
+            chats.slice(0, layout.cards.length).map((chat) => chat.name),
+            "DOM order must preserve the existing chat order",
+          );
+          assert.deepEqual(
+            layout.cards.map((card) => Math.round(card.x)),
+            layout.cards.map((_, index) =>
+              Math.round(layout.cards[index % columnCount].x),
+            ),
+            "Cards must fill each row left to right and wrap to the first column, regardless of preceding card heights",
+          );
+          assert.equal(
+            new Set(layout.cards.slice(0, columnCount).map((card) => card.y))
+              .size,
+            1,
+            "The first cards must fill the top row from left to right",
+          );
+          const following = await masonryPage
+            .getByRole("heading", {
+              name: "Following project 1 chat",
+              exact: true,
+            })
+            .boundingBox();
+          assert.ok(
+            following && following.y >= layout.bottom,
+            "The next project must remain below the entire masonry group",
+          );
+          assert.equal(
+            await masonryPage.evaluate(
+              () => document.documentElement.scrollWidth <= window.innerWidth,
+            ),
+            true,
+            "Masonry must not overflow the viewport",
+          );
+        };
+        await assertMasonry(2);
+        const firstToggle = cards.locator(".chat-card__collapse").first();
+        const firstCard = cards.locator(".chat-card").first();
+        const expanded = await firstCard.boundingBox();
+        await firstToggle.click();
+        assert.equal(await firstToggle.getAttribute("aria-expanded"), "false");
+        const collapsed = await firstCard.boundingBox();
+        assert.ok(expanded && collapsed && collapsed.height < expanded.height);
+        assert.equal(
+          await firstToggle.evaluate(
+            (button) => document.activeElement === button,
+          ),
+          true,
+          "Rebalancing must retain keyboard focus on the same control",
+        );
+        await assertMasonry(2);
+        await firstToggle.press("Enter");
+        assert.equal(await firstToggle.getAttribute("aria-expanded"), "true");
+        await assertMasonry(2);
+        const growth = await masonryPage.addStyleTag({
+          content:
+            ".conversation-list__group:first-child .conversation-list__item:first-child .chat-card__body { min-block-size: 2200px; }",
+        });
+        await assertMasonry(2);
+        const grown = await firstCard.boundingBox();
+        assert.ok(
+          grown && grown.height > 2200,
+          "Late content can exceed 2000px without overlapping cards",
+        );
+        await growth.evaluate((style) => {
+          if (!(style instanceof HTMLStyleElement))
+            throw new Error("Missing synthetic growth stylesheet");
+          style.remove();
+        });
+        await assertMasonry(2);
+        const projectSaved = masonryPage.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname === "/expansion" &&
+            response.request().method() === "POST",
+        );
+        await masonryPage
+          .getByRole("button", {
+            name: "Collapse Synthetic masonry",
+            exact: true,
+          })
+          .click();
+        await projectSaved;
+        await masonryPage.reload();
+        await masonryPage
+          .getByRole("button", {
+            name: "Expand Synthetic masonry",
+            exact: true,
+          })
+          .waitFor();
+        assert.equal(await cards.isVisible(), false);
+        await masonryPage
+          .getByRole("button", {
+            name: "Expand Synthetic masonry",
+            exact: true,
+          })
+          .click();
+        await assertMasonry(2);
+        await masonryPage
+          .getByRole("button", { name: "Collapse all", exact: true })
+          .click();
+        assert.equal(
+          await cards.locator(".chat-card__body:visible").count(),
+          0,
+        );
+        await assertMasonry(2);
+        await masonryPage
+          .getByRole("button", { name: "Expand all", exact: true })
+          .click();
+        assert.equal(
+          await cards.locator(".chat-card__body:visible").count(),
+          12,
+        );
+        await assertMasonry(2);
+        await masonryPage.getByRole("searchbox").fill("paired");
+        assert.equal(await cards.locator(".chat-card").count(), 2);
+        const pairedWidth = await cards.evaluate((list) => {
+          const first = list.firstElementChild;
+          if (!first) throw new Error("Missing paired card");
+          return {
+            available: list.getBoundingClientRect().width,
+            card: first.getBoundingClientRect().width,
+            gap: Number.parseFloat(getComputedStyle(list).columnGap),
+          };
+        });
+        assert.ok(
+          Math.abs(
+            pairedWidth.card * 2 + pairedWidth.gap - pairedWidth.available,
+          ) <= 1,
+          "Two-card groups must fill two equal columns",
+        );
+        await masonryPage.getByRole("searchbox").fill("Masonry chat 0");
+        assert.equal(await cards.locator(".chat-card").count(), 1);
+        assert.equal(
+          await cards.evaluate(
+            (list) =>
+              list.firstElementChild?.getBoundingClientRect().width ===
+              list.getBoundingClientRect().width,
+          ),
+          true,
+          "A single card must fill the group's available width",
+        );
+        await masonryPage.getByRole("searchbox").fill("");
+        for (const width of [
+          5120, 3840, 2560, 1920, 1440, 1364, 1363, 1024, 600, 320, 1440,
+        ]) {
+          await masonryPage.setViewportSize({ width, height: 900 });
+          const containerWidth = await cards.evaluate(
+            (list) => list.clientWidth,
+          );
+          await assertMasonry(
+            Math.max(1, Math.floor((containerWidth + 20) / 660)),
+          );
+          if (width >= 1364) {
+            const wrapping = await cards
+              .locator(".chat-card__heading > a, .pull-request-panel__link")
+              .evaluateAll((links) =>
+                links.map((link) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(link);
+                  return {
+                    text: link.textContent,
+                    lines: new Set(
+                      [...range.getClientRects()].map((rect) =>
+                        Math.round(rect.top),
+                      ),
+                    ).size,
+                  };
+                }),
+              );
+            for (const link of wrapping)
+              assert.ok(
+                link.lines <= 2,
+                `Desktop card titles must fit within two lines: ${link.text}`,
+              );
+          }
+        }
+        await masonryPage.emulateMedia({
+          colorScheme: "dark",
+          reducedMotion: "reduce",
+          forcedColors: "active",
+        });
+        await assertMasonry(2);
+        await masonryPage.evaluate(() => {
+          document.documentElement.style.zoom = "200%";
+        });
+        await assertMasonry(1);
+      } finally {
+        await masonryPage.close();
+      }
       const lifecyclePage = await browser.newPage();
       let releaseGithub = () => {};
       const githubGate = new Promise<void>((resolve) => {
@@ -1753,7 +2158,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await projectsLink
         .and(nav.locator('[aria-current="location"]'))
         .waitFor();
-      assert.equal(await projectsLink.getAttribute("aria-current"), "location");
       await page
         .locator("#chats")
         .getByRole("group", {
@@ -1768,10 +2172,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await workItemsLink
         .and(nav.locator('[aria-current="location"]'))
         .waitFor();
-      assert.equal(
-        await workItemsLink.getAttribute("aria-current"),
-        "location",
-      );
       assert.deepEqual(
         await page.evaluate(
           async (source) => {
@@ -1902,6 +2302,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       const mosaicBug = page.locator(".work-link--mosaic.work-link--bug");
       await mosaicBug.waitFor();
+      assert.match(
+        (await mosaicBug.getAttribute("aria-label")) || "",
+        /Synthetic work item/,
+      );
+      assert.deepEqual(
+        await mosaicBug.locator(".work-link__title").evaluate((element) => ({
+          ellipsis: getComputedStyle(element).textOverflow,
+          clipped: element.scrollWidth > element.clientWidth,
+        })),
+        { ellipsis: "ellipsis", clipped: true },
+      );
+      assert.ok(
+        (await mosaicBug
+          .locator(".work-link__title")
+          .evaluate((element) => element.getBoundingClientRect().width)) >= 60,
+        "ADO mosaic titles have additional visible space",
+      );
       assert.equal(
         await mosaicBug.locator("svg.work-link__work-icon").count(),
         1,
@@ -2192,6 +2609,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
                 id: index + 10,
                 url: `https://example.test/pr/${String(index + 10)}`,
                 title: "A long pull request title for wrapping tab navigation",
+                status: index === 1 ? "Draft" : "Active",
               })),
             },
           }),
@@ -2199,6 +2617,57 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await tabsPage.goto(opened.url);
         const tabs = tabsPage.getByRole("tablist");
         await tabs.waitFor();
+        const firstTab = tabs.getByRole("tab").first();
+        const draftTab = tabs.getByRole("tab").nth(1);
+        assert.match(
+          (await firstTab.getAttribute("aria-label")) || "",
+          /^Active/,
+        );
+        assert.match(
+          (await draftTab.getAttribute("aria-label")) || "",
+          /^Draft/,
+        );
+        assert.notEqual(
+          await firstTab
+            .locator(".pull-request-tabs__dot")
+            .evaluate((element) => getComputedStyle(element).backgroundColor),
+          await draftTab
+            .locator(".pull-request-tabs__dot")
+            .evaluate((element) => getComputedStyle(element).backgroundColor),
+          "Lifecycle status, not readiness signals, determines the tab dot",
+        );
+        await firstTab.focus();
+        assert.equal(
+          await firstTab.evaluate((element) =>
+            element.matches(":focus-visible"),
+          ),
+          true,
+        );
+        const focused = await firstTab.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return {
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            borderBottomStyle: style.borderBottomStyle,
+            borderBottomColor: style.borderBottomColor,
+            borderRightWidth: style.borderRightWidth,
+          };
+        });
+        assert.equal(focused.outlineStyle, "solid");
+        assert.equal(focused.outlineWidth, "2px");
+        assert.equal(focused.borderBottomStyle, "solid");
+        assert.equal(focused.borderRightWidth, "0px");
+        await tabsPage.emulateMedia({ forcedColors: "active" });
+        const forcedColors = await firstTab.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return {
+            border: style.borderBottomColor,
+            outline: style.outlineStyle,
+          };
+        });
+        assert.notEqual(forcedColors.border, "rgba(0, 0, 0, 0)");
+        assert.equal(forcedColors.outline, "solid");
+        await tabsPage.emulateMedia({ forcedColors: "none" });
         const card = tabsPage
           .locator(".chat-card")
           .filter({ has: tabsPage.locator(".pull-request-tabs") });
@@ -2816,7 +3285,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const badge = section.locator(".work-mosaic__missing .work-link");
         await badge.waitFor();
         assert.equal(await section.locator(".work-mosaic__grid").count(), 0);
-        assert.match(await badge.innerText(), /#1\s*·\s*0/);
+        assert.match(
+          await badge.innerText(),
+          /#1\s*·\s*Synthetic work item\s*·\s*0/,
+        );
         assert.match(
           await section.locator(".linked-work-summary__values").innerText(),
           /0\s*\(remaining\)\s*\/\s*0\s*\(total\)/,
@@ -2864,11 +3336,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const geometry = await badge.evaluate((element) => {
           const icon = element.querySelector(".work-link__work-icon");
           const number = element.querySelector(".work-link__number");
+          const title = element.querySelector(".work-link__title");
           const separator = element.querySelector(".work-link__separator");
           const estimate = element.querySelector(".work-link__estimate");
           const frame = element.querySelector(".work-link__type-frame");
           const outline = frame?.querySelector("rect");
-          if (!icon || !number || !separator || !estimate || !frame || !outline)
+          if (
+            !icon ||
+            !number ||
+            !title ||
+            !separator ||
+            !estimate ||
+            !frame ||
+            !outline
+          )
             throw new Error("Missing work-item badge elements");
           const box = element.getBoundingClientRect(),
             iconBox = icon.getBoundingClientRect();
@@ -2893,7 +3374,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             top: style.paddingTop,
             bottom: style.paddingBottom,
             progress: element.classList.contains("work-link--progress"),
-            beforeDot: separatorBox.left - numberBox.right,
+            beforeDot: separatorBox.left - title.getBoundingClientRect().right,
             afterDot: estimateBox.left - separatorBox.right,
             numberCenterError: Math.abs(
               (numberBox.top + numberBox.bottom - box.top - box.bottom) / 2,
@@ -2930,7 +3411,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         assert.ok(
           geometry.beforeDot >= 3 && geometry.afterDot >= 3,
-          "The ID and estimate both have breathing room around the dot",
+          "The title and estimate both have breathing room around the dot",
         );
         assert.ok(
           Math.abs(geometry.beforeDot - geometry.afterDot) <= 0.5,
@@ -3174,7 +3655,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await avatarPage.reload();
       assert.equal((await authorization).status(), 200);
-      const browserAvatar = avatarPage.locator(".person-avatar__image").first();
+      const browserAvatar = avatarPage
+        .locator('.person-avatar[title="Synthetic reviewer"] img')
+        .first();
       await browserAvatar.waitFor();
       await browserAvatar.evaluate(async (element) => {
         if (!(element instanceof HTMLImageElement))

@@ -56,7 +56,7 @@ it("hides the related-chat label when only aliases of the current session remain
   expect(card.find(".chat-card__related-chats").exists()).toBe(false);
 });
 
-it("GitHub cards explain unavailable issue links without claiming no links", () => {
+it("does not claim GitHub cards have no links when none were discovered", () => {
   const github = row({
     scope: {
       provider: "github",
@@ -76,16 +76,7 @@ it("GitHub cards explain unavailable issue links without claiming no links", () 
     },
     ...provided(state),
   });
-  expect(card.text()).toContain(
-    "GitHub issues aren't available for this connector.",
-  );
-  const notice = card.get(".linked-work-summary");
-  expect(notice.element.previousElementSibling?.tagName).toBe("HR");
-  expect(
-    notice.element.previousElementSibling?.classList.contains(
-      "chat-card__pr-divider",
-    ),
-  ).toBe(true);
+  expect(card.find(".linked-work-summary").exists()).toBe(false);
   expect(card.text()).not.toContain("No directly linked work items");
 });
 
@@ -103,6 +94,42 @@ it("does not add a notice divider when work links are available", () => {
   expect(
     card.get(".linked-work-summary").element.previousElementSibling,
   ).toBeNull();
+});
+
+it("shows a verified GitHub issue without the incomplete-links notice", () => {
+  const scope = {
+    provider: "github",
+    account: "selected",
+    organization: "example",
+    project: "repo",
+    repository: "repo",
+  };
+  const github = row({ scope, workItemIds: [4] });
+  const state = snapshot({
+    rows: [github],
+    workItems: [
+      {
+        id: 4,
+        title: "Synthetic issue",
+        type: "Issue",
+        url: "https://github.com/example/repo/issues/4",
+        scope,
+      },
+    ],
+  });
+  const card = mount(ChatCard, {
+    props: {
+      card: { groupId: "project", chat, chats: [chat], prs: [github] },
+      state,
+      now: Date.now(),
+      collapsed: false,
+    },
+    ...provided(state),
+  });
+  expect(
+    card.get('a[href="https://github.com/example/repo/issues/4"]').text(),
+  ).toContain("#4");
+  expect(card.text()).not.toContain("GitHub issue links may be incomplete");
 });
 
 it("updates the provider icon and badge when selecting a PR without guessing from its URL", async () => {

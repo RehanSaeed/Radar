@@ -1,4 +1,8 @@
-import { visibleColumns, workTypePresentation } from "../provider/model.mjs";
+import {
+  prPresentation,
+  visibleColumns,
+  workTypePresentation,
+} from "../provider/model.mjs";
 import type {
   Color,
   Column,
@@ -13,6 +17,20 @@ import type {
 export const colors: Color[] = ["green", "amber", "red", "gray"];
 export const prTabId = (cardId: string, url: string) =>
   cardId + "-pr-" + encodeURIComponent(url);
+export const prStatusLabel = (row: Row) => {
+  const presentation = prPresentation(row.status, row.mergeStatus);
+  if (row.scope?.provider !== "github") return presentation.label;
+  switch (presentation.tone) {
+    case "active":
+      return "Open";
+    case "completed":
+      return "Merged";
+    case "abandoned":
+      return "Closed";
+    default:
+      return presentation.label;
+  }
+};
 export const formatWork = (value: number) =>
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 export const statusClass = (color?: string) =>
@@ -151,16 +169,17 @@ export const workTooltip = (item: WorkItem): Tooltip => {
     ],
     ["Assigned to", item.assignedTo ?? "Not yet read"],
   ];
-  for (const [label, value] of [
-    ["Estimate", item.originalEstimate],
-    ["Remaining", item.remainingWork],
-    ["Completed", item.completedWork],
-  ] as const) {
-    if (typeof value === "number" && Number.isFinite(value))
-      fields.push([label, formatWork(value) + " ADO units"]);
-    else if (label === "Remaining")
-      fields.push([label, item.remainingWorkState || "Not yet read"]);
-  }
+  if (item.scope?.provider !== "github")
+    for (const [label, value] of [
+      ["Estimate", item.originalEstimate],
+      ["Remaining", item.remainingWork],
+      ["Completed", item.completedWork],
+    ] as const) {
+      if (typeof value === "number" && Number.isFinite(value))
+        fields.push([label, formatWork(value) + " ADO units"]);
+      else if (label === "Remaining")
+        fields.push([label, item.remainingWorkState || "Not yet read"]);
+    }
   for (const [label, value] of [
     ["Priority", item.priority],
     ["Severity", item.severity],
@@ -175,7 +194,10 @@ export const workTooltip = (item: WorkItem): Tooltip => {
   if (item.stale)
     fields.push(["Freshness", "Last-known data; latest read failed"]);
   return {
-    source: `${item.type || "Work item"} #${String(item.id)}`,
+    source:
+      item.scope?.provider === "github"
+        ? `#${String(item.id)}`
+        : `${item.type || "Work item"} #${String(item.id)}`,
     title: item.title || "Metadata unavailable",
     fields,
     accent: color || "gray",
