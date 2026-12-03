@@ -2557,6 +2557,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
                 id: index + 10,
                 url: `https://example.test/pr/${String(index + 10)}`,
                 title: "A long pull request title for wrapping tab navigation",
+                status: index === 1 ? "Draft" : "Active",
               })),
             },
           }),
@@ -2564,6 +2565,57 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await tabsPage.goto(opened.url);
         const tabs = tabsPage.getByRole("tablist");
         await tabs.waitFor();
+        const firstTab = tabs.getByRole("tab").first();
+        const draftTab = tabs.getByRole("tab").nth(1);
+        assert.match(
+          (await firstTab.getAttribute("aria-label")) || "",
+          /^Active/,
+        );
+        assert.match(
+          (await draftTab.getAttribute("aria-label")) || "",
+          /^Draft/,
+        );
+        assert.notEqual(
+          await firstTab
+            .locator(".pull-request-tabs__dot")
+            .evaluate((element) => getComputedStyle(element).backgroundColor),
+          await draftTab
+            .locator(".pull-request-tabs__dot")
+            .evaluate((element) => getComputedStyle(element).backgroundColor),
+          "Lifecycle status, not readiness signals, determines the tab dot",
+        );
+        await firstTab.focus();
+        assert.equal(
+          await firstTab.evaluate((element) =>
+            element.matches(":focus-visible"),
+          ),
+          true,
+        );
+        const focused = await firstTab.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return {
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            borderBottomStyle: style.borderBottomStyle,
+            borderBottomColor: style.borderBottomColor,
+            borderRightWidth: style.borderRightWidth,
+          };
+        });
+        assert.equal(focused.outlineStyle, "solid");
+        assert.equal(focused.outlineWidth, "2px");
+        assert.equal(focused.borderBottomStyle, "solid");
+        assert.equal(focused.borderRightWidth, "0px");
+        await tabsPage.emulateMedia({ forcedColors: "active" });
+        const forcedColors = await firstTab.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return {
+            border: style.borderBottomColor,
+            outline: style.outlineStyle,
+          };
+        });
+        assert.notEqual(forcedColors.border, "rgba(0, 0, 0, 0)");
+        assert.equal(forcedColors.outline, "solid");
+        await tabsPage.emulateMedia({ forcedColors: "none" });
         const card = tabsPage
           .locator(".chat-card")
           .filter({ has: tabsPage.locator(".pull-request-tabs") });
