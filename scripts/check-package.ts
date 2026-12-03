@@ -2312,9 +2312,27 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       assert.ok(
         (await mosaicBug
           .locator(".work-link__title")
-          .evaluate((element) => element.getBoundingClientRect().width)) >= 60,
+          .evaluate((element) => element.getBoundingClientRect().width)) >= 92,
         "ADO mosaic titles have additional visible space",
       );
+      await page.setViewportSize({ width: 360, height: 800 });
+      assert.equal(
+        await mosaicBug.evaluate((element) => {
+          const label = element.getBoundingClientRect();
+          const mosaic = element
+            .closest(".work-mosaic__grid")
+            ?.getBoundingClientRect();
+          if (!mosaic) throw new Error("Missing work mosaic bounds");
+          return (
+            label.left >= mosaic.left &&
+            label.right <= mosaic.right &&
+            document.documentElement.scrollWidth <= window.innerWidth
+          );
+        }),
+        true,
+        "The wider label stays inside the mosaic on a narrow viewport",
+      );
+      await page.setViewportSize({ width: 1280, height: 720 });
       assert.equal(
         await mosaicBug.locator("svg.work-link__work-icon").count(),
         1,
