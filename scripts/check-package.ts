@@ -653,6 +653,11 @@ try {
                 name: "Synthetic unlinked chat",
                 url: "ghapp://session/unlinked",
               },
+              ...Array.from({ length: 4 }, (_, index) => ({
+                id: `masonry-preview-${String(index)}`,
+                name: `Synthetic layout chat ${String(index + 1)}`,
+                url: `ghapp://session/masonry-preview-${String(index)}`,
+              })),
             ]
           : [chat],
       },
@@ -1509,6 +1514,312 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     };
     const browser = await chromium.launch();
     try {
+      const masonryPage = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+      });
+      try {
+        const chats = Array.from({ length: 13 }, (_, index) => ({
+          id: `masonry-${String(index)}`,
+          name: `Masonry chat ${String(index)}${index < 2 ? " paired: Preserve responsive dashboard expansion and review readiness" : ""}`,
+          url: `ghapp://session/masonry-${String(index)}`,
+        }));
+        await masonryPage.route("**/state", (route) =>
+          route.fulfill({
+            json: {
+              ...syntheticSnapshot,
+              rows: [0, 1].map((index) => ({
+                ...syntheticSnapshot.rows[0],
+                id: index + 1,
+                title:
+                  index === 0
+                    ? "Preserve expanded conversation cards across responsive dashboard layouts"
+                    : "Improve pull request readiness signals and keyboard navigation",
+                url: `https://dev.azure.com/feedback/project/_git/repo/pullrequest/${String(index + 1)}`,
+                sessions: [chats[index]],
+              })),
+              groups: [
+                {
+                  id: "masonry",
+                  name: "Synthetic masonry",
+                  kind: "Coordinator",
+                  chats: chats.slice(0, 12),
+                },
+                {
+                  id: "following",
+                  name: "Following project",
+                  kind: "Coordinator",
+                  chats: chats.slice(12),
+                },
+              ],
+            },
+          }),
+        );
+        await masonryPage.goto(opened.url);
+        await masonryPage
+          .getByRole("heading", { name: chats[12].name })
+          .waitFor();
+        const cards = masonryPage.locator(".conversation-list__cards").first();
+        const assertMasonry = async (columnCount: number) => {
+          await masonryPage.evaluate(
+            () =>
+              new Promise<void>((resolve) => {
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => {
+                    resolve();
+                  }),
+                );
+              }),
+          );
+          assert.equal(await cards.getAttribute("data-masonry-ready"), "");
+          const layout = await cards.evaluate((list) => {
+            const bounds = list.getBoundingClientRect();
+            return {
+              left: bounds.left,
+              right: bounds.right,
+              bottom: bounds.bottom,
+              gap:
+                Number.parseFloat(getComputedStyle(list).columnGap) *
+                (bounds.width / list.clientWidth),
+              scale: bounds.width / list.clientWidth,
+              cards: [...list.children].map((item) => {
+                const card = item.firstElementChild;
+                if (!card) throw new Error("Missing masonry card");
+                const rect = card.getBoundingClientRect();
+                return {
+                  x: rect.x,
+                  y: rect.y,
+                  right: rect.right,
+                  bottom: rect.bottom,
+                  fragments: card.getClientRects().length,
+                  itemFragments: item.getClientRects().length,
+                  name: card.querySelector("h4 a")?.textContent,
+                };
+              }),
+            };
+          });
+          const columns = new Map<number, typeof layout.cards>();
+          for (const card of layout.cards) {
+            assert.equal(card.fragments, 1, "Cards must not fragment");
+            assert.equal(card.itemFragments, 1, "List items must not fragment");
+            assert.ok(
+              card.x >= layout.left - 1 &&
+                card.right <= layout.right + 1 &&
+                card.bottom <= layout.bottom + 1,
+              "Cards must remain inside their project's columns",
+            );
+            const x = Math.round(card.x);
+            const column = columns.get(x) ?? [];
+            const previous = column.at(-1);
+            if (previous)
+              assert.ok(
+                card.y - previous.bottom >= layout.gap - 0.1 &&
+                  card.y - previous.bottom < layout.gap + layout.scale + 0.1,
+                "Each card must pack directly below its column predecessor without overlap or row-sized gaps",
+              );
+            column.push(card);
+            columns.set(x, column);
+          }
+          assert.equal(columns.size, columnCount);
+          assert.ok(
+            Math.abs(layout.cards[columnCount - 1].right - layout.right) <= 1,
+            "The first row must fill the group's width without an unused extra column",
+          );
+          if (columnCount > 1)
+            assert.ok(
+              layout.cards[0].right - layout.cards[0].x >=
+                640 * layout.scale - 1,
+              "Side-by-side cards must retain at least 40rem of width",
+            );
+          assert.deepEqual(
+            layout.cards.map((card) => card.name),
+            chats.slice(0, layout.cards.length).map((chat) => chat.name),
+            "DOM order must preserve the existing chat order",
+          );
+          assert.deepEqual(
+            layout.cards.map((card) => Math.round(card.x)),
+            layout.cards.map((_, index) =>
+              Math.round(layout.cards[index % columnCount].x),
+            ),
+            "Cards must fill each row left to right and wrap to the first column, regardless of preceding card heights",
+          );
+          assert.equal(
+            new Set(layout.cards.slice(0, columnCount).map((card) => card.y))
+              .size,
+            1,
+            "The first cards must fill the top row from left to right",
+          );
+          const following = await masonryPage
+            .getByRole("heading", {
+              name: "Following project 1 chat",
+              exact: true,
+            })
+            .boundingBox();
+          assert.ok(
+            following && following.y >= layout.bottom,
+            "The next project must remain below the entire masonry group",
+          );
+          assert.equal(
+            await masonryPage.evaluate(
+              () => document.documentElement.scrollWidth <= window.innerWidth,
+            ),
+            true,
+            "Masonry must not overflow the viewport",
+          );
+        };
+        await assertMasonry(2);
+        const firstToggle = cards.locator(".chat-card__collapse").first();
+        const firstCard = cards.locator(".chat-card").first();
+        const expanded = await firstCard.boundingBox();
+        await firstToggle.click();
+        assert.equal(await firstToggle.getAttribute("aria-expanded"), "false");
+        const collapsed = await firstCard.boundingBox();
+        assert.ok(expanded && collapsed && collapsed.height < expanded.height);
+        assert.equal(
+          await firstToggle.evaluate(
+            (button) => document.activeElement === button,
+          ),
+          true,
+          "Rebalancing must retain keyboard focus on the same control",
+        );
+        await assertMasonry(2);
+        await firstToggle.press("Enter");
+        assert.equal(await firstToggle.getAttribute("aria-expanded"), "true");
+        await assertMasonry(2);
+        const growth = await masonryPage.addStyleTag({
+          content:
+            ".conversation-list__group:first-child .conversation-list__item:first-child .chat-card__body { min-block-size: 2200px; }",
+        });
+        await assertMasonry(2);
+        const grown = await firstCard.boundingBox();
+        assert.ok(
+          grown && grown.height > 2200,
+          "Late content can exceed 2000px without overlapping cards",
+        );
+        await growth.evaluate((style) => {
+          if (!(style instanceof HTMLStyleElement))
+            throw new Error("Missing synthetic growth stylesheet");
+          style.remove();
+        });
+        await assertMasonry(2);
+        const projectSaved = masonryPage.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname === "/expansion" &&
+            response.request().method() === "POST",
+        );
+        await masonryPage
+          .getByRole("button", {
+            name: "Collapse Synthetic masonry",
+            exact: true,
+          })
+          .click();
+        await projectSaved;
+        await masonryPage.reload();
+        await masonryPage
+          .getByRole("button", {
+            name: "Expand Synthetic masonry",
+            exact: true,
+          })
+          .waitFor();
+        assert.equal(await cards.isVisible(), false);
+        await masonryPage
+          .getByRole("button", {
+            name: "Expand Synthetic masonry",
+            exact: true,
+          })
+          .click();
+        await assertMasonry(2);
+        await masonryPage
+          .getByRole("button", { name: "Collapse all", exact: true })
+          .click();
+        assert.equal(
+          await cards.locator(".chat-card__body:visible").count(),
+          0,
+        );
+        await assertMasonry(2);
+        await masonryPage
+          .getByRole("button", { name: "Expand all", exact: true })
+          .click();
+        assert.equal(
+          await cards.locator(".chat-card__body:visible").count(),
+          12,
+        );
+        await assertMasonry(2);
+        await masonryPage.getByRole("searchbox").fill("paired");
+        assert.equal(await cards.locator(".chat-card").count(), 2);
+        const pairedWidth = await cards.evaluate((list) => {
+          const first = list.firstElementChild;
+          if (!first) throw new Error("Missing paired card");
+          return {
+            available: list.getBoundingClientRect().width,
+            card: first.getBoundingClientRect().width,
+            gap: Number.parseFloat(getComputedStyle(list).columnGap),
+          };
+        });
+        assert.ok(
+          Math.abs(
+            pairedWidth.card * 2 + pairedWidth.gap - pairedWidth.available,
+          ) <= 1,
+          "Two-card groups must fill two equal columns",
+        );
+        await masonryPage.getByRole("searchbox").fill("Masonry chat 0");
+        assert.equal(await cards.locator(".chat-card").count(), 1);
+        assert.equal(
+          await cards.evaluate(
+            (list) =>
+              list.firstElementChild?.getBoundingClientRect().width ===
+              list.getBoundingClientRect().width,
+          ),
+          true,
+          "A single card must fill the group's available width",
+        );
+        await masonryPage.getByRole("searchbox").fill("");
+        for (const width of [
+          5120, 3840, 2560, 1920, 1440, 1364, 1363, 1024, 600, 320, 1440,
+        ]) {
+          await masonryPage.setViewportSize({ width, height: 900 });
+          const containerWidth = await cards.evaluate(
+            (list) => list.clientWidth,
+          );
+          await assertMasonry(
+            Math.max(1, Math.floor((containerWidth + 20) / 660)),
+          );
+          if (width >= 1364) {
+            const wrapping = await cards
+              .locator(".chat-card__heading > a, .pull-request-panel__link")
+              .evaluateAll((links) =>
+                links.map((link) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(link);
+                  return {
+                    text: link.textContent,
+                    lines: new Set(
+                      [...range.getClientRects()].map((rect) =>
+                        Math.round(rect.top),
+                      ),
+                    ).size,
+                  };
+                }),
+              );
+            for (const link of wrapping)
+              assert.ok(
+                link.lines <= 2,
+                `Desktop card titles must fit within two lines: ${link.text}`,
+              );
+          }
+        }
+        await masonryPage.emulateMedia({
+          colorScheme: "dark",
+          reducedMotion: "reduce",
+          forcedColors: "active",
+        });
+        await assertMasonry(2);
+        await masonryPage.evaluate(() => {
+          document.documentElement.style.zoom = "200%";
+        });
+        await assertMasonry(1);
+      } finally {
+        await masonryPage.close();
+      }
       const lifecyclePage = await browser.newPage();
       let releaseGithub = () => {};
       const githubGate = new Promise<void>((resolve) => {
@@ -1795,7 +2106,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await projectsLink
         .and(nav.locator('[aria-current="location"]'))
         .waitFor();
-      assert.equal(await projectsLink.getAttribute("aria-current"), "location");
       await page
         .locator("#chats")
         .getByRole("group", {
@@ -1810,10 +2120,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await workItemsLink
         .and(nav.locator('[aria-current="location"]'))
         .waitFor();
-      assert.equal(
-        await workItemsLink.getAttribute("aria-current"),
-        "location",
-      );
       assert.deepEqual(
         await page.evaluate(
           async (source) => {
@@ -3204,7 +3510,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await avatarPage
         .getByRole("button", { name: "Refresh now", exact: true })
         .click();
-      const avatar = avatarPage.locator(".person-avatar__image").first();
+      const avatar = avatarPage
+        .locator('.person-avatar[title="Synthetic reviewer"] img')
+        .first();
       await avatar.waitFor();
       await avatar.evaluate(async (element) => {
         if (!(element instanceof HTMLImageElement))
@@ -3238,7 +3546,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await avatarPage.reload();
       assert.equal((await authorization).status(), 200);
-      const browserAvatar = avatarPage.locator(".person-avatar__image").first();
+      const browserAvatar = avatarPage
+        .locator('.person-avatar[title="Synthetic reviewer"] img')
+        .first();
       await browserAvatar.waitFor();
       await browserAvatar.evaluate(async (element) => {
         if (!(element instanceof HTMLImageElement))
