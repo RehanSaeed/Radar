@@ -464,8 +464,9 @@ running `npm run test:browser` to retain the indicator-only PNG samples.
 requests to `ConversationList`. `PullRequestTabs` owns roving focus and keyboard
 navigation while emitting selection changes; stable tab IDs still identify the
 card-owned PR panel. `LinkedWorkSummary` owns the linked-work mosaic, partial
-estimate totals and existing estimate action. No-PR cards omit readiness rings
-and show a compact unavailable-checks message without a nonfunctional setup link.
+estimate totals and existing estimate action. PR readiness remains in the
+existing check evidence; no-PR cards show a compact unavailable-checks message
+without a nonfunctional setup link.
 `SignalTile` owns its evidence disclosure and actions. `signal-evidence.ts`
 constructs status, tooltip and recorded counts; `SignalBreakdown` renders
 reviewer/comment portraits and signal-specific summaries, and `BuildEvidence`

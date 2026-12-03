@@ -34,7 +34,6 @@ declare module 'vue' {
     PullRequestPanel: typeof import('./components/PullRequestPanel.vue')['default']
     PullRequestTabs: typeof import('./components/PullRequestTabs.vue')['default']
     RadarNavigation: typeof import('./components/RadarNavigation.vue')['default']
-    ReadinessRing: typeof import('./components/ReadinessRing.vue')['default']
     RefreshControls: typeof import('./components/RefreshControls.vue')['default']
     ReviewRequestButton: typeof import('./components/ReviewRequestButton.vue')['default']
     SafeLink: typeof import('./components/SafeLink.vue')['default']
