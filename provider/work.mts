@@ -34,7 +34,13 @@ const organization = (scope: Partial<Scope> | undefined) =>
 const uniqueItems = (items: WorkItem[]) => [
     ...new Map(
         items.map((item) => [
-            String(organization(item.scope)) + "/" + String(item.id),
+            item.url?.toLowerCase() ||
+                JSON.stringify([
+                    item.scope?.provider || "ado",
+                    organization(item.scope),
+                    item.scope?.repository.toLowerCase(),
+                    item.id,
+                ]),
             item,
         ]),
     ).values(),

@@ -1,8 +1,34 @@
 import { expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
-import { snapshot } from "../test/fixtures";
+import { row, snapshot } from "../test/fixtures";
 import WorkInventory from "./WorkInventory.vue";
 import "../test/component-test-setup";
+
+it("only shows PR associations in the issue's own GitHub repository", () => {
+  const scope = {
+    provider: "github",
+    account: "selected",
+    organization: "example",
+    project: "repo",
+    repository: "repo",
+  };
+  const inventory = mount(WorkInventory, {
+    props: {
+      items: [{ id: 1, title: "Issue", scope }],
+      rows: [
+        row({ id: 2, scope, workItemIds: [1] }),
+        row({
+          id: 3,
+          scope: { ...scope, repository: "other" },
+          workItemIds: [1],
+        }),
+      ],
+      query: "",
+    },
+  });
+  expect(inventory.get("article").text()).toContain("#2");
+  expect(inventory.get("article").text()).not.toContain("#3");
+});
 
 it("work-type sections remain collapsed through refreshed records and new types default open", async () => {
   const data = snapshot();

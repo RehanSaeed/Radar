@@ -8,7 +8,13 @@ it("bug mosaic labels retain their type icon and red treatment alongside estimat
   const mosaic = mount(WorkMosaic, {
     props: {
       items: [
-        { id: 12345678, type: "Bug", originalEstimate: 8, remainingWork: 2 },
+        {
+          id: 12345678,
+          title: "Synthetic bug",
+          type: "Bug",
+          originalEstimate: 8,
+          remainingWork: 2,
+        },
       ],
     },
   });
@@ -17,7 +23,10 @@ it("bug mosaic labels retain their type icon and red treatment alongside estimat
   expect(label.get(".work-link__work-icon").attributes("viewBox")).toBe(
     "0 0 24 24",
   );
-  expect(label.get(".work-link__identity").text()).toBe("#12345678");
+  expect(
+    label.get(".work-link__identity").text().replace(/\s+/g, " ").trim(),
+  ).toBe("#12345678 · Synthetic bug");
+  expect(label.attributes("aria-label")).toContain("Synthetic bug");
   expect(label.get("strong").text()).toBe("2 / 8");
   expect(label.find(".progress-mark").exists()).toBe(false);
 });

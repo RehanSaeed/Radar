@@ -21,6 +21,13 @@ const receiptSchema = z.object({
 
 const organizationKey = (scope: Partial<Scope> | undefined) =>
     scope?.organization?.toLowerCase();
+const providerKey = (scope: Partial<Scope>) =>
+    scope.provider === "azure-devops" ? "ado" : scope.provider || "ado";
+
+export function isEstimableWorkItem(item: WorkItem): boolean {
+    const provider = item.scope?.provider;
+    return !provider || provider === "ado" || provider === "azure-devops";
+}
 
 export function workItemIdentity(item: WorkItem): string {
     return (
@@ -34,6 +41,24 @@ export function workItemIdentity(item: WorkItem): string {
     );
 }
 
+export function workItemMatchesRow(
+    item: WorkItem,
+    row: Omit<Row, "workItemIds"> & { workItemIds?: number[] },
+): boolean {
+    return (
+        row.workItemIds?.includes(item.id) === true &&
+        (!item.scope ||
+            !row.scope ||
+            (organizationKey(item.scope) === organizationKey(row.scope) &&
+                providerKey(item.scope) === providerKey(row.scope) &&
+                (row.scope.provider !== "github" ||
+                    (item.scope.repository.toLowerCase() ===
+                        row.scope.repository.toLowerCase() &&
+                        item.scope.account?.toLowerCase() ===
+                            row.scope.account?.toLowerCase()))))
+    );
+}
+
 export function linkedChatWorkItems(
     rows: (Omit<Row, "workItemIds"> & { workItemIds?: number[] })[],
     items: WorkItem[],
@@ -42,15 +67,7 @@ export function linkedChatWorkItems(
         [...new Set(row.workItemIds || [])].map(
             (id) =>
                 items.find(
-                    (item) =>
-                        item.id === id &&
-                        (!item.scope ||
-                            !row.scope ||
-                            (organizationKey(item.scope) ===
-                                organizationKey(row.scope) &&
-                                (row.scope.provider !== "github" ||
-                                    item.scope.repository ===
-                                        row.scope.repository))),
+                    (item) => item.id === id && workItemMatchesRow(item, row),
                 ) || { id, scope: row.scope },
         ),
     );
@@ -79,7 +96,9 @@ export function prepareEstimateRequest(
         groupChatPrs(snapshot.groups || [], snapshot.rows || []).find((card) =>
             card.chats.some((item) => item.url === chatUrl),
         )?.prs || [];
-    const items = linkedChatWorkItems(rows, snapshot.workItems || []);
+    const items = linkedChatWorkItems(rows, snapshot.workItems || []).filter(
+        isEstimableWorkItem,
+    );
     if (!items.length)
         throw new Error(
             "No directly linked work items were found for this chat.",

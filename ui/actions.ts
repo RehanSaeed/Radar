@@ -140,7 +140,7 @@ export const createActions = (
         open({
           kind: "estimates",
           title: "Ask chat to update estimates?",
-          description: `Send a request to ${chat.name} to review estimated total and remaining work for all ${String(items.length)} linked work items across this chat's PRs. Recorded completed work is preserved. Hours are used only if the project's units are confirmed; unknown estimates must not be invented.`,
+          description: `Send a request to ${chat.name} to review estimated total and remaining work for ${String(items.length)} linked Azure DevOps work items across this chat's PRs. Recorded completed work is preserved. Hours are used only if the project's units are confirmed; unknown estimates must not be invented.`,
           prompt: prepared.message,
           items: prepared.items,
           result:

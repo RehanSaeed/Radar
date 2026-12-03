@@ -438,9 +438,7 @@ try {
       {
         id: 1,
         title: "Synthetic change",
-        url: preview
-          ? "https://github.com/synthetic/repo/pull/42"
-          : "https://dev.azure.com/feedback/project/_git/repo/pullrequest/1",
+        url: "https://dev.azure.com/feedback/project/_git/repo/pullrequest/1",
         status: "Active",
         mergeStatus: preview ? "succeeded" : "conflicts",
         head: "a".repeat(40),
@@ -451,16 +449,6 @@ try {
           repository: "repo",
         },
         sessions: [chat],
-        ...(preview
-          ? {
-              scope: {
-                provider: "github",
-                organization: "synthetic",
-                project: "repo",
-                repository: "repo",
-              },
-            }
-          : {}),
         workItemIds: preview ? [1, 2, 3] : [1],
         commentAuthors: commentAuthors(
           {},
@@ -530,7 +518,7 @@ try {
                 repository: "repo",
               },
               sessions: [githubChat],
-              workItemIds: [],
+              workItemIds: [17],
               evidence: { reviewers: [], reviewRequestsKnown: true },
               checks: Object.fromEntries(
                 columns.map(([key]) => [
@@ -601,6 +589,21 @@ try {
       ),
       ...(preview
         ? [
+            {
+              id: 17,
+              title:
+                "Synthetic linked GitHub issue with a long title that needs truncation",
+              type: "Issue",
+              state: "open",
+              url: "https://github.com/synthetic/repo/issues/17",
+              scope: {
+                provider: "github",
+                account: "selected",
+                organization: "synthetic",
+                project: "repo",
+                repository: "repo",
+              },
+            },
             workItemRecord(
               {
                 id: 2,
@@ -663,7 +666,7 @@ try {
       chats: [],
     });
     const feedbackRow = syntheticSnapshot.rows[0];
-    if (!("commentAuthors" in feedbackRow))
+    if (!feedbackRow.commentAuthors)
       throw new Error(
         "The synthetic feedback preview requires comment evidence.",
       );
@@ -727,7 +730,7 @@ const denied = async () => { throw new Error("Synthetic package: account operati
 const preview = ${JSON.stringify(preview)};
 globalThis.__radarPackageMessages = [];
 let syntheticDraft = true;
-export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(serverName === "github" ? [{name:"update_pull_request",inputSchema:{properties:{draft:{type:"boolean"}}}},{name:"merge_pull_request",inputSchema:{properties:{expectedHeadSha:{type:"string"},merge_method:{enum:["merge","squash","rebase"]}}}}] : []), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
+export async function joinSession(options) { globalThis.__radarPackageCanvas = options.canvases.definitions[0]; return { workspacePath: ${JSON.stringify(workspace)}, sessionId: "parent", rpc: { mcp: { listTools: async ({serverName}) => ({tools: [...(serverName === "github" ? ["get_me", "pull_request_read", "issue_read", "request_copilot_review"] : ["repo_repository", "repo_pull_request", "repo_pull_request_thread", "pipelines_build", "wit_work_item"]).map(name => ({name})), ...(serverName === "github" ? [{name:"update_pull_request",inputSchema:{properties:{draft:{type:"boolean"}}}},{name:"merge_pull_request",inputSchema:{properties:{expectedHeadSha:{type:"string"},merge_method:{enum:["merge","squash","rebase"]}}}}] : []), ...(preview && serverName === "azure-devops" ? [{name:"repo_pull_request_write",inputSchema:{properties:{isDraft:{type:"boolean"}}}}] : [])]}), callTool: async ({serverName, toolName, arguments: args}) => {
   if (serverName === "azure-devops" && args.orgName === "feedback") {
     if (toolName === "repo_repository" && args.action === "get" && args.project === "project" && args.repositoryNameOrId === "repo") return {structuredContent:{id:"11111111-1111-4111-8111-111111111111",name:"repo",projectReference:{id:"22222222-2222-4222-8222-222222222222",name:"project"}}};
     if (args.project === "22222222-2222-4222-8222-222222222222" && args.repositoryId === "11111111-1111-4111-8111-111111111111" && args.pullRequestId === 1) {
@@ -741,19 +744,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   }
   if (serverName === "github") {
     const mock = globalThis.__radarGithubMock;
+    if (toolName === "issue_read" && args.owner === "synthetic" && args.repo === "repo" && args.issue_number === 17) return {structuredContent:{issue:{number:17,html_url:"https://github.com/synthetic/repo/issues/17",title:"Synthetic linked GitHub issue with a long title that needs truncation",state:"open",closed_by_pull_requests:{total_count:1,references:[{url:"https://github.com/synthetic/repo/pull/42"}]}}}};
     if (args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
       if (toolName === "update_pull_request" && args.draft === false) { mock.draft = false; return {structuredContent:{ok:true}}; }
       if (toolName === "merge_pull_request" && args.expectedHeadSha === "a".repeat(40) && args.merge_method === "merge") { mock.merged = true; return {structuredContent:{merged:true}}; }
     }
     if (preview) {
       if (toolName === "get_me") return {structuredContent:{login:"selected"}};
-      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:[],body:"Synthetic PR description",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
+      if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:[],body:"Fixes #17",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
       if (toolName === "request_copilot_review" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) { mock.calls++; return {structuredContent:{status:"submitted"}}; }
       return denied();
     }
     if (toolName === "get_me") { mock.calls++; if (mock.throttle) return {isError:true,content:[{type:"text",text:"GitHub API rate limit exceeded. Retry after 2m."}]}; return {structuredContent:{login:"selected"}}; }
     if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42) {
-      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Synthetic PR description",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
+      if (args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:mock.merged?"closed":"open",draft:!!mock.draft,merged:!!mock.merged,auto_merge:null,requested_reviewers:["synthetic-reviewer"],body:"Fixes #17",mergeable:true,mergeable_state:"clean",head:{sha:"a".repeat(40),ref:"feature"},base:{sha:"b".repeat(40),ref:"main",repo:{full_name:"synthetic/repo"}}}};
       if (args.method === "get_status") return {structuredContent:{sha:"a".repeat(40),state:"pending",total_count:0,statuses:[]}};
       if (args.method === "get_check_runs") return {structuredContent:{total_count:2,check_runs:[{id:1,name:"Synthetic build",status:"completed",conclusion:"success"},{id:2,name:"Synthetic failed job",status:"completed",conclusion:"failure",html_url:"https://github.com/synthetic/repo/actions/runs/10/job/2"}]}};
       if (args.method === "get_reviews") return {structuredContent:[{user:{login:"synthetic-reviewer"},state:"APPROVED",commit_id:"a".repeat(40)}]};
@@ -1273,19 +1277,109 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .getAttribute("href"),
           "https://github.com/synthetic/repo/actions/runs/10/job/2",
         );
-        await page
-          .getByText("GitHub issues aren't available for this connector.", {
-            exact: true,
-          })
-          .waitFor();
+        const githubCard = page
+          .locator(".chat-card")
+          .filter({ hasText: "Synthetic GitHub PR" });
+        const issueLink = githubCard.locator(
+          'a[href="https://github.com/synthetic/repo/issues/17"]',
+        );
+        assert.equal(await issueLink.count(), 1);
         assert.equal(
-          await page
-            .locator(".chat-card__pr-divider + .linked-work-summary")
-            .getByText("GitHub issues aren't available for this connector.", {
-              exact: true,
-            })
+          await githubCard
+            .getByText("GitHub issue links may be incomplete", { exact: false })
             .count(),
+          0,
+        );
+        assert.match(
+          (await issueLink.innerText()).replace(/\s+/g, " ").trim(),
+          /^#17 · Synthetic linked GitHub issue with a long title that needs truncation$/,
+        );
+        assert.equal(
+          await issueLink.locator("svg.work-link__work-icon").count(),
           1,
+        );
+        assert.deepEqual(
+          await issueLink.locator(".work-link__title").evaluate((element) => ({
+            ellipsis: getComputedStyle(element).textOverflow,
+            clipped: element.scrollWidth > element.clientWidth,
+          })),
+          { ellipsis: "ellipsis", clipped: true },
+        );
+        const titleWidth = await issueLink
+          .locator(".work-link__title")
+          .evaluate((element) => {
+            const context = document.createElement("canvas").getContext("2d");
+            if (!context) throw new Error("Missing canvas context");
+            context.font = getComputedStyle(element).font;
+            return (
+              element.getBoundingClientRect().width /
+              context.measureText("0").width
+            );
+          });
+        assert.ok(
+          titleWidth >= 25,
+          "GitHub issue titles show at least 25 characters when space permits",
+        );
+        for (const [scheme, open, closed] of [
+          ["light", "rgb(26, 127, 55)", "rgb(130, 80, 223)"],
+          ["dark", "rgb(63, 185, 80)", "rgb(163, 113, 247)"],
+        ] as const) {
+          await page.emulateMedia({ colorScheme: scheme });
+          const palette = await issueLink.evaluate((element) => {
+            const icon = element.querySelector(".work-link__work-icon");
+            const outline = element.querySelector(".work-link__type-outline");
+            if (!icon || !outline)
+              throw new Error("Missing GitHub issue icon or outline");
+            const openColor = getComputedStyle(icon).color;
+            const openStroke = getComputedStyle(outline).stroke;
+            element.classList.replace(
+              "work-link--github-open",
+              "work-link--github-closed",
+            );
+            const closedColor = getComputedStyle(icon).color;
+            const closedStroke = getComputedStyle(outline).stroke;
+            element.classList.replace(
+              "work-link--github-closed",
+              "work-link--github-open",
+            );
+            return { openColor, openStroke, closedColor, closedStroke };
+          });
+          assert.deepEqual(palette, {
+            openColor: open,
+            openStroke: open,
+            closedColor: closed,
+            closedStroke: closed,
+          });
+        }
+        await page.emulateMedia({ colorScheme: "light" });
+        await page.setViewportSize({ width: 320, height: 900 });
+        const narrowIssue = await issueLink.evaluate((element) => {
+          const title = element.querySelector(".work-link__title");
+          if (!title) throw new Error("Missing GitHub issue title");
+          const box = element.getBoundingClientRect();
+          return {
+            clipped: title.scrollWidth > title.clientWidth,
+            left: box.left,
+            right: box.right,
+            viewport: window.innerWidth,
+          };
+        });
+        assert.ok(
+          narrowIssue.clipped,
+          "Long issue titles truncate on narrow screens",
+        );
+        assert.ok(
+          narrowIssue.left >= 0 && narrowIssue.right <= narrowIssue.viewport,
+          "The issue badge fits the narrow viewport",
+        );
+        await page.setViewportSize({ width: 1280, height: 720 });
+        assert.equal(
+          await githubCard.locator(".linked-work-summary__totals").count(),
+          0,
+        );
+        assert.equal(
+          await githubCard.getByLabel("Update estimates").count(),
+          0,
         );
         assert.equal(
           await page.getByText("Not read", { exact: true }).count(),
@@ -1850,6 +1944,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       const mosaicBug = page.locator(".work-link--mosaic.work-link--bug");
       await mosaicBug.waitFor();
+      assert.match(
+        (await mosaicBug.getAttribute("aria-label")) || "",
+        /Synthetic work item/,
+      );
+      assert.deepEqual(
+        await mosaicBug.locator(".work-link__title").evaluate((element) => ({
+          ellipsis: getComputedStyle(element).textOverflow,
+          clipped: element.scrollWidth > element.clientWidth,
+        })),
+        { ellipsis: "ellipsis", clipped: true },
+      );
+      assert.ok(
+        (await mosaicBug
+          .locator(".work-link__title")
+          .evaluate((element) => element.getBoundingClientRect().width)) >= 60,
+        "ADO mosaic titles have additional visible space",
+      );
       assert.equal(
         await mosaicBug.locator("svg.work-link__work-icon").count(),
         1,
@@ -2764,7 +2875,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const badge = section.locator(".work-mosaic__missing .work-link");
         await badge.waitFor();
         assert.equal(await section.locator(".work-mosaic__grid").count(), 0);
-        assert.match(await badge.innerText(), /#1\s*·\s*0/);
+        assert.match(
+          await badge.innerText(),
+          /#1\s*·\s*Synthetic work item\s*·\s*0/,
+        );
         assert.match(
           await section.locator(".linked-work-summary__values").innerText(),
           /0\s*\(remaining\)\s*\/\s*0\s*\(total\)/,
@@ -2812,11 +2926,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const geometry = await badge.evaluate((element) => {
           const icon = element.querySelector(".work-link__work-icon");
           const number = element.querySelector(".work-link__number");
+          const title = element.querySelector(".work-link__title");
           const separator = element.querySelector(".work-link__separator");
           const estimate = element.querySelector(".work-link__estimate");
           const frame = element.querySelector(".work-link__type-frame");
           const outline = frame?.querySelector("rect");
-          if (!icon || !number || !separator || !estimate || !frame || !outline)
+          if (
+            !icon ||
+            !number ||
+            !title ||
+            !separator ||
+            !estimate ||
+            !frame ||
+            !outline
+          )
             throw new Error("Missing work-item badge elements");
           const box = element.getBoundingClientRect(),
             iconBox = icon.getBoundingClientRect();
@@ -2841,7 +2964,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             top: style.paddingTop,
             bottom: style.paddingBottom,
             progress: element.classList.contains("work-link--progress"),
-            beforeDot: separatorBox.left - numberBox.right,
+            beforeDot: separatorBox.left - title.getBoundingClientRect().right,
             afterDot: estimateBox.left - separatorBox.right,
             numberCenterError: Math.abs(
               (numberBox.top + numberBox.bottom - box.top - box.bottom) / 2,
@@ -2878,7 +3001,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         assert.ok(
           geometry.beforeDot >= 3 && geometry.afterDot >= 3,
-          "The ID and estimate both have breathing room around the dot",
+          "The title and estimate both have breathing room around the dot",
         );
         assert.ok(
           Math.abs(geometry.beforeDot - geometry.afterDot) <= 0.5,

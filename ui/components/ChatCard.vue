@@ -60,15 +60,11 @@
     </div>
     <div :id="bodyId" class="chat-card__body" :hidden="collapsed">
       <template v-if="active">
-        <hr
-          v-if="!items.length && emptyWorkLabel"
-          class="chat-card__pr-divider"
-        />
         <LinkedWorkSummary
+          v-if="showWorkSummary"
           :items="items"
           :chat="card.chat"
           :card-id="id"
-          :empty-label="emptyWorkLabel"
         />
         <hr class="chat-card__pr-divider chat-card__pr-divider--header" />
         <PullRequestTabs
@@ -166,10 +162,10 @@ const bodyId = computed(() => id.value + "-body");
 const items = computed(() =>
   linkedChatWorkItems(props.card.prs, props.state.workItems),
 );
-const emptyWorkLabel = computed(() =>
-  props.card.prs.every((row) => row.scope?.provider === "github")
-    ? "GitHub issues aren't available for this connector."
-    : undefined,
+const showWorkSummary = computed(
+  () =>
+    items.value.length > 0 ||
+    !props.card.prs.some((row) => row.scope?.provider === "github"),
 );
 const counts = computed(() =>
   active.value

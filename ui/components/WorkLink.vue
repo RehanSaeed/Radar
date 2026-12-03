@@ -25,8 +25,28 @@
       />
     </svg>
     <span class="work-link__identity">
+      <svg
+        v-if="isGithubIssue"
+        class="work-link__work-icon"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        aria-hidden="true"
+      >
+        <circle cx="8" cy="8" r="6.25" />
+        <path v-if="isClosedIssue" d="m5 8 2 2 4-4" />
+        <circle
+          v-else
+          cx="8"
+          cy="8"
+          r="1.25"
+          fill="currentColor"
+          stroke="none"
+        />
+      </svg>
       <img
-        v-if="icon && !failed"
+        v-else-if="icon && !failed"
         class="work-link__work-icon"
         :src="icon"
         :alt="item.type"
@@ -36,14 +56,19 @@
         v-else-if="isBug"
         class="work-link__work-icon"
         kind="bug"
-      /><span v-else>{{ item.type || "Work item" }} </span>
-      <span class="work-link__number">#{{ item.id }}{{ fullTitle }}</span>
+      /><span v-else-if="!isGithubIssue">{{ item.type || "Work item" }} </span>
+      <span class="work-link__number">#{{ item.id }}</span
+      ><span v-if="displayTitle" class="work-link__title">
+        · {{ displayTitle }}</span
+      >
     </span>
     <slot
-      ><span class="work-link__separator"> · </span
-      ><span class="work-link__estimate">{{ estimate }}</span></slot
+      ><template v-if="!isGithubIssue"
+        ><span class="work-link__separator"> · </span
+        ><span class="work-link__estimate">{{ estimate }}</span></template
+      ></slot
     >
-    <ProgressMark v-if="!full && !mosaic" :items="[item]" />
+    <ProgressMark v-if="!full && !mosaic && !isGithubIssue" :items="[item]" />
   </SafeLink>
 </template>
 <script setup lang="ts">
@@ -63,6 +88,13 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 const failed = ref(false);
+const isGithubIssue = computed(() => props.item.scope?.provider === "github");
+const isOpenIssue = computed(
+  () => isGithubIssue.value && props.item.state?.toLowerCase() === "open",
+);
+const isClosedIssue = computed(
+  () => isGithubIssue.value && props.item.state?.toLowerCase() === "closed",
+);
 const isBug = computed(() => props.item.type === "Bug");
 const icon = computed(() =>
   safeUrl(
@@ -89,8 +121,14 @@ const badgeClass = computed(() => ({
   "work-link--mosaic": props.mosaic,
   "work-link--compact": props.compact,
   "work-link--bug": isBug.value,
+  "work-link--github": isGithubIssue.value,
+  "work-link--github-open": isOpenIssue.value,
+  "work-link--github-closed": isClosedIssue.value,
   "work-link--progress":
-    !props.full && !props.mosaic && workProgress([props.item]) !== null,
+    !props.full &&
+    !props.mosaic &&
+    !isGithubIssue.value &&
+    workProgress([props.item]) !== null,
 }));
 const color = computed(() =>
   tint(
@@ -100,8 +138,8 @@ const color = computed(() =>
   ),
 );
 const tabIndex = computed(() => (props.item.url ? undefined : 0));
-const fullTitle = computed(() =>
-  props.full ? " · " + (props.item.title || "Metadata unavailable") : "",
+const displayTitle = computed(
+  () => props.item.title || (props.full ? "Metadata unavailable" : ""),
 );
 </script>
 <style scoped>
@@ -117,6 +155,8 @@ const fullTitle = computed(() =>
 .work-link--badge {
   display: inline-flex;
   align-items: center;
+  max-inline-size: 100%;
+  min-inline-size: 0;
   padding: var(--space-1) 0.375rem;
   border: 1px solid transparent;
   border-radius: 0.3125rem;
@@ -128,10 +168,44 @@ const fullTitle = computed(() =>
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 1 1 auto;
   gap: var(--space-1);
+  min-inline-size: 0;
+}
+.work-link__number {
+  flex: none;
+}
+.work-link--badge .work-link__title {
+  min-inline-size: 0;
+  max-inline-size: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-link--badge.work-link--github .work-link__title {
+  max-inline-size: 36ch;
+}
+.work-link--github {
+  --work-link-issue-color: var(--gray);
+}
+.work-link--github-open {
+  --work-link-issue-color: var(--true-color-green, #1a7f37);
+}
+.work-link--github-closed {
+  --work-link-issue-color: var(--true-color-purple, #8250df);
+}
+.work-link--github .work-link__work-icon {
+  color: var(--work-link-issue-color);
+}
+.work-link--github .work-link__type-outline {
+  fill: var(--work-link-issue-color);
+  stroke: var(--work-link-issue-color);
 }
 .work-link__separator {
   margin-inline: var(--space-1);
+  flex: none;
+}
+.work-link__estimate {
   flex: none;
 }
 .work-link--progress {
@@ -149,6 +223,9 @@ const fullTitle = computed(() =>
 }
 .work-link--mosaic {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  inline-size: 100%;
   gap: 0.1875rem;
   padding: 0.4375rem 0.5625rem;
   border-radius: 0.4375rem;
@@ -172,6 +249,14 @@ const fullTitle = computed(() =>
 }
 .work-link--mosaic.work-link--bug .work-link__work-icon {
   color: var(--red);
+}
+@media (prefers-color-scheme: dark) {
+  .work-link--github-open {
+    --work-link-issue-color: var(--true-color-green, #3fb950);
+  }
+  .work-link--github-closed {
+    --work-link-issue-color: var(--true-color-purple, #a371f7);
+  }
 }
 @media (forced-colors: active) {
   .work-link--badge:not(.work-link--mosaic) {

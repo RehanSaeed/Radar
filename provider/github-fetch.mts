@@ -1,13 +1,20 @@
 import { z } from "zod";
-import { chatSchema, rowSchema, scopeSchema } from "../ui/schemas";
+import {
+    chatSchema,
+    rowSchema,
+    scopeSchema,
+    workItemSchema,
+} from "../ui/schemas";
 import { columns } from "./pr-status.mjs";
 import {
     createGithubReader,
+    createGithubApi,
     githubPendingRow,
     githubPrRow,
     githubSessionPrs,
     type GithubApi,
 } from "./github-pr.mjs";
+import { readGithubIssues } from "./github-issues.mjs";
 
 const sourceSchema = z.object({
     account: z.string().min(1),
@@ -30,7 +37,10 @@ const cachedRowSchema = rowSchema.extend({
     lastAttemptedAt: z.string().optional(),
     refreshError: z.string().nullish(),
 });
-const snapshotSchema = z.object({ rows: z.array(z.unknown()).optional() });
+const snapshotSchema = z.object({
+    rows: z.array(z.unknown()).optional(),
+    workItems: z.array(z.unknown()).optional(),
+});
 
 export function discoverGithubPrs(
     source: unknown,
@@ -52,8 +62,10 @@ export function createGithubProjectFetcher(
     ) => {
         const source = projectSchema.parse(input);
         const account = source.account.toLowerCase();
-        const previousRows = snapshotSchema.parse(previous).rows || [];
+        const snapshot = snapshotSchema.parse(previous);
+        const previousRows = snapshot.rows || [];
         const rows: unknown[] = [];
+        const workItems: z.infer<typeof workItemSchema>[] = [];
         const errors: string[] = [];
         let reader: Awaited<ReturnType<typeof createGithubReader>> | undefined;
         let failure: Error | undefined;
@@ -86,10 +98,26 @@ export function createGithubProjectFetcher(
             const last = candidate
                 ? cachedRowSchema.parse(candidate)
                 : undefined;
+            const previousItems = (snapshot.workItems || [])
+                .flatMap((item) => {
+                    const parsed = workItemSchema.safeParse(item);
+                    return parsed.success ? [parsed.data] : [];
+                })
+                .filter(
+                    (item) =>
+                        last?.workItemIds.includes(item.id) &&
+                        item.scope?.provider === "github" &&
+                        item.scope.account?.toLowerCase() === account &&
+                        item.scope.organization.toLowerCase() ===
+                            source.organization.toLowerCase() &&
+                        item.scope.repository.toLowerCase() ===
+                            source.repository.toLowerCase(),
+                );
             if (!selection.urls.has(unknown.url)) {
                 rows.push(
                     last ? { ...last, sessions: options.sessions } : unknown,
                 );
+                workItems.push(...previousItems);
                 continue;
             }
             try {
@@ -115,8 +143,32 @@ export function createGithubProjectFetcher(
                 const pr = await reader(options.id);
                 for (const error of pr.signals?.errors || [])
                     errors.push(`GitHub PR #${String(options.id)}: ${error}`);
+                const api = await createGithubApi(source, { call, clients });
+                const issues = await readGithubIssues(
+                    api,
+                    source,
+                    unknown.url,
+                    pr.body,
+                );
+                const retained = issues.failed
+                    ? previousItems
+                          .filter(
+                              (item) =>
+                                  !issues.items.some(
+                                      (fresh) => fresh.id === item.id,
+                                  ),
+                          )
+                          .map((item) => ({ ...item, stale: true }))
+                    : [];
+                if (issues.failed)
+                    errors.push(
+                        `GitHub PR #${String(options.id)}: Some issue links could not be read. Check the GitHub connector and issue access.`,
+                    );
+                const linked = [...issues.items, ...retained];
+                workItems.push(...linked);
                 rows.push({
                     ...githubPrRow(source, options, pr),
+                    workItemIds: linked.map((item) => item.id),
                     lastAttemptedAt: new Date().toISOString(),
                 });
             } catch (error) {
@@ -154,8 +206,11 @@ export function createGithubProjectFetcher(
                     lastAttemptedAt: new Date().toISOString(),
                     checks,
                 });
+                workItems.push(
+                    ...previousItems.map((item) => ({ ...item, stale: true })),
+                );
             }
         }
-        return { rows, workItems: [], errors };
+        return { rows, workItems, errors };
     };
 }

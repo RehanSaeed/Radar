@@ -86,6 +86,7 @@
 </template>
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from "vue";
+import { workItemMatchesRow } from "../../provider/estimates.mjs";
 import { groupWorkItems } from "../../provider/model.mjs";
 import type { Row, WorkItem } from "../contracts";
 const props = defineProps<{
@@ -130,14 +131,7 @@ const toggle = (type: string, event: Event) => {
   else collapsedTypes.add(type);
 };
 const linkedRows = (item: WorkItem) => {
-  return props.rows.filter(
-    (row) =>
-      row.workItemIds.includes(item.id) &&
-      (!item.scope ||
-        !row.scope ||
-        item.scope.organization.toLowerCase() ===
-          row.scope.organization.toLowerCase()),
-  );
+  return props.rows.filter((row) => workItemMatchesRow(item, row));
 };
 const toggleState = (label: string) => {
   workState.value = workState.value === label ? null : label;
