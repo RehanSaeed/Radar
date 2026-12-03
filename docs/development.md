@@ -499,6 +499,11 @@ to exercise the Copilot app's installer, real SDK routing or authenticated ADO
 mutations. Those require a separate explicitly approved installation and account.
 Do not install/reload a live session-scoped dashboard just to test repository code.
 
+The activity-row browser regression delays a synthetic contributions
+response and checks alignment before and after the resulting card reflow.
+Related geometry must be sampled in one browser evaluation so that measurements
+cannot mix layout frames while asynchronous dashboard sections load.
+
 `npm run check:marketplace` additionally requires Copilot CLI 1.0.115-7 for the
 full canvas lifecycle check. Set `COPILOT_TEST_CLI` to an absolute CLI executable
 or official package `index.js` path when `copilot` on PATH is older. Set
