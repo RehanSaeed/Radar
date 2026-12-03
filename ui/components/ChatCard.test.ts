@@ -5,7 +5,7 @@ import ReadinessRing from "./ReadinessRing.vue";
 import ChatCard from "./ChatCard.vue";
 import { provided } from "../test/component-test-setup";
 
-it("GitHub cards explain incomplete issue links without claiming no links", () => {
+it("does not claim GitHub cards have no links when none were discovered", () => {
   const github = row({
     scope: {
       provider: "github",
@@ -25,16 +25,7 @@ it("GitHub cards explain incomplete issue links without claiming no links", () =
     },
     ...provided(state),
   });
-  expect(card.text()).toContain(
-    "GitHub issue links may be incomplete; only verified references in PR descriptions are shown.",
-  );
-  const notice = card.get(".linked-work-summary");
-  expect(notice.element.previousElementSibling?.tagName).toBe("HR");
-  expect(
-    notice.element.previousElementSibling?.classList.contains(
-      "chat-card__pr-divider",
-    ),
-  ).toBe(true);
+  expect(card.find(".linked-work-summary").exists()).toBe(false);
   expect(card.text()).not.toContain("No directly linked work items");
 });
 
@@ -54,7 +45,7 @@ it("does not add a notice divider when work links are available", () => {
   ).toBeNull();
 });
 
-it("shows a verified GitHub issue with an incomplete-links notice", () => {
+it("shows a verified GitHub issue without the incomplete-links notice", () => {
   const scope = {
     provider: "github",
     account: "selected",
@@ -87,7 +78,7 @@ it("shows a verified GitHub issue with an incomplete-links notice", () => {
   expect(
     card.get('a[href="https://github.com/example/repo/issues/4"]').text(),
   ).toContain("#4");
-  expect(card.text()).toContain("GitHub issue links may be incomplete");
+  expect(card.text()).not.toContain("GitHub issue links may be incomplete");
 });
 
 it("updates the provider icon and badge when selecting a PR without guessing from its URL", async () => {

@@ -25,7 +25,6 @@
         </div>
       </section>
       <WorkMosaic v-if="grouped.other.length" :items="grouped.other" />
-      <small v-if="emptyLabel">{{ emptyLabel }}</small>
       <div
         v-if="estimableItems.length"
         class="linked-work-summary__totals"
@@ -49,7 +48,7 @@
       </div>
     </template>
     <div v-else class="linked-work-summary__empty">
-      <small>{{ emptyLabel || "No directly linked work items" }}</small>
+      <small>No directly linked work items</small>
     </div>
   </div>
 </template>
@@ -66,8 +65,6 @@ const props = defineProps<{
   chat: Chat;
   /** Stable card identity used by the estimate action and focus return. */
   cardId: string;
-  /** Explains unavailable provider link evidence instead of asserting no links. */
-  emptyLabel?: string;
 }>();
 const grouped = computed(() => storyTaskGroups(props.items));
 const estimableItems = computed(() => props.items.filter(isEstimableWorkItem));

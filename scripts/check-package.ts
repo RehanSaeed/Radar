@@ -1226,14 +1226,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .getAttribute("href"),
           "https://github.com/synthetic/repo/actions/runs/10/job/2",
         );
-        await page
-          .getByText(
-            "GitHub issue links may be incomplete; only verified references in PR descriptions are shown.",
-            {
-              exact: true,
-            },
-          )
-          .waitFor();
         const githubCard = page
           .locator(".chat-card")
           .filter({ hasText: "Synthetic GitHub PR" });
@@ -1241,6 +1233,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           'a[href="https://github.com/synthetic/repo/issues/17"]',
         );
         assert.equal(await issueLink.count(), 1);
+        assert.equal(
+          await githubCard
+            .getByText("GitHub issue links may be incomplete", { exact: false })
+            .count(),
+          0,
+        );
         assert.match(
           (await issueLink.innerText()).replace(/\s+/g, " ").trim(),
           /^#17 · Synthetic linked GitHub issue with a long title that needs truncation$/,
