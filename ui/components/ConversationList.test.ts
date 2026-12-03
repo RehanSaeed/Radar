@@ -253,12 +253,15 @@ it("group heading counts distinct visible chats rather than PR cards", async () 
     },
   });
   await flushPromises();
-  expect(list.findAllComponents(ChatCard)).toHaveLength(1);
+  expect(list.findAllComponents(ChatCard)).toHaveLength(2);
   const heading = list.get("h3");
   expect(heading.text()).toBe("Synthetic group (2)");
   expect(heading.get("small").attributes("aria-label")).toBe("2 chats");
   expect(list.text()).not.toContain("Copilot coordination group");
   expect(list.text()).not.toContain("1 cards");
+  await list.setProps({ query: other.name });
+  expect(list.findAllComponents(ChatCard)).toHaveLength(1);
+  expect(list.get("h3 small").text()).toBe("(1)");
   await list.setProps({ query: "no matching chat" });
   expect(list.find("h3").exists()).toBe(false);
   await list.setProps({ query: "" });

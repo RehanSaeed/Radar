@@ -485,6 +485,9 @@ does not require a mutation provider. Its parent positions the otherwise inline
 button through a public root layout class.
 
 Conversation searches and card summaries use scoped work-item associations.
+Each distinct session has its own card and directly associated PRs, even when
+another session shares a PR. Related-chat links identify sessions sharing a PR;
+they do not expand the card's action or search scope.
 Estimate totals and requests include only Azure DevOps work items; GitHub
 issues have no estimate controls. A numeric work-item ID is not a cross-organization
 identity; do not rebuild that relationship with an ID-only filter.

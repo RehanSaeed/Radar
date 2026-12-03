@@ -225,7 +225,7 @@ const toggleProject = (id: string) => {
   saveExpansion();
 };
 const visible = computed(() =>
-  props.cards.filter(({ prs, chat, chats }) => {
+  props.cards.filter(({ prs, chat }) => {
     const q = query.value.toLowerCase();
     return prs.length
       ? prs.some(
@@ -233,7 +233,7 @@ const visible = computed(() =>
             [
               row.id,
               row.title,
-              ...chats.map((item) => item.name),
+              chat.name,
               ...row.workItemIds,
               ...linkedChatWorkItems([row], props.state?.workItems || []).map(
                 (item) => item.title,
@@ -268,7 +268,7 @@ const groups = computed(() =>
         .filter((card) => card.groupId === group.id)
         .sort((a, b) => Number(b.prs.length > 0) - Number(a.prs.length > 0));
       const visibleChats = new Set(
-        cards.flatMap((card) => card.chats.map((chat) => chat.id || chat.url)),
+        cards.map((card) => card.chat.id || card.chat.url),
       );
       const count = new Set(
         group.chats

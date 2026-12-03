@@ -93,8 +93,8 @@ export function prepareEstimateRequest(
             "This chat is no longer available in Copilot. Refresh the dashboard.",
         );
     const rows =
-        groupChatPrs(snapshot.groups || [], snapshot.rows || []).find((card) =>
-            card.chats.some((item) => item.url === chatUrl),
+        groupChatPrs(snapshot.groups || [], snapshot.rows || []).find(
+            (card) => card.chat.url === chatUrl,
         )?.prs || [];
     const items = linkedChatWorkItems(rows, snapshot.workItems || []).filter(
         isEstimableWorkItem,
@@ -121,7 +121,7 @@ export function prepareEstimateRequest(
         url: item.url,
     }));
     const message = [
-        "Dashboard request: review and update estimated total work and remaining work for every work item listed below, across the PRs shown on this chat's dashboard card, including PRs shared with its related chats.",
+        "Dashboard request: review and update estimated total work and remaining work for every work item listed below, across the PRs shown on this chat's dashboard card.",
         "Read each work item and review the actual scope and implementation progress before changing estimates. For Azure DevOps, update Original Estimate and Remaining Work where those fields are supported. Preserve recorded Completed Work and other actuals. The total must describe the full effort, not just the remaining effort.",
         "Use hours only where the project's fields are confirmed to use hours. Do not convert story points or days into hours, silently relabel units, or invent estimates. If a reliable estimate cannot be made, leave it unknown and explain the blocker. If a field is unsupported, report that instead of substituting an unrelated field.",
         "Report the resulting total, remaining amount, and verified units for each item, plus anything that could not be updated. This request is for work estimates, not changes to work-item states or PR settings.",

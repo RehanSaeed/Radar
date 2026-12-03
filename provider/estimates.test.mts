@@ -185,7 +185,7 @@ test("Removed items are absent from confirmed estimate scopes and surviving item
     );
     assert.throws(() => prepare(data), /linked work items changed/);
 });
-test("merged shared-PR cards use the exact visible multi-chat scope", () => {
+test("shared-PR cards do not include another chat's unrelated work", () => {
     const other = { id: "other", name: "Other", url: "ghapp://session/other" };
     const data = {
         ...snapshot,
@@ -212,7 +212,14 @@ test("merged shared-PR cards use the exact visible multi-chat scope", () => {
             }),
         ],
     };
-    assert.deepEqual(prepare(data).items, items);
+    assert.deepEqual(prepare(data, [workItemIdentity(items[0])]).items, [
+        items[0],
+    ]);
+    assert.deepEqual(
+        prepareEstimateRequest(data, other.url, items.map(workItemIdentity))
+            .items,
+        items,
+    );
 });
 test("one native submission reports request submission, not completed estimate updates", async () => {
     let calls = 0;

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import { z } from "zod";
-import { chat, snapshot } from "../ui/test/fixtures";
+import { chat, other, row, snapshot } from "../ui/test/fixtures";
 import { createChatRequestGuard } from "./chat-requests.mjs";
 import { deliverChatRequest } from "./estimates.mjs";
 import { prepareSummaryRequest, verifySummaryPrompt } from "./summaries.mjs";
@@ -36,6 +36,25 @@ test("summary requests use a verified chat and ask for a report without changes"
             chat.url,
         ),
     ).toThrow(/no longer available/);
+});
+
+test("summary requests use the addressed chat's own PRs when a PR is shared", () => {
+    const data = snapshot({
+        rows: [
+            row({ sessions: [chat, other] }),
+            row({
+                id: 2,
+                url: "https://example.test/pr/2",
+                sessions: [other],
+            }),
+        ],
+    });
+    expect(prepareSummaryRequest(data, chat.url).message).not.toContain(
+        "https://example.test/pr/2",
+    );
+    expect(prepareSummaryRequest(data, other.url).message).toContain(
+        "https://example.test/pr/2",
+    );
 });
 
 test("summary delivery checks host capability, exact prompt and duplicate attempts", async () => {
