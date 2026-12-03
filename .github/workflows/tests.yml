@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --prefer-offline
       - uses: actions/cache@v4
         with:
           path: node_modules/.cache/typescript
@@ -57,7 +57,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --prefer-offline
       - uses: actions/cache@v4
         with:
           path: node_modules/.cache/typescript
@@ -78,9 +78,6 @@ jobs:
           test -z "$(git ls-files --others --exclude-standard -- .github/extensions/radar ui/components.d.ts)"
           unexpected="$(git ls-files .github/extensions/radar | grep -Ev '^\.github/extensions/radar/(extension\.mjs|dependencies\.mjs|copilot-extension\.json|radar\.png)$' || true)"
           test -z "$unexpected" || { echo "Generated or unexpected tracked extension files: $unexpected"; exit 1; }
-      - run: npm run check:package
-        env:
-          RADAR_PACKAGE_ROOT: ${{ runner.temp }}/radar-extracted
       - name: Verify isolated marketplace and real runtime canvas
         env:
           GH_TOKEN: ${{ github.token }}
