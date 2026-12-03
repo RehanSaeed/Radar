@@ -360,6 +360,11 @@ try {
     name: "Synthetic GitHub conversation",
     url: "ghapp://session/github-chat",
   };
+  const recreatedChat = {
+    id: "recreated-chat",
+    name: chat.name,
+    url: "ghapp://session/recreated-chat",
+  };
   const { columns, workItemRecord, commentAuthors } = z
     .object({
       columns: z.array(z.tuple([z.string(), z.string()])),
@@ -442,7 +447,7 @@ try {
           project: "project",
           repository: "repo",
         },
-        sessions: [chat],
+        sessions: [chat, recreatedChat],
         workItemIds: preview ? [1, 2, 3] : [1],
         commentAuthors: commentAuthors(
           {},
@@ -641,6 +646,7 @@ try {
         chats: preview
           ? [
               chat,
+              recreatedChat,
               githubChat,
               {
                 id: "unlinked",
@@ -653,7 +659,7 @@ try {
                 url: `ghapp://session/masonry-preview-${String(index)}`,
               })),
             ]
-          : [chat],
+          : [chat, recreatedChat],
       },
     ],
   };
@@ -2006,6 +2012,52 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await chatToggle.click();
       await chatRestored;
       await expansionPage.close();
+      const relatedPage = await browser.newPage();
+      await relatedPage.goto(opened.url);
+      const relatedLink = relatedPage
+        .locator(".chat-card__related-chats")
+        .getByRole("link", {
+          name: "Synthetic conversation (session: recreated-chat)",
+        });
+      await relatedLink.waitFor();
+      assert.equal(await relatedLink.getAttribute("href"), recreatedChat.url);
+      const relatedPosition = await relatedLink.evaluate((element) => {
+        const card = element.closest(".chat-card");
+        const activity = card?.querySelector(".chat-card__subtitle");
+        const related = element.closest(".chat-card__related-chats");
+        if (!activity || !related) throw new Error("Missing card activity");
+        const activityBox = activity.getBoundingClientRect();
+        const relatedBox = related.getBoundingClientRect();
+        return {
+          leftDifference: Math.abs(relatedBox.left - activityBox.left),
+          activityGap: relatedBox.top - activityBox.bottom,
+        };
+      });
+      assert.ok(relatedPosition.leftDifference < 1);
+      assert.ok(
+        relatedPosition.activityGap >= 0 && relatedPosition.activityGap <= 8,
+      );
+      assert.equal(
+        await relatedLink.evaluate(
+          (element) => getComputedStyle(element).textDecorationLine,
+        ),
+        "none",
+      );
+      await relatedLink.hover();
+      assert.equal(
+        await relatedLink.evaluate(
+          (element) => getComputedStyle(element).textDecorationLine,
+        ),
+        "underline",
+      );
+      await relatedLink.focus();
+      assert.notEqual(
+        await relatedLink.evaluate(
+          (element) => getComputedStyle(element).outlineStyle,
+        ),
+        "none",
+      );
+      await relatedPage.close();
       const page = await browser.newPage();
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -3475,7 +3527,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       }
       await page.route("**/state", (route) =>
         route.fulfill({
-          json: { ...syntheticSnapshot, rows: [], workItems: [] },
+          json: {
+            ...syntheticSnapshot,
+            groups: [{ ...syntheticSnapshot.groups[0], chats: [chat] }],
+            rows: [],
+            workItems: [],
+          },
         }),
       );
       await page.reload();
@@ -3558,9 +3615,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await avatarPage
         .getByRole("button", { name: "Refresh now", exact: true })
         .click();
-      const avatar = avatarPage
-        .locator('.person-avatar[title="Synthetic reviewer"] img')
-        .first();
+      const avatar = avatarPage.locator(
+        '.person-avatar--review[title="Synthetic reviewer"] .person-avatar__image',
+      );
       await avatar.waitFor();
       await avatar.evaluate(async (element) => {
         if (!(element instanceof HTMLImageElement))
