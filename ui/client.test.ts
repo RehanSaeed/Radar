@@ -25,6 +25,67 @@ const avatarRequests = (
   );
   return calls;
 };
+it("receives provider timeout diagnostics before the browser abandons a slow activity read", async () => {
+  vi.useFakeTimers();
+  const timeout = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockImplementation((milliseconds) => {
+      const controller = new AbortController();
+      setTimeout(
+        () =>
+          controller.abort(
+            new DOMException("signal timed out", "TimeoutError"),
+          ),
+        milliseconds,
+      );
+      return controller.signal;
+    });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (_path: string, options: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          options.signal?.addEventListener("abort", () =>
+            reject(options.signal?.reason),
+          );
+          setTimeout(
+            () =>
+              resolve(
+                new Response(
+                  JSON.stringify({
+                    error:
+                      "Copilot host get_sessions_status timed out after 30 seconds.",
+                  }),
+                  { status: 500 },
+                ),
+              ),
+            30000,
+          );
+        }),
+    ),
+  );
+  try {
+    const pending = expect(
+      request("/activity", activitySchema),
+    ).rejects.toThrow("Copilot host get_sessions_status timed out");
+    await vi.advanceTimersByTimeAsync(30000);
+    await pending;
+  } finally {
+    timeout.mockRestore();
+    vi.clearAllTimers();
+  }
+});
+it("identifies local activity timeouts without implying an MCP connection failure", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockRejectedValue(new DOMException("signal timed out", "TimeoutError")),
+  );
+  await expect(request("/activity", activitySchema)).rejects.toThrow(
+    "local dashboard activity request timed out",
+  );
+});
 it("avatar loading prefers persistent bytes and coalesces repeated renders", async () => {
   const calls = avatarRequests((path) => ({
     image: path.includes("cacheOnly=true")
