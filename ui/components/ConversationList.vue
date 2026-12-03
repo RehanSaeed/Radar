@@ -342,11 +342,22 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   list-style: none;
 }
 .conversation-list__cards {
+  --masonry-columns: max(
+    1,
+    round(
+      down,
+      (100cqi + var(--masonry-gap)) /
+        (var(--masonry-min-width) + var(--masonry-gap))
+    )
+  );
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27.5rem), 1fr));
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, var(--masonry-min-width)), 1fr)
+  );
   grid-auto-flow: row;
-  row-gap: 1.25rem;
-  column-gap: 1.25rem;
+  row-gap: var(--masonry-gap);
+  column-gap: var(--masonry-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -357,28 +368,18 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
 }
 .conversation-list__item {
   align-self: start;
-  grid-column: 1;
   min-inline-size: 0;
+}
+@supports (
+  grid-column: calc(mod(sibling-index(), round(down, 1px / 1px)) + 1)
+) {
+  .conversation-list__item {
+    grid-column: calc(mod(sibling-index() - 1, var(--masonry-columns)) + 1);
+  }
 }
 .conversation-list__cards[data-masonry-ready] > .conversation-list__item {
   grid-row-start: attr(data-masonry-row type(<integer>), auto);
   grid-row-end: span attr(data-masonry-span type(<integer>), 1);
-}
-@container (min-width: 56.25rem) {
-  .conversation-list__item:nth-child(2n) {
-    grid-column: 2;
-  }
-}
-@container (min-width: 85rem) {
-  .conversation-list__item:nth-child(3n + 1) {
-    grid-column: 1;
-  }
-  .conversation-list__item:nth-child(3n + 2) {
-    grid-column: 2;
-  }
-  .conversation-list__item:nth-child(3n) {
-    grid-column: 3;
-  }
 }
 .conversation-list__error {
   border: 1px solid var(--red);
@@ -392,6 +393,8 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   color: var(--gray);
 }
 .conversation-list__group {
+  --masonry-min-width: 40rem;
+  --masonry-gap: 1.25rem;
   container-type: inline-size;
   margin: 1.875rem 0 2.75rem;
 }

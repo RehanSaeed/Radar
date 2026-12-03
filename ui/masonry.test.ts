@@ -8,14 +8,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const setup = (supported = true) => {
+const setup = (unsupportedProperty?: string) => {
   let resize = () => {};
   let animate: FrameRequestCallback | undefined;
   const observe = vi.fn();
   const unobserve = vi.fn();
   const disconnect = vi.fn();
   const cancel = vi.fn();
-  vi.stubGlobal("CSS", { supports: () => supported });
+  vi.stubGlobal("CSS", {
+    supports: (property: string) => property !== unsupportedProperty,
+  });
   vi.stubGlobal(
     "ResizeObserver",
     class implements ResizeObserver {
@@ -121,10 +123,13 @@ it("stacks the next row in its CSS-assigned column rather than the shortest colu
   host.unmount();
 });
 
-it("leaves an ordinary grid intact when typed attribute spans are unsupported", () => {
-  const { host, observe } = setup(false);
-  expect(host.attributes("data-masonry-ready")).toBeUndefined();
-  expect(host.get("li").attributes("data-masonry-span")).toBeUndefined();
-  expect(observe).not.toHaveBeenCalled();
-  host.unmount();
-});
+it.each(["grid-row-end", "grid-column"])(
+  "leaves an ordinary grid intact when %s enhancement is unsupported",
+  (property) => {
+    const { host, observe } = setup(property);
+    expect(host.attributes("data-masonry-ready")).toBeUndefined();
+    expect(host.get("li").attributes("data-masonry-span")).toBeUndefined();
+    expect(observe).not.toHaveBeenCalled();
+    host.unmount();
+  },
+);

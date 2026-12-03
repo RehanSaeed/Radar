@@ -441,18 +441,21 @@ button through a public root layout class.
 Conversation searches use the same scoped work-item associations as card
 summaries and estimate requests. A numeric work-item ID is not a cross-organization
 identity; do not rebuild that relationship with an ID-only filter.
-Each project's chat list uses a responsive CSS grid with a preferred minimum
-card width of 27.5rem. Container queries assign cards left to right in the existing
-PR-first DOM order, then wrap back to the first column for the next row. Each
+Each project's chat list uses a responsive CSS grid with a minimum side-by-side
+card width of 40rem. The dashboard has no maximum width or column cap:
+two fit a 1920px screen, while wider screens gain columns as space permits.
+Container units, CSS math and `sibling-index()` assign cards left to right in the
+existing PR-first DOM order, then wrap back to the first column for the next row. Each
 column stacks its assigned cards independently, so changing a card's height never
 moves it into a different column.
 The `v-masonry` directive observes natural item sizes and supplies integer row
 starts and spans through data attributes, without inline styles or moving card DOM nodes.
 Resize callbacks are batched into an animation frame; removed cards and unmounted
 lists release their observers. CSS typed `attr()` consumes these spans in the
-Chromium host. Browsers without typed attributes or `ResizeObserver` retain an
+Chromium host. Browsers without typed attributes, sibling-index math or
+`ResizeObserver` retain an
 ordinary row-major grid rather than overlapping cards. Native `auto-fit` handles
-one-/two-card groups and narrow containers without empty columns.
+sparse groups without empty columns; containers below 81.25rem use a single column.
 Native ungrouped/coordinator-without-link records use a nullable group URL.
 Validate that representation without inventing a destination or dropping chats;
 `SafeLink` renders the heading as text when no link is exposed.

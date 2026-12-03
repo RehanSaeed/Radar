@@ -1396,9 +1396,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         viewport: { width: 1440, height: 900 },
       });
       try {
-        const chats = Array.from({ length: 7 }, (_, index) => ({
+        const chats = Array.from({ length: 13 }, (_, index) => ({
           id: `masonry-${String(index)}`,
-          name: `Masonry chat ${String(index)}${index < 2 ? " paired" : ""}`,
+          name: `Masonry chat ${String(index)}${index < 2 ? " paired: Preserve responsive dashboard expansion and review readiness" : ""}`,
           url: `ghapp://session/masonry-${String(index)}`,
         }));
         await masonryPage.route("**/state", (route) =>
@@ -1408,6 +1408,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               rows: [0, 1].map((index) => ({
                 ...syntheticSnapshot.rows[0],
                 id: index + 1,
+                title:
+                  index === 0
+                    ? "Preserve expanded conversation cards across responsive dashboard layouts"
+                    : "Improve pull request readiness signals and keyboard navigation",
                 url: `https://dev.azure.com/feedback/project/_git/repo/pullrequest/${String(index + 1)}`,
                 sessions: [chats[index]],
               })),
@@ -1416,13 +1420,13 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
                   id: "masonry",
                   name: "Synthetic masonry",
                   kind: "Coordinator",
-                  chats: chats.slice(0, 6),
+                  chats: chats.slice(0, 12),
                 },
                 {
                   id: "following",
                   name: "Following project",
                   kind: "Coordinator",
-                  chats: chats.slice(6),
+                  chats: chats.slice(12),
                 },
               ],
             },
@@ -1430,7 +1434,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         await masonryPage.goto(opened.url);
         await masonryPage
-          .getByRole("heading", { name: chats[6].name })
+          .getByRole("heading", { name: chats[12].name })
           .waitFor();
         const cards = masonryPage.locator(".conversation-list__cards").first();
         const assertMasonry = async (columnCount: number) => {
@@ -1494,6 +1498,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             columns.set(x, column);
           }
           assert.equal(columns.size, columnCount);
+          assert.ok(
+            Math.abs(layout.cards[columnCount - 1].right - layout.right) <= 1,
+            "The first row must fill the group's width without an unused extra column",
+          );
+          if (columnCount > 1)
+            assert.ok(
+              layout.cards[0].right - layout.cards[0].x >=
+                640 * layout.scale - 1,
+              "Side-by-side cards must retain at least 40rem of width",
+            );
           assert.deepEqual(
             layout.cards.map((card) => card.name),
             chats.slice(0, layout.cards.length).map((chat) => chat.name),
@@ -1530,7 +1544,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             "Masonry must not overflow the viewport",
           );
         };
-        await assertMasonry(3);
+        await assertMasonry(2);
         const firstToggle = cards.locator(".chat-card__collapse").first();
         const firstCard = cards.locator(".chat-card").first();
         const expanded = await firstCard.boundingBox();
@@ -1545,15 +1559,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           true,
           "Rebalancing must retain keyboard focus on the same control",
         );
-        await assertMasonry(3);
+        await assertMasonry(2);
         await firstToggle.press("Enter");
         assert.equal(await firstToggle.getAttribute("aria-expanded"), "true");
-        await assertMasonry(3);
+        await assertMasonry(2);
         const growth = await masonryPage.addStyleTag({
           content:
             ".conversation-list__group:first-child .conversation-list__item:first-child .chat-card__body { min-block-size: 2200px; }",
         });
-        await assertMasonry(3);
+        await assertMasonry(2);
         const grown = await firstCard.boundingBox();
         assert.ok(
           grown && grown.height > 2200,
@@ -1564,7 +1578,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             throw new Error("Missing synthetic growth stylesheet");
           style.remove();
         });
-        await assertMasonry(3);
+        await assertMasonry(2);
         const projectSaved = masonryPage.waitForResponse(
           (response) =>
             new URL(response.url()).pathname === "/expansion" &&
@@ -1591,7 +1605,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             exact: true,
           })
           .click();
-        await assertMasonry(3);
+        await assertMasonry(2);
         await masonryPage
           .getByRole("button", { name: "Collapse all", exact: true })
           .click();
@@ -1599,15 +1613,15 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           await cards.locator(".chat-card__body:visible").count(),
           0,
         );
-        await assertMasonry(3);
+        await assertMasonry(2);
         await masonryPage
           .getByRole("button", { name: "Expand all", exact: true })
           .click();
         assert.equal(
           await cards.locator(".chat-card__body:visible").count(),
-          6,
+          12,
         );
-        await assertMasonry(3);
+        await assertMasonry(2);
         await masonryPage.getByRole("searchbox").fill("paired");
         assert.equal(await cards.locator(".chat-card").count(), 2);
         const pairedWidth = await cards.evaluate((list) => {
@@ -1623,7 +1637,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           Math.abs(
             pairedWidth.card * 2 + pairedWidth.gap - pairedWidth.available,
           ) <= 1,
-          "Two-card groups must fill two columns rather than leave an empty third",
+          "Two-card groups must fill two equal columns",
         );
         await masonryPage.getByRole("searchbox").fill("Masonry chat 0");
         assert.equal(await cards.locator(".chat-card").count(), 1);
@@ -1637,16 +1651,46 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           "A single card must fill the group's available width",
         );
         await masonryPage.getByRole("searchbox").fill("");
-        for (const width of [1024, 600, 320, 1440]) {
+        for (const width of [
+          5120, 3840, 2560, 1920, 1440, 1364, 1363, 1024, 600, 320, 1440,
+        ]) {
           await masonryPage.setViewportSize({ width, height: 900 });
-          await assertMasonry(width === 1440 ? 3 : width === 1024 ? 2 : 1);
+          const containerWidth = await cards.evaluate(
+            (list) => list.clientWidth,
+          );
+          await assertMasonry(
+            Math.max(1, Math.floor((containerWidth + 20) / 660)),
+          );
+          if (width >= 1364) {
+            const wrapping = await cards
+              .locator(".chat-card__heading > a, .pull-request-panel__link")
+              .evaluateAll((links) =>
+                links.map((link) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(link);
+                  return {
+                    text: link.textContent,
+                    lines: new Set(
+                      [...range.getClientRects()].map((rect) =>
+                        Math.round(rect.top),
+                      ),
+                    ).size,
+                  };
+                }),
+              );
+            for (const link of wrapping)
+              assert.ok(
+                link.lines <= 2,
+                `Desktop card titles must fit within two lines: ${link.text}`,
+              );
+          }
         }
         await masonryPage.emulateMedia({
           colorScheme: "dark",
           reducedMotion: "reduce",
           forcedColors: "active",
         });
-        await assertMasonry(3);
+        await assertMasonry(2);
         await masonryPage.evaluate(() => {
           document.documentElement.style.zoom = "200%";
         });

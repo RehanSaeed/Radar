@@ -15,6 +15,10 @@ export const vMasonry: ObjectDirective<HTMLElement> = {
       !CSS.supports(
         "grid-row-end",
         "span attr(data-masonry-span type(<integer>), 1)",
+      ) ||
+      !CSS.supports(
+        "grid-column",
+        "calc(mod(sibling-index(), round(down, 1px / 1px)) + 1)",
       )
     )
       return;
