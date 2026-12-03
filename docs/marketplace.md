@@ -81,6 +81,13 @@ This private catalog neither requests nor implies that inclusion.
    `default` is a neutral dashboard ID: there is no embedded project, colleague
    configuration, shared credential or shared dashboard backend.
 
+Before using provider-specific features, review the
+[installation dependencies](development.md#installation-dependencies): GitHub
+sources also need the GitHub MCP server; Azure DevOps policy checks and PR
+completion need Azure CLI with a separate Radar profile; optional contribution
+calendars need GitHub CLI. Radar does not install or sign in these dependencies.
+Without the Azure CLI profile, use Azure DevOps to review and complete PRs.
+
 The official app flow above is documented by GitHub; it is not evidence that
 this PR has exercised the desktop installer, account prompts or panel rendering.
 See the exact evidence boundary below.

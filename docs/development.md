@@ -37,6 +37,24 @@ Enterprise Managed User accounts cannot collaborate outside their enterprise;
 removing Gists from the installation path does not remove that restriction.
 Do not make the repository public to work around an account-access policy.
 
+### Installation dependencies
+
+| Dependency                                                                 | Needed for                                                                                   | If unavailable                                                                                                |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| A canvas-capable GitHub Copilot app and access to the private distribution | Installing and opening Radar; the host supplies the Copilot SDK                              | Radar cannot be installed or opened.                                                                          |
+| `azure-devops` MCP server and an authorized Azure DevOps account           | Azure DevOps PRs, work items, builds, comments and supported PR actions                      | Azure DevOps data cannot refresh.                                                                             |
+| `github` MCP server and an authorized GitHub account                       | GitHub PRs, issues and supported PR actions                                                  | GitHub data cannot refresh.                                                                                   |
+| Azure CLI (`az`) and a separately signed-in Radar Azure CLI profile        | Azure DevOps policy verification, PR completion and authenticated avatar metadata and images | Policy evidence is unavailable and Complete stays hidden; some avatars may use the signed-in browser instead. |
+| GitHub CLI (`gh`) and an authorized GitHub account                         | Optional contribution calendars                                                              | Contribution calendars are unavailable.                                                                       |
+| Copilot host session-discovery and messaging capabilities                  | Automatic coordination groups and chat-based actions                                         | Those features are unavailable; explicitly configured Azure DevOps sources can still refresh.                 |
+
+Install and connect MCP servers separately for the providers you use. Azure
+CLI is not installed or signed in by Radar. Its isolated profile is separate
+from both the Azure DevOps MCP account and the default Azure CLI profile.
+Radar currently provides no built-in sign-in flow for that isolated profile.
+Use Azure DevOps itself to review and complete PRs if the profile is unavailable.
+Access remains subject to your organization's permissions and policies.
+
 ## First use
 
 The provider declares **Radar** as its canvas discovery label and panel title,
