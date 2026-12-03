@@ -211,7 +211,7 @@ export const createActions = (
         open({
           kind: "review-request",
           title: "Ask agent to request a human review?",
-          description: `Send a request to ${chat.name} to use WorkIQ MCP to identify an appropriate person, then request their review for PR #${String(row.id)} through ${provider}. The provider may notify the person. No review request is sent until the agent verifies the identity, PR state and permissions; it must report a blocker instead of guessing.`,
+          description: `Send a request to ${chat.name} to identify an appropriate person using verified ownership or team information, then request their review for PR #${String(row.id)} through ${provider}. The provider may notify the person. No review request is sent until the agent verifies the identity, PR state and permissions; it must report a blocker instead of guessing.`,
           prompt: prepared.message,
           result:
             "This submits a request to the agent; it does not confirm that a reviewer was selected or that the provider sent a review request.",
@@ -417,7 +417,7 @@ export const createActions = (
             dialog.kind === "estimates"
               ? `Request submitted for ${String(receipt.count)} work items. This does not confirm estimate updates. The chat will report its results; updated work-item values appear after a dashboard refresh.`
               : dialog.kind === "review-request"
-                ? "Request submitted. The agent has been asked to use WorkIQ to identify a suitable reviewer and request their review if identity, PR state and permissions are verified. This does not confirm that a review was requested or completed."
+                ? "Request submitted. The agent has been asked to identify a suitable reviewer using verified ownership or team information and request their review if identity, PR state and permissions are verified. This does not confirm that a review was requested or completed."
                 : dialog.kind === "github-review"
                   ? "GitHub accepted the Copilot review request. This does not confirm that a review is complete. Refresh the dashboard to verify the outstanding request."
                   : dialog.kind === "summary"

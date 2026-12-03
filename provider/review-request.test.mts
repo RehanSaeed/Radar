@@ -56,11 +56,13 @@ const input = {
     expectedHead: row.head || "",
 };
 
-test("prepares a WorkIQ-backed provider request for the directly linked agent", () => {
+test("prepares a provider-backed reviewer request for the directly linked agent", () => {
     expect(humanReviewAvailable(row)).toBe(true);
     const request = prepareHumanReviewRequest(snapshot, input);
     expect(request.chat.id).toBe(chat.id);
-    expect(request.message).toContain("WorkIQ MCP");
+    expect(request.message).toContain("available, authorized sources");
+    expect(request.message).toContain("Do not bypass permissions or approvals");
+    expect(request.message).not.toContain("WorkIQ");
     expect(request.message).toContain("Do not guess");
     expect(request.message).toContain(
         "After verifying the reviewer is a person",
@@ -155,7 +157,9 @@ test("sends one confirmed message to the owning chat and does not retry uncertai
                                 attempts++;
                                 expect(name).toBe("send_session_message");
                                 expect(args.session_id).toBe(chat.id);
-                                expect(args.message).toContain("WorkIQ MCP");
+                                expect(args.message).toContain(
+                                    "available, authorized sources",
+                                );
                                 return Promise.reject(
                                     new Error(
                                         "Connection interrupted; delivery uncertain",

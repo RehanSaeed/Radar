@@ -129,7 +129,7 @@ it("review feedback requires confirmation and reports submission rather than com
     "does not mean feedback was addressed or threads were resolved",
   );
 });
-it("human review requests explain WorkIQ and notifications before sending a linked-agent message", async () => {
+it("human review requests explain verified evidence and notifications before sending a linked-agent message", async () => {
   const review = row({
     scope: {
       provider: "github",
@@ -145,7 +145,7 @@ it("human review requests explain WorkIQ and notifications before sending a link
   const { actions, state, button } = setup();
   state.value = snapshot({ rows: [review] });
   actions.requestHumanReview(review, chat, button);
-  expect(actions.dialog?.description).toContain("WorkIQ MCP");
+  expect(actions.dialog?.description).toContain("verified ownership or team");
   expect(actions.dialog?.description).toContain("may notify the person");
   expect(actions.dialog?.prompt).toContain("Do not guess");
   expect(actions.dialog?.prompt).toContain(

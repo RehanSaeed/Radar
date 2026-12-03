@@ -1424,7 +1424,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           .waitFor();
         await page
           .locator("dialog")
-          .getByText(/WorkIQ MCP/)
+          .getByText(/verified ownership or team information/)
           .first()
           .waitFor();
         await page
@@ -1435,7 +1435,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await page.getByText("Request text").click();
         await page.getByText(/Do not guess/).waitFor();
         await page.getByRole("button", { name: "Send request" }).click();
-        await page.getByText(/agent has been asked to use WorkIQ/).waitFor();
+        await page
+          .getByText(/agent has been asked to identify a suitable reviewer/)
+          .waitFor();
         await page.getByRole("button", { name: "Close", exact: true }).click();
         const messages = Reflect.get(globalThis, "__radarPackageMessages") as {
           session_id: string;
@@ -1444,7 +1446,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         const reviewMessage = messages.at(-1);
         assert.ok(reviewMessage);
         assert.equal(reviewMessage.session_id, "chat");
-        assert.match(reviewMessage.message, /WorkIQ MCP/);
+        assert.match(reviewMessage.message, /available, authorized sources/);
       } finally {
         await browser.close();
       }
