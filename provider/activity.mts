@@ -53,15 +53,13 @@ export function createActivityReader(
         pending = Promise.race([
             execute("get_sessions_status", {}),
             new Promise<never>((_, reject) => {
-                timer = setTimeout(
-                    () =>
-                        reject(
-                            new Error(
-                                "Copilot host get_sessions_status timed out after 30 seconds. This is separate from GitHub/Azure DevOps MCP connections.",
-                            ),
+                timer = setTimeout(() => {
+                    reject(
+                        new Error(
+                            "Copilot host get_sessions_status timed out after 30 seconds. This is separate from GitHub/Azure DevOps MCP connections.",
                         ),
-                    30000,
-                );
+                    );
+                }, 30000);
             }),
         ]).then(summarizeStatus);
         try {

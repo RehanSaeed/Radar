@@ -8,11 +8,9 @@ test("accepts slow host activity reads beyond the former browser deadline", asyn
     const execute = vi.fn(
         () =>
             new Promise((resolve) => {
-                setTimeout(
-                    () =>
-                        resolve(JSON.stringify({ sessions: [{ id: "slow" }] })),
-                    12000,
-                );
+                setTimeout(() => {
+                    resolve(JSON.stringify({ sessions: [{ id: "slow" }] }));
+                }, 12000);
             }),
     );
     const read = createActivityReader(execute, () => "self");

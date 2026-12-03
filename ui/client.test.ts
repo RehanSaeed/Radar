@@ -31,13 +31,9 @@ it("receives provider timeout diagnostics before the browser abandons a slow act
     .spyOn(AbortSignal, "timeout")
     .mockImplementation((milliseconds) => {
       const controller = new AbortController();
-      setTimeout(
-        () =>
-          controller.abort(
-            new DOMException("signal timed out", "TimeoutError"),
-          ),
-        milliseconds,
-      );
+      setTimeout(() => {
+        controller.abort(new DOMException("signal timed out", "TimeoutError"));
+      }, milliseconds);
       return controller.signal;
     });
   vi.stubGlobal(
@@ -45,22 +41,20 @@ it("receives provider timeout diagnostics before the browser abandons a slow act
     vi.fn(
       (_path: string, options: RequestInit) =>
         new Promise<Response>((resolve, reject) => {
-          options.signal?.addEventListener("abort", () =>
-            reject(options.signal?.reason),
-          );
-          setTimeout(
-            () =>
-              resolve(
-                new Response(
-                  JSON.stringify({
-                    error:
-                      "Copilot host get_sessions_status timed out after 30 seconds.",
-                  }),
-                  { status: 500 },
-                ),
+          options.signal?.addEventListener("abort", () => {
+            reject(new DOMException("signal timed out", "TimeoutError"));
+          });
+          setTimeout(() => {
+            resolve(
+              new Response(
+                JSON.stringify({
+                  error:
+                    "Copilot host get_sessions_status timed out after 30 seconds.",
+                }),
+                { status: 500 },
               ),
-            30000,
-          );
+            );
+          }, 30000);
         }),
     ),
   );
