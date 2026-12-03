@@ -43,16 +43,15 @@
         <p v-if="summaryMessage" class="chat-card__summary-text">
           {{ summaryMessage }}
         </p>
-        <div v-if="card.chats.length > 1" class="chat-card__related-chats">
-          <span>Other chat linked to this PR:</span
-          ><template v-for="other in card.chats" :key="other.url"
-            ><SafeLink
-              v-if="other.url !== card.chat.url"
-              class="chat-card__link"
-              :href="other.url"
-              title="Copilot reports a distinct session linked to the same PR, not a second copy of this card."
-              >{{ other.name }}</SafeLink
-            ></template
+        <div v-if="relatedChats.length" class="chat-card__related-chats">
+          <span>Other linked chats:</span
+          ><SafeLink
+            v-for="other in relatedChats"
+            :key="other.url"
+            class="chat-card__link"
+            :href="other.url"
+            title="A distinct session linked to the same work."
+            >{{ other.label }}</SafeLink
           >
         </div>
       </div>
@@ -124,6 +123,27 @@ const active = computed<Row | undefined>(
     props.card.prs[0],
 );
 const instanceId = useId();
+const relatedChats = computed(() => {
+  const primary = props.card.chat;
+  const others = props.card.chats.filter(
+    (other) =>
+      other.url !== primary.url &&
+      !(primary.id && other.id && primary.id === other.id),
+  );
+  const names = [primary, ...others].map((chat) =>
+    chat.name.trim().toLocaleLowerCase(),
+  );
+  return others.map((other) => {
+    const name = other.name.trim().toLocaleLowerCase();
+    return {
+      ...other,
+      label:
+        names.filter((item) => item === name).length > 1
+          ? `${other.name} (session: ${other.id || other.url})`
+          : other.name,
+    };
+  });
+});
 const id = computed(
   () => instanceId + "-card-" + encodeURIComponent(props.card.chat.url),
 );
@@ -303,6 +323,11 @@ const requestSummary = (button: HTMLButtonElement) => {
 .chat-card__link {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.chat-card__link:hover,
+.chat-card__link:focus-visible {
+  text-decoration: underline;
 }
 .chat-card__subtitle {
   min-inline-size: 0;
@@ -381,6 +406,7 @@ const requestSummary = (button: HTMLButtonElement) => {
   color: var(--true-color-blue, #0969da);
   text-decoration: none;
 }
+.chat-card .chat-card__heading .chat-card__link:hover,
 .chat-card .chat-card__heading .chat-card__link:focus-visible {
   text-decoration: underline;
 }

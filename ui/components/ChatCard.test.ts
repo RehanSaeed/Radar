@@ -5,6 +5,57 @@ import ReadinessRing from "./ReadinessRing.vue";
 import ChatCard from "./ChatCard.vue";
 import { provided } from "../test/component-test-setup";
 
+it("excludes the current session by ID or URL and distinguishes same-name sessions", () => {
+  const data = snapshot();
+  const card = mount(ChatCard, {
+    props: {
+      card: {
+        groupId: "project",
+        chat,
+        chats: [
+          chat,
+          { ...chat, url: "ghapp://sessions/owner" },
+          { ...chat, id: "alias" },
+          { ...chat, id: "recreated", url: "ghapp://session/recreated" },
+          { id: "other", name: "Another chat", url: "ghapp://session/other" },
+        ],
+        prs: data.rows,
+      },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+    ...provided(data),
+  });
+  const related = card.get(".chat-card__related-chats");
+  expect(related.text()).toContain("Other linked chats:");
+  expect(
+    related.findAll("a").map((link) => [link.text(), link.attributes("href")]),
+  ).toEqual([
+    ["Synthetic chat (session: recreated)", "ghapp://session/recreated"],
+    ["Another chat", "ghapp://session/other"],
+  ]);
+});
+
+it("hides the related-chat label when only aliases of the current session remain", () => {
+  const data = snapshot();
+  const card = mount(ChatCard, {
+    props: {
+      card: {
+        groupId: "project",
+        chat,
+        chats: [chat, { ...chat, url: "ghapp://sessions/owner" }],
+        prs: data.rows,
+      },
+      state: data,
+      now: Date.now(),
+      collapsed: false,
+    },
+    ...provided(data),
+  });
+  expect(card.find(".chat-card__related-chats").exists()).toBe(false);
+});
+
 it("GitHub cards explain unavailable issue links without claiming no links", () => {
   const github = row({
     scope: {

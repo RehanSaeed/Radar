@@ -366,6 +366,11 @@ try {
     name: "Synthetic GitHub conversation",
     url: "ghapp://session/github-chat",
   };
+  const recreatedChat = {
+    id: "recreated-chat",
+    name: chat.name,
+    url: "ghapp://session/recreated-chat",
+  };
   const { columns, workItemRecord, commentAuthors } = z
     .object({
       columns: z.array(z.tuple([z.string(), z.string()])),
@@ -450,7 +455,7 @@ try {
           project: "project",
           repository: "repo",
         },
-        sessions: [chat],
+        sessions: [chat, recreatedChat],
         ...(preview
           ? {
               scope: {
@@ -644,6 +649,7 @@ try {
         chats: preview
           ? [
               chat,
+              recreatedChat,
               githubChat,
               {
                 id: "unlinked",
@@ -651,7 +657,7 @@ try {
                 url: "ghapp://session/unlinked",
               },
             ]
-          : [chat],
+          : [chat, recreatedChat],
       },
     ],
   };
@@ -1610,6 +1616,33 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(opened.url);
       assert.equal(await page.title(), "GitHub Copilot Radar");
+      const relatedLink = page
+        .locator(".chat-card__related-chats")
+        .getByRole("link", {
+          name: "Synthetic conversation (session: recreated-chat)",
+        });
+      await relatedLink.waitFor();
+      assert.equal(await relatedLink.getAttribute("href"), recreatedChat.url);
+      assert.equal(
+        await relatedLink.evaluate(
+          (element) => getComputedStyle(element).textDecorationLine,
+        ),
+        "none",
+      );
+      await relatedLink.hover();
+      assert.equal(
+        await relatedLink.evaluate(
+          (element) => getComputedStyle(element).textDecorationLine,
+        ),
+        "underline",
+      );
+      await relatedLink.focus();
+      assert.notEqual(
+        await relatedLink.evaluate(
+          (element) => getComputedStyle(element).outlineStyle,
+        ),
+        "none",
+      );
       await page
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })
