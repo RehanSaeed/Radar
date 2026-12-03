@@ -32,7 +32,7 @@ export const request = async <T>(
   } catch (error) {
     if (
       path === "/activity" &&
-      error instanceof Error &&
+      (error instanceof Error || error instanceof DOMException) &&
       error.name === "TimeoutError"
     )
       throw Error(
