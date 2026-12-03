@@ -24,6 +24,7 @@ import { createAutocompleteController } from "./autocomplete-controller.mjs";
 import { prepareHumanReviewRequest } from "./review-request.mjs";
 import { createCompletionController, createReadinessPolicyReader } from "./completion.mjs";
 import { createPublishController } from "./publish-controller.mjs";
+import { createGithubMergeController } from "./github-actions.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { startDashboardServer } from "./server.mjs";
@@ -52,7 +53,16 @@ const fetchProject = createProjectFetcher(call, fetchWorkItems, (source, referen
 const fetchReviewProject = createProjectFetcher(call, async () => []);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
 const completion = createCompletionController(load, () => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth")), pending, mutatingDashboards);
-const publish = createPublishController(async (_serverName, toolName, args) => ({ structuredContent: await call(toolName, args) }), serverName => session.rpc.mcp.listTools({ serverName }), load, save, pending, mutatingDashboards);
+const callGithub = (toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args });
+const listGithub = () => session.rpc.mcp.listTools({ serverName: dependencies.github.serverName });
+const githubMerge = createGithubMergeController(callGithub, listGithub, load, save, pending, mutatingDashboards);
+const publish = createPublishController(
+    async (serverName, toolName, args) => serverName === "github"
+        ? callGithub(toolName, args)
+        : { structuredContent: await call(toolName, args) },
+    serverName => session.rpc.mcp.listTools({ serverName: serverName === "github" ? dependencies.github.serverName : dependencies.azureDevops.serverName }),
+    load, save, pending, mutatingDashboards,
+);
 const executeNative = (name, args) => session.rpc.tools.execute({ name, arguments: args });
 const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.mcp.listTools({ serverName }), dependencies);
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
@@ -203,9 +213,8 @@ async function startServer(dashboardId) {
         dashboardId, html, estimateMessagingAvailable, githubReviewAvailable,
         syntheticPreview: process.env.RADAR_SYNTHETIC_PREVIEW === "true", filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
-        load, refresh, githubActivity, readActivity, setAutocomplete,
-        completion, publish, requestEstimates, requestFix, requestSummary,
-        requestGithubReview, requestHumanReview,
+        load, refresh, githubActivity, readActivity, setAutocomplete, completion, githubMerge, publish,
+        requestEstimates, requestFix, requestSummary, requestGithubReview, requestHumanReview,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
     });
