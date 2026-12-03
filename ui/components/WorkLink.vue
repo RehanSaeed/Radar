@@ -89,6 +89,9 @@ const props = defineProps<{
 }>();
 const failed = ref(false);
 const isGithubIssue = computed(() => props.item.scope?.provider === "github");
+const isOpenIssue = computed(
+  () => isGithubIssue.value && props.item.state?.toLowerCase() === "open",
+);
 const isClosedIssue = computed(
   () => isGithubIssue.value && props.item.state?.toLowerCase() === "closed",
 );
@@ -118,6 +121,9 @@ const badgeClass = computed(() => ({
   "work-link--mosaic": props.mosaic,
   "work-link--compact": props.compact,
   "work-link--bug": isBug.value,
+  "work-link--github": isGithubIssue.value,
+  "work-link--github-open": isOpenIssue.value,
+  "work-link--github-closed": isClosedIssue.value,
   "work-link--progress":
     !props.full &&
     !props.mosaic &&
@@ -171,10 +177,29 @@ const displayTitle = computed(
 }
 .work-link--badge .work-link__title {
   min-inline-size: 0;
-  max-inline-size: 16ch;
+  max-inline-size: 20ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.work-link--badge.work-link--github .work-link__title {
+  max-inline-size: 36ch;
+}
+.work-link--github {
+  --work-link-issue-color: var(--gray);
+}
+.work-link--github-open {
+  --work-link-issue-color: var(--true-color-green, #1a7f37);
+}
+.work-link--github-closed {
+  --work-link-issue-color: var(--true-color-purple, #8250df);
+}
+.work-link--github .work-link__work-icon {
+  color: var(--work-link-issue-color);
+}
+.work-link--github .work-link__type-outline {
+  fill: var(--work-link-issue-color);
+  stroke: var(--work-link-issue-color);
 }
 .work-link__separator {
   margin-inline: var(--space-1);
@@ -224,6 +249,14 @@ const displayTitle = computed(
 }
 .work-link--mosaic.work-link--bug .work-link__work-icon {
   color: var(--red);
+}
+@media (prefers-color-scheme: dark) {
+  .work-link--github-open {
+    --work-link-issue-color: var(--true-color-green, #3fb950);
+  }
+  .work-link--github-closed {
+    --work-link-issue-color: var(--true-color-purple, #a371f7);
+  }
 }
 @media (forced-colors: active) {
   .work-link--badge:not(.work-link--mosaic) {

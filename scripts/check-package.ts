@@ -564,7 +564,8 @@ try {
         ? [
             {
               id: 17,
-              title: "Synthetic linked GitHub issue with a long title",
+              title:
+                "Synthetic linked GitHub issue with a long title that needs truncation",
               type: "Issue",
               state: "open",
               url: "https://github.com/synthetic/repo/issues/17",
@@ -715,7 +716,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   }
   if (serverName === "github") {
     const mock = globalThis.__radarGithubMock;
-    if (toolName === "issue_read" && args.owner === "synthetic" && args.repo === "repo" && args.issue_number === 17) return {structuredContent:{issue:{number:17,html_url:"https://github.com/synthetic/repo/issues/17",title:"Synthetic linked GitHub issue with a long title",state:"open",closed_by_pull_requests:{total_count:1,references:[{url:"https://github.com/synthetic/repo/pull/42"}]}}}};
+    if (toolName === "issue_read" && args.owner === "synthetic" && args.repo === "repo" && args.issue_number === 17) return {structuredContent:{issue:{number:17,html_url:"https://github.com/synthetic/repo/issues/17",title:"Synthetic linked GitHub issue with a long title that needs truncation",state:"open",closed_by_pull_requests:{total_count:1,references:[{url:"https://github.com/synthetic/repo/pull/42"}]}}}};
     if (preview) {
       if (toolName === "get_me") return {structuredContent:{login:"selected"}};
       if (toolName === "pull_request_read" && args.owner === "synthetic" && args.repo === "repo" && args.pullNumber === 42 && args.method === "get") return {structuredContent:{number:42,html_url:"https://github.com/synthetic/repo/pull/42",title:"Synthetic GitHub PR",state:"open",draft:false,merged:false,auto_merge:null,requested_reviewers:[],body:"Fixes #17",mergeable_state:"clean",head:{sha:"a".repeat(40)},base:{repo:{full_name:"synthetic/repo"}}}};
@@ -1242,7 +1243,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         assert.equal(await issueLink.count(), 1);
         assert.match(
           (await issueLink.innerText()).replace(/\s+/g, " ").trim(),
-          /^#17 · Synthetic linked GitHub issue with a long title$/,
+          /^#17 · Synthetic linked GitHub issue with a long title that needs truncation$/,
         );
         assert.equal(
           await issueLink.locator("svg.work-link__work-icon").count(),
@@ -1255,6 +1256,74 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           })),
           { ellipsis: "ellipsis", clipped: true },
         );
+        const titleWidth = await issueLink
+          .locator(".work-link__title")
+          .evaluate((element) => {
+            const context = document.createElement("canvas").getContext("2d");
+            if (!context) throw new Error("Missing canvas context");
+            context.font = getComputedStyle(element).font;
+            return (
+              element.getBoundingClientRect().width /
+              context.measureText("0").width
+            );
+          });
+        assert.ok(
+          titleWidth >= 25,
+          "GitHub issue titles show at least 25 characters when space permits",
+        );
+        for (const [scheme, open, closed] of [
+          ["light", "rgb(26, 127, 55)", "rgb(130, 80, 223)"],
+          ["dark", "rgb(63, 185, 80)", "rgb(163, 113, 247)"],
+        ] as const) {
+          await page.emulateMedia({ colorScheme: scheme });
+          const palette = await issueLink.evaluate((element) => {
+            const icon = element.querySelector(".work-link__work-icon");
+            const outline = element.querySelector(".work-link__type-outline");
+            if (!icon || !outline)
+              throw new Error("Missing GitHub issue icon or outline");
+            const openColor = getComputedStyle(icon).color;
+            const openStroke = getComputedStyle(outline).stroke;
+            element.classList.replace(
+              "work-link--github-open",
+              "work-link--github-closed",
+            );
+            const closedColor = getComputedStyle(icon).color;
+            const closedStroke = getComputedStyle(outline).stroke;
+            element.classList.replace(
+              "work-link--github-closed",
+              "work-link--github-open",
+            );
+            return { openColor, openStroke, closedColor, closedStroke };
+          });
+          assert.deepEqual(palette, {
+            openColor: open,
+            openStroke: open,
+            closedColor: closed,
+            closedStroke: closed,
+          });
+        }
+        await page.emulateMedia({ colorScheme: "light" });
+        await page.setViewportSize({ width: 320, height: 900 });
+        const narrowIssue = await issueLink.evaluate((element) => {
+          const title = element.querySelector(".work-link__title");
+          if (!title) throw new Error("Missing GitHub issue title");
+          const box = element.getBoundingClientRect();
+          return {
+            clipped: title.scrollWidth > title.clientWidth,
+            left: box.left,
+            right: box.right,
+            viewport: window.innerWidth,
+          };
+        });
+        assert.ok(
+          narrowIssue.clipped,
+          "Long issue titles truncate on narrow screens",
+        );
+        assert.ok(
+          narrowIssue.left >= 0 && narrowIssue.right <= narrowIssue.viewport,
+          "The issue badge fits the narrow viewport",
+        );
+        await page.setViewportSize({ width: 1280, height: 720 });
         assert.equal(
           await githubCard.locator(".linked-work-summary__totals").count(),
           0,
@@ -1684,6 +1753,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           clipped: element.scrollWidth > element.clientWidth,
         })),
         { ellipsis: "ellipsis", clipped: true },
+      );
+      assert.ok(
+        (await mosaicBug
+          .locator(".work-link__title")
+          .evaluate((element) => element.getBoundingClientRect().width)) >= 60,
+        "ADO mosaic titles have additional visible space",
       );
       assert.equal(
         await mosaicBug.locator("svg.work-link__work-icon").count(),

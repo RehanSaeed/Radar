@@ -28,7 +28,14 @@ it("shows GitHub issue identifiers and titles without type or estimate labels", 
     );
     expect(link.find(".work-link__estimate").exists()).toBe(false);
     expect(link.find(".progress-mark").exists()).toBe(false);
+    expect(link.classes()).toContain("work-link--github");
+    expect(link.classes()).not.toContain("work-link--github-open");
+    expect(link.classes()).not.toContain("work-link--github-closed");
+    await link.setProps({ item: { ...item, state: "open" } });
+    expect(link.classes()).toContain("work-link--github-open");
     await link.setProps({ item: { ...item, state: "closed" } });
+    expect(link.classes()).not.toContain("work-link--github-open");
+    expect(link.classes()).toContain("work-link--github-closed");
     expect(link.get(".work-link__work-icon path").attributes("d")).toBe(
       "m5 8 2 2 4-4",
     );
