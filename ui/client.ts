@@ -26,10 +26,18 @@ export const request = async <T>(
         "X-Dashboard-Token": token || "",
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
-      ...(path === "/activity" ? { signal: AbortSignal.timeout(10000) } : {}),
+      ...(path === "/activity" ? { signal: AbortSignal.timeout(35000) } : {}),
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch (error) {
+    if (
+      path === "/activity" &&
+      (error instanceof Error || error instanceof DOMException) &&
+      error.name === "TimeoutError"
+    )
+      throw Error(
+        "The local dashboard activity request timed out. Reopen this canvas if retries do not recover; this does not establish a GitHub or Azure DevOps failure.",
+      );
     if (error instanceof TypeError)
       throw Error(
         "The local dashboard connection is unavailable. Reopen this canvas to reconnect; this does not establish a GitHub or Azure DevOps failure.",
