@@ -45,7 +45,6 @@
           {{ summaryMessage }}
         </p>
       </div>
-      <ReadinessRing v-if="active" :counts="counts" />
     </div>
     <div :id="bodyId" class="chat-card__body" :hidden="collapsed">
       <template v-if="active">
@@ -83,7 +82,7 @@ import { computed, ref, useId } from "vue";
 import { linkedChatWorkItems } from "../../provider/estimates.mjs";
 import type { Activity, Card, Row, Snapshot, Tooltip } from "../contracts";
 import { useActions } from "../actions";
-import { distribution, prTabId } from "../presentation";
+import { prTabId } from "../presentation";
 import { hideTooltip } from "../tooltip";
 const props = defineProps<{
   /** Primary workstream identity, related conversations and associated PRs. */
@@ -176,11 +175,6 @@ const showWorkSummary = computed(
   () =>
     items.value.length > 0 ||
     !props.card.prs.some((row) => row.scope?.provider === "github"),
-);
-const counts = computed(() =>
-  active.value
-    ? distribution(active.value)
-    : { green: 0, amber: 0, red: 0, gray: 8 },
 );
 const activityFresh = computed(
   () =>

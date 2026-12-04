@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { row, snapshot, chat } from "../test/fixtures";
-import ReadinessRing from "./ReadinessRing.vue";
 import ChatCard from "./ChatCard.vue";
 import { provided } from "../test/component-test-setup";
 
@@ -316,7 +315,6 @@ it("no-PR cards stay compact and honest while linked PR failures retain evidence
       collapsed: false,
     },
   });
-  expect(card.findComponent(ReadinessRing).exists()).toBe(false);
   expect(card.get(".chat-card__empty").text()).toBe(
     "No linked pull request. PR checks unavailable.",
   );
@@ -344,7 +342,7 @@ it("no-PR cards stay compact and honest while linked PR failures retain evidence
     },
   });
   expect(card.find(".chat-card__empty").exists()).toBe(false);
-  expect(card.findComponent(ReadinessRing).exists()).toBe(true);
+  expect(card.find(".readiness-ring").exists()).toBe(false);
   expect(card.text()).toContain("PR fetch failed");
 });
 
