@@ -168,7 +168,7 @@ export function createRequestScheduler(
             const delay =
                 seconds !== null && Number.isFinite(seconds) && seconds > 0
                     ? (retryHeader !== undefined
-                          ? seconds
+                          ? seconds + Math.min(30, Math.max(1, seconds * 0.1))
                           : Math.max(300, seconds)) * 1000
                     : rateLimited
                       ? 300000
