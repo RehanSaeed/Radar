@@ -71,6 +71,29 @@ test("automatic refresh rotates one PR at a time and does not starve failing PRs
     );
 });
 
+test("active cards omit terminal PRs but retain unknown and stale active associations and source history", () => {
+    const groups = [{ id: "group", chats: [{ id: "chat" }] }];
+    const rows = [
+        "Active",
+        "Completed",
+        "Abandoned",
+        "merged",
+        "closed",
+        "Unavailable",
+        "Draft",
+    ].map((status, index) => ({
+        url: `https://example.test/pr/${String(index)}`,
+        status,
+        stale: true,
+        sessions: [{ id: "chat" }],
+    }));
+    assert.deepEqual(
+        groupChatPrs(groups, rows)[0].prs.map((row) => row.status),
+        ["Active", "Unavailable", "Draft"],
+    );
+    assert.equal(rows.length, 7);
+});
+
 test("readiness arcs have closed annular boundaries, handle a full ring and preserve proportions", () => {
     const segments = readinessArcs({ green: 3, amber: 1, red: 1, gray: 0 });
     assert.deepEqual(

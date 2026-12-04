@@ -50,6 +50,10 @@
       />
       <CompletionButton v-if="!canPublish" :row="row" :columns="columns" />
     </div>
+    <p class="pull-request-panel__freshness">{{ readFreshness }}</p>
+    <p v-if="row.refreshError" class="pull-request-panel__freshness">
+      {{ row.refreshError }}
+    </p>
     <div v-if="presentation.conflict" class="pull-request-panel__warning">
       <SignalIcon class="pull-request-panel__warning-icon" kind="diff" /><span
         class="pull-request-panel__warning-text"
@@ -85,7 +89,11 @@
 </template>
 <script setup lang="ts">
 import { computed, useId } from "vue";
-import { prPresentation, visibleColumns } from "../../provider/model.mjs";
+import {
+  connectionInterrupted,
+  prPresentation,
+  visibleColumns,
+} from "../../provider/model.mjs";
 import type { Chat, Row, Snapshot } from "../contracts";
 import { colors, distribution, prStatusLabel } from "../presentation";
 const props = defineProps<{
@@ -107,6 +115,29 @@ const azureDevops = computed(
     props.row.scope?.provider === "ado",
 );
 const statusLabel = computed(() => prStatusLabel(props.row));
+const readFreshness = computed(() => {
+  const row = props.row;
+  const observed = Date.parse(row.observedAt || "");
+  const attempted = Date.parse(row.lastAttemptedAt || "");
+  const disconnected =
+    connectionInterrupted(row.refreshError) ||
+    row.refreshError?.includes("MCP is unavailable");
+  const prefix = disconnected
+    ? "Connection unavailable. "
+    : row.stale
+      ? "Last-known PR data. "
+      : "";
+  const observation = Number.isFinite(observed)
+    ? "Last successful PR read: " + new Date(observed).toLocaleString() + "."
+    : "Never successfully read.";
+  return (
+    prefix +
+    observation +
+    (row.stale && Number.isFinite(attempted)
+      ? " Last PR attempt: " + new Date(attempted).toLocaleString() + "."
+      : "")
+  );
+});
 const parts = computed(() => {
   const counts = distribution(props.row);
   return colors.map((color) => ({ color, count: counts[color] }));
@@ -145,6 +176,14 @@ const canPublish = computed(
   text-decoration: none;
   font-weight: 600;
   line-height: inherit;
+}
+.pull-request-panel__freshness {
+  margin: 0;
+  padding-inline: var(--card-inset, 1.375rem);
+  padding-block-end: var(--space-3);
+  color: var(--gray);
+  font-size: var(--card-detail-size, 0.75rem);
+  overflow-wrap: anywhere;
 }
 .pull-request-panel__title--with-publish {
   flex-wrap: wrap;

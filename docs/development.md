@@ -70,6 +70,17 @@ transferred between users or artifact workspaces.
    authentication fallback.
 
 Azure DevOps MCP access and avatar authentication are separate connections.
+Active conversation cards omit PRs last confirmed completed/merged or
+abandoned/closed; the snapshot retains their rows and evidence for history.
+An unread or failed PR is not assumed complete. Each PR panel distinguishes a
+successful observation from its last attempted read; the dashboard refresh time
+is not evidence that a PR was read. Transient disconnected/closed MCP connections
+receive three bounded discovery retries (1, 2 and 4 seconds); access failures
+still require user action. Normal polling retries with capped backoff, preserving
+cooldowns and visibility preferences. Unread/stale PRs whose last attempt is at
+least five minutes old take priority in the one-PR rotation; recent failed
+attempts return to the ordinary rotation so healthy PRs are not starved.
+
 The image proxy uses the isolated `radar-dashboards/azure-auth` Azure CLI
 profile in the current artifact workspace, not the default CLI profile.
 If that profile is not signed in, Radar tries the browser's existing image
