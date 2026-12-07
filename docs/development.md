@@ -66,26 +66,75 @@ transferred between users or artifact workspaces.
 3. Optional GitHub contribution calendars use your own GitHub CLI accounts and
    include accessible contributions across all organizations and repositories,
    not only selected projects.
-   Avatar downloads can use your own Azure CLI sign-in, with a browser
-   authentication fallback.
+   Microsoft sign-in for Azure DevOps policies, PR completion and portraits
+   uses the separate connection described below.
 
-Azure DevOps MCP access and avatar authentication are separate connections.
-The image proxy uses the isolated `radar-dashboards/azure-auth` Azure CLI
-profile in the current artifact workspace, not the default CLI profile.
-If that profile is not signed in, Radar tries the browser's existing image
-authentication after the dashboard authorizes the source. Neither connection
-creates a sign-in automatically; a sign-in redirect or unavailable browser
-session is not an image decoding failure.
+### Microsoft sign-in (activation pending)
 
-Azure DevOps PR completion uses that separate Azure CLI profile, not the MCP
+Radar's new Microsoft connection is **disabled by default** until its publisher
+provisions and approves one shared multi-tenant **public-client** registration.
+Once activated, users do not need an app registration or Azure CLI. A maintainer must review the
+publisher/tenant consent requirements, register a mobile/desktop
+`http://localhost/radar/oauth` redirect (with dynamic loopback ports), configure delegated Azure DevOps
+`user_impersonation` permission, and set the approved client ID in
+`provider/identity-registration.mts` through a reviewed release. No client secret
+is used or accepted. Activation must include real tenant testing; synthetic
+tests do not establish tenant consent, Conditional Access or publisher approval.
+
+The organizational authority supports Microsoft work/school accounts across
+tenants, not personal Microsoft accounts, sovereign clouds or on-premises Azure
+DevOps Server. Each organization can deny consent or require administrator
+approval; "multi-tenant" does not guarantee access for every user worldwide.
+The installed host SDK exposes Entra acquisition as a host callback, not as an
+extension-callable sign-in/token API. Radar must not call that callback as though
+it were an extension API or reuse the host's private credentials.
+
+Once activated, **Sign in to Microsoft** checks OS-protected storage before
+offering a Microsoft authorization link. Authorization-code + PKCE uses a
+five-minute, single-use, loopback-only callback with random state.
+The user explicitly selects an account. Renewal is silent and pinned to the
+same tenant and account; cancellation, denied consent and renewal failures
+never switch accounts or fall back to Azure CLI. Sign out clears Radar's
+encrypted token cache, not the operating system account or other apps.
+Until activation, existing Azure CLI authentication continues to use the
+isolated `radar-dashboards/azure-auth` profile. The two profiles are never
+migrated or silently mixed. Once activated, CLI authentication is not used.
+
+MSAL's cache and selected identity are encrypted with AES-256-GCM in the local
+artifact workspace under `radar-dashboards/microsoft-identity`. A per-workspace
+encryption key is protected by Windows DPAPI CurrentUser, macOS Keychain, or
+Linux Secret Service (`secret-tool` must already be available and unlocked).
+OS helpers are invoked by the provider; users never run authentication commands.
+Keys and caches are not sent to the canvas or model, and secrets are passed to
+OS helpers through stdin, not command arguments. There is no plaintext fallback.
+Cache access is serialized and cross-process locked. An interrupted writer may
+leave `cache.lock`; remove only that file with all Radar providers stopped.
+Do not copy this directory into source, previews or another installation.
+
+Azure DevOps MCP remains a **separate connection** and must be connected using
+the MCP server's own sign-in controls. Signing in to Radar does not reconnect
+MCP. Main PR/work-item refresh errors saying `azure-devops` is not connected are
+MCP connection failures, not evidence that Azure CLI caused the refresh failure.
+The inspected MCP write supports auto-complete, not guarded expected-head
+completion, and has no required-policy evaluation read, so Radar does not
+silently replace its guarded REST completion with that tool.
+
+After activation, the image proxy uses Radar's Microsoft connection. If it is unavailable,
+the existing browser image fallback can still try a dashboard-authorized source;
+a sign-in redirect is not an image decoding failure. The new connection never
+adopts a CLI profile, host token cache, PAT or environment credential.
+
+Azure DevOps PR completion uses Radar's separate Azure DevOps identity, not the MCP
 identity. The confirmation identifies the account, PR, branches and reviewed
-commit. Azure CLI may refresh its sign-in cache when acquiring a token. Radar
+commit. MSAL may silently renew the pinned account's token. Radar
 rechecks the PR and required policies, sends the reviewed source commit without
 policy bypass, and never retries an uncertain completion. Azure DevOps' atomic
 stale-head behavior has not been independently verified by this project.
-If Azure CLI or its sign-in is unavailable, completion fails closed.
+Before activation, completion retains its existing isolated CLI profile. After
+activation, if OS-protected storage or Microsoft sign-in is unavailable,
+completion fails closed rather than using the CLI.
 Before showing Complete, refresh also verifies blocking policies using that
-profile against the current source and merge revisions. A failed or unavailable
+connection against the current source and merge revisions. A failed or unavailable
 policy read keeps the button hidden and appears in refresh errors; the existing
 completion confirmation still rechecks policies before writing. Policy evidence
 expires after ten minutes, even when automatic refresh is off.

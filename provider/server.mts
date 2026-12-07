@@ -11,6 +11,7 @@ import { readJsonBody } from "./http.mjs";
 import { columns } from "./model.mjs";
 import { writeJsonAtomically } from "./persistence.mjs";
 import { expansionSchema } from "./expansion.mjs";
+import type { createAzureIdentity } from "./identity.mjs";
 
 const text = z.nullish(z.string());
 const personSchema = z.looseObject({ avatarUrl: text });
@@ -67,6 +68,10 @@ type Dependencies = {
     avatarRequest: (source: string) => Promise<unknown>;
     cachedAvatar: AvatarCache;
     pending: Map<string, Promise<unknown>>;
+    identity?: Pick<
+        ReturnType<typeof createAzureIdentity>,
+        "status" | "begin" | "cancel" | "signOut"
+    >;
 };
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
@@ -95,6 +100,7 @@ export async function startDashboardServer({
     avatarRequest,
     cachedAvatar,
     pending,
+    identity,
 }: Dependencies) {
     const token = randomBytes(24).toString("hex");
     const server = createServer((req, res) => {
@@ -150,7 +156,42 @@ export async function startDashboardServer({
         }
         try {
             let data: unknown;
-            if (req.method === "GET" && path === "/state")
+            if (req.method === "GET" && path === "/identity") {
+                data = identity
+                    ? await identity.status()
+                    : {
+                          state: "disabled",
+                          message:
+                              "Microsoft sign-in is unavailable in this provider.",
+                      };
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else if (
+                req.method === "POST" &&
+                path?.startsWith("/identity/")
+            ) {
+                if (!identity)
+                    throw new Error(
+                        "Microsoft sign-in is unavailable in this provider.",
+                    );
+                if (path === "/identity/begin") data = await identity.begin();
+                else if (path === "/identity/sign-out")
+                    data = await identity.signOut();
+                else if (path === "/identity/cancel") {
+                    identity.cancel();
+                    data = await identity.status();
+                } else throw new Error("Unknown Microsoft sign-in operation.");
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(data));
+                return;
+            } else if (req.method === "GET" && path === "/state")
                 data = await load(dashboardId);
             else if (req.method === "GET" && path === "/expansion") {
                 let contents: string;

@@ -9,7 +9,13 @@ import "./test/component-test-setup";
 
 const mockResponse = (path: string, data: unknown) =>
   new Response(
-    JSON.stringify(path === "/expansion" ? { chats: [], projects: [] } : data),
+    JSON.stringify(
+      path === "/expansion"
+        ? { chats: [], projects: [] }
+        : path === "/identity"
+          ? { state: "disabled", message: "Synthetic registration pending." }
+          : data,
+    ),
   );
 
 it("removes the requested overview without hiding discovery gaps or unlinked chats", async () => {

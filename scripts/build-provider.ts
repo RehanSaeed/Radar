@@ -25,6 +25,9 @@ export const buildProvider = async (outdir: string) => {
     minify: true,
     format: "esm",
     platform: "node",
+    banner: {
+      js: 'import { createRequire as __radarCreateRequire } from "node:module"; const require = __radarCreateRequire(import.meta.url);',
+    },
     write: false,
   });
 

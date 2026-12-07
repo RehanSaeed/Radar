@@ -101,7 +101,7 @@ function claims(token: string) {
         return { oid: parsed.oid, tenant: parsed.tid };
     } catch {
         throw new Error(
-            "The Azure CLI sign-in did not provide an expected Azure DevOps identity.",
+            "The sign-in did not provide an expected Azure DevOps identity.",
         );
     }
 }
@@ -381,7 +381,7 @@ export function createCompletionController(
                 identity.tenant !== plan.identity.tenant
             )
                 throw new Error(
-                    "The Azure CLI account changed. Review the PR again.",
+                    "The Azure DevOps account changed. Review the PR again.",
                 );
             const pr = await readPr(fetcher, accessToken, row);
             currentPr(pr, row);

@@ -25,6 +25,7 @@
       sent to GitHub.
     </p>
     <main id="content" tabindex="-1">
+      <MicrosoftSignIn @changed="refreshNow" />
       <section id="overview" aria-label="Contributions">
         <h1 class="u-visually-hidden">Radar</h1>
         <ProjectActivity

@@ -2063,6 +2063,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(opened.url);
       assert.equal(await page.title(), "GitHub Copilot Radar");
+      const microsoftSignIn = page.getByRole("region", {
+        name: "Microsoft sign-in",
+      });
+      await microsoftSignIn
+        .getByRole("button", { name: "Sign in to Microsoft" })
+        .waitFor();
+      assert.equal(
+        await microsoftSignIn
+          .getByRole("button", { name: "Sign in to Microsoft" })
+          .isDisabled(),
+        true,
+        "Sign-in must remain disabled until a shared registration is approved",
+      );
+      assert.match(
+        await microsoftSignIn.innerText(),
+        /Azure DevOps MCP is a separate connection/,
+      );
       await page
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })
