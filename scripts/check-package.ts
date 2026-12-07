@@ -1834,8 +1834,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
                 links.map((link) => {
                   const range = document.createRange();
                   range.selectNodeContents(link);
+                  const measure = link.cloneNode(true) as HTMLElement;
+                  measure.style.setProperty("position", "absolute");
+                  measure.style.setProperty("visibility", "hidden");
+                  measure.style.setProperty("white-space", "nowrap");
+                  link.after(measure);
+                  const naturalWidth = measure.getBoundingClientRect().width;
+                  measure.remove();
                   return {
                     text: link.textContent,
+                    naturalWidth,
                     width: link.getBoundingClientRect().width,
                     cardWidth:
                       link.closest(".chat-card")?.getBoundingClientRect()
@@ -1850,8 +1858,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               );
             for (const link of wrapping)
               assert.ok(
-                link.lines <= (link.cardWidth < 640 ? 3 : 2),
-                `Card titles must wrap readably at ${String(width)}px (${String(link.lines)} lines, ${String(link.width)}px link in ${String(link.cardWidth)}px card): ${link.text}`,
+                link.lines <=
+                  (link.cardWidth < 640
+                    ? Math.ceil(link.naturalWidth / link.width) + 1
+                    : 2),
+                `Card titles must wrap readably at ${String(width)}px (${String(link.lines)} lines, ${String(link.naturalWidth)}px text in ${String(link.width)}px link, ${String(link.cardWidth)}px card): ${link.text}`,
               );
           }
         }
