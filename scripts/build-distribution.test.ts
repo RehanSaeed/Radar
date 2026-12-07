@@ -15,6 +15,7 @@ test("stages an isolated, versioned marketplace and excludes development files",
     await mkdir(extension, { recursive: true });
     await mkdir(join(github, "plugin"), { recursive: true });
     await mkdir(join(source, "provider"));
+    await writeFile(join(source, "LICENSE"), "synthetic license");
     await writeFile(
       join(github, "plugin.json"),
       JSON.stringify({ version: "1.0.0" }),
@@ -53,6 +54,13 @@ test("stages an isolated, versioned marketplace and excludes development files",
         "utf8",
       ),
       "runtime",
+    );
+    assert.equal(
+      await readFile(
+        join(output, ".github", "extensions", "radar", "LICENSE"),
+        "utf8",
+      ),
+      "synthetic license",
     );
     await assert.rejects(readFile(join(output, "obsolete")));
     await assert.rejects(
