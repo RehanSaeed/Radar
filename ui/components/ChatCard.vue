@@ -3,23 +3,13 @@
     <div class="chat-card__top">
       <div>
         <h4 class="chat-card__title chat-card__heading">
-          <button
+          <DisclosureToggle
             class="chat-card__collapse"
-            type="button"
-            :aria-controls="bodyId"
-            :aria-expanded="!collapsed"
-            :aria-label="collapseLabel"
+            :controls="bodyId"
+            :expanded="!collapsed"
+            :label="collapseLabel"
             @click="collapse"
-          >
-            <svg
-              class="chat-card__collapse-icon"
-              viewBox="0 0 8 8"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path :d="collapsePath" />
-            </svg></button
-          ><ChatActivity :chat="chat" /><SafeLink
+          /><ChatActivity :chat="chat" /><SafeLink
             class="chat-card__link"
             :href="card.chat.url"
             >{{ card.chat.name }}</SafeLink
@@ -221,9 +211,6 @@ const chat = computed(() => ({
 const collapseLabel = computed(
   () => (props.collapsed ? "Expand " : "Collapse ") + props.card.chat.name,
 );
-const collapsePath = computed(() =>
-  props.collapsed ? "M0 0 8 4 0 8z" : "M0 2h8L4 6z",
-);
 const activityLabel = computed(() =>
   chat.value.needsInput
     ? "Needs your input"
@@ -286,27 +273,7 @@ const requestSummary = (button: HTMLButtonElement) => {
   gap: var(--space-4);
 }
 .chat-card__collapse {
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  flex: none;
-  display: grid;
-  place-items: center;
   margin-inline: -0.625rem 0.625rem;
-  padding: 0;
-  border: 0;
-  border-radius: 0.25rem;
-  background: transparent;
-  color: var(--gray);
-  font-size: 0.9375rem;
-}
-.chat-card__collapse:hover {
-  background: var(--surface);
-  color: var(--canvas-text);
-}
-.chat-card__collapse-icon {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  fill: currentColor;
 }
 .chat-card__body[hidden] {
   display: none;

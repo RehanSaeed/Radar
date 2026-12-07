@@ -59,17 +59,14 @@
         :aria-labelledby="id + '-group-' + group.id"
       >
         <div class="conversation-list__group-heading">
-          <button
-            type="button"
+          <DisclosureToggle
             class="conversation-list__group-toggle"
-            :aria-expanded="!collapsedProjects.has(group.id)"
-            :aria-controls="id + '-group-content-' + group.id"
-            :aria-label="projectToggleLabel(group)"
+            :expanded="!collapsedProjects.has(group.id)"
+            :controls="id + '-group-content-' + group.id"
+            :label="projectToggleLabel(group)"
             :disabled="loadingExpansion"
             @click="toggleProject(group.id)"
-          >
-            {{ projectToggleSymbol(group.id) }}
-          </button>
+          />
           <h3
             :id="id + '-group-' + group.id"
             class="conversation-list__group-title"
@@ -216,8 +213,6 @@ const saveExpansion = () => {
 const chatKey = (card: Card) => card.chat.id || card.chat.url;
 const projectToggleLabel = (group: Group) =>
   (collapsedProjects.has(group.id) ? "Expand " : "Collapse ") + group.name;
-const projectToggleSymbol = (id: string) =>
-  collapsedProjects.has(id) ? "▸" : "▾";
 const toggleProject = (id: string) => {
   if (collapsedProjects.has(id)) collapsedProjects.delete(id);
   else collapsedProjects.add(id);
@@ -400,14 +395,10 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
 }
 .conversation-list__group-heading {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-3);
   margin-block-end: var(--space-4);
   flex-wrap: wrap;
-}
-.conversation-list__group-toggle {
-  min-inline-size: 2rem;
-  min-block-size: 2rem;
 }
 .conversation-list__group-title {
   display: flex;

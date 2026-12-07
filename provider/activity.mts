@@ -49,11 +49,24 @@ export function createActivityReader(
         if (pending) return pending;
         if (cache && Date.now() - Date.parse(cache.observedAt) < 1500)
             return cache;
-        pending = execute("get_sessions_status", {}).then(summarizeStatus);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        pending = Promise.race([
+            execute("get_sessions_status", {}),
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                    reject(
+                        new Error(
+                            "Copilot host get_sessions_status timed out after 30 seconds. This is separate from GitHub/Azure DevOps MCP connections.",
+                        ),
+                    );
+                }, 30000);
+            }),
+        ]).then(summarizeStatus);
         try {
             cache = await pending;
             return cache;
         } finally {
+            clearTimeout(timer);
             pending = undefined;
         }
     };
