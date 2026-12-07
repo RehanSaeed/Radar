@@ -2442,6 +2442,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           "Update estimates",
       );
       const work = page.locator(".work-mosaic .work-link");
+      await page.mouse.move(0, 0);
       await work.focus();
       const evidence = page.getByRole("dialog", {
         name: "Synthetic work item",
