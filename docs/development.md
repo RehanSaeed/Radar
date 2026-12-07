@@ -518,6 +518,9 @@ ordinary row-major grid rather than overlapping cards. Native `auto-fit` handles
 sparse groups without empty columns; containers below 65.25rem (1044px at the
 default root font size) use a single column. The breakpoint uses the project's
 available width, not the full Copilot window width.
+Compact side-by-side cards retain their existing text size and allow long titles
+to wrap to three lines; titles with at least 30rem of available text width retain
+the two-line regression limit.
 Native ungrouped/coordinator-without-link records use a nullable group URL.
 Validate that representation without inventing a destination or dropping chats;
 `SafeLink` renders the heading as text when no link is exposed.

@@ -1827,7 +1827,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           await assertMasonry(
             Math.max(1, Math.floor((containerWidth + 20) / 532)),
           );
-          if (width >= 1364) {
+          if (width >= 1108) {
             const wrapping = await cards
               .locator(".chat-card__heading > a, .pull-request-panel__link")
               .evaluateAll((links) =>
@@ -1836,6 +1836,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
                   range.selectNodeContents(link);
                   return {
                     text: link.textContent,
+                    width: link.getBoundingClientRect().width,
                     lines: new Set(
                       [...range.getClientRects()].map((rect) =>
                         Math.round(rect.top),
@@ -1846,8 +1847,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               );
             for (const link of wrapping)
               assert.ok(
-                link.lines <= 2,
-                `Desktop card titles must fit within two lines: ${link.text}`,
+                link.lines <= (link.width < 480 ? 3 : 2),
+                `Card titles must wrap readably at ${String(width)}px: ${link.text}`,
               );
           }
         }
