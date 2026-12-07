@@ -302,6 +302,12 @@ status and stale responses; none is treated as idle or inferred from process
 liveness. Opening an omitted chat is the supported way to check it when this host
 does not provide its live activity. A session-detail read may also have no activity;
 Radar does not promise that it can fill gaps in the host's status coverage.
+Concurrent activity reads share a host request with a 30-second provider deadline;
+the browser allows 35 seconds so the provider can report that deadline first.
+Timed-out host reads release the shared request for the next backoff retry.
+Late replies cannot replace newer activity. The native tools RPC has no cancellation
+in this integration, so the underlying host call may still finish after that deadline.
+Failures keep working indicators paused rather than presenting cached status as live.
 
 The renderer reads snapshots and activity through an authenticated loopback
 listener. The extension session owns one listener per dashboard and coalesces
