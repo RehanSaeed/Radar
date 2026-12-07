@@ -205,7 +205,7 @@ it("updates the provider icon and badge when selecting a PR without guessing fro
   expect(card.classes()).not.toContain("chat-card--github");
 });
 
-it("offers a compact report action below the title without an unavailable-reply message", async () => {
+it("offers the report action beside the title without an unavailable-reply message", async () => {
   const data = snapshot();
   const { actions, global } = provided(data);
   const card = mount(ChatCard, {
@@ -219,8 +219,9 @@ it("offers a compact report action below the title without an unavailable-reply 
   });
   expect(card.find(".chat-card__summary-text").exists()).toBe(false);
   const action = card.get(".chat-card__summary-action");
-  expect(action.element.parentElement).toBe(
-    card.get(".chat-card__subtitle").element.parentElement,
+  expect(action.element.parentElement).toBe(card.get(".chat-card__top").element);
+  expect(action.element.previousElementSibling).toBe(
+    card.get(".chat-card__top").element.firstElementChild,
   );
   const button = action.get("button");
   expect(button.attributes("aria-label")).toBe(

@@ -25,21 +25,9 @@
             >{{ card.chat.name }}</SafeLink
           >
         </h4>
-        <div class="chat-card__summary">
-          <p class="chat-card__subtitle" :title="activityDetail">
-            {{ activityLabel }}
-          </p>
-          <ActionButton
-            :id="id + '-summary'"
-            class="chat-card__summary-action"
-            label="Ask agent for a status and blocker summary"
-            kind="comments"
-            :reason="summaryReason"
-            :tip="summaryTip"
-            inline
-            @activate="requestSummary"
-          />
-        </div>
+        <p class="chat-card__subtitle" :title="activityDetail">
+          {{ activityLabel }}
+        </p>
         <div v-if="relatedChats.length" class="chat-card__related-chats">
           <span>Other linked chats:</span
           ><SafeLink
@@ -55,6 +43,16 @@
           {{ summaryMessage }}
         </p>
       </div>
+      <ActionButton
+        :id="id + '-summary'"
+        class="chat-card__summary-action"
+        label="Ask agent for a status and blocker summary"
+        kind="comments"
+        :reason="summaryReason"
+        :tip="summaryTip"
+        inline
+        @activate="requestSummary"
+      />
     </div>
     <div :id="bodyId" class="chat-card__body" :hidden="collapsed">
       <template v-if="active">
@@ -321,16 +319,10 @@ const requestSummary = (button: HTMLButtonElement) => {
 }
 .chat-card__subtitle {
   min-inline-size: 0;
-  margin: 0;
+  margin: 0 0 0 2.25rem;
   font-size: var(--card-detail-size);
   color: var(--gray);
   line-height: var(--card-line-height);
-}
-.chat-card__summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-inline-start: 2.25rem;
 }
 .chat-card__summary-text {
   flex: 1;
