@@ -1904,9 +1904,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         assert.ok(
           Math.abs(
-            titleLink.y +
-              titleLink.height / 2 -
-              (action.y + action.height / 2),
+            titleLink.y + titleLink.height / 2 - (action.y + action.height / 2),
           ) < 1 &&
             Math.abs(
               action.x + action.width - (copyAction.x + copyAction.width),

@@ -219,7 +219,9 @@ it("offers the report action beside the title without an unavailable-reply messa
   });
   expect(card.find(".chat-card__summary-text").exists()).toBe(false);
   const action = card.get(".chat-card__summary-action");
-  expect(action.element.parentElement).toBe(card.get(".chat-card__top").element);
+  expect(action.element.parentElement).toBe(
+    card.get(".chat-card__top").element,
+  );
   expect(action.element.previousElementSibling).toBe(
     card.get(".chat-card__top").element.firstElementChild,
   );
