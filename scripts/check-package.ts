@@ -1890,9 +1890,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             titleLink: bounds(".chat-card__heading .chat-card__link"),
             subtitle: bounds(".chat-card__subtitle"),
             action: bounds(".chat-card__summary-action"),
+            copyAction: bounds(".copy-pr-link .action-button"),
           };
         });
-        const { indicator, titleLink, subtitle, action } = geometry;
+        const { indicator, titleLink, subtitle, action, copyAction } = geometry;
         assert.ok(
           Math.abs(
             indicator.y +
@@ -1903,9 +1904,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         assert.ok(
           Math.abs(
-            subtitle.y + subtitle.height / 2 - (action.y + action.height / 2),
-          ) < 1 && action.x > subtitle.x + subtitle.width,
-          `Activity text and agent action must share a row, with the action on the right: ${JSON.stringify(geometry)}`,
+            titleLink.y + titleLink.height / 2 - (action.y + action.height / 2),
+          ) < 1 &&
+            Math.abs(
+              action.x + action.width - (copyAction.x + copyAction.width),
+            ) < 1,
+          `Chat action must align with the title and PR copy action: ${JSON.stringify(geometry)}`,
         );
         assert.ok(
           subtitle.y - (titleLink.y + titleLink.height) < 12,
