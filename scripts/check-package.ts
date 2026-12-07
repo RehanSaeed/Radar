@@ -2357,31 +2357,6 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           .evaluate((element) => element.getBoundingClientRect().width)) >= 92,
         "ADO mosaic titles have additional visible space",
       );
-      const responsivePage = await browser.newPage({
-        viewport: { width: 360, height: 800 },
-      });
-      await responsivePage.goto(opened.url);
-      const responsiveBug = responsivePage.locator(
-        ".work-link--mosaic.work-link--bug",
-      );
-      await responsiveBug.waitFor();
-      assert.equal(
-        await responsiveBug.evaluate((element) => {
-          const label = element.getBoundingClientRect();
-          const mosaic = element
-            .closest(".work-mosaic__grid")
-            ?.getBoundingClientRect();
-          if (!mosaic) throw new Error("Missing work mosaic bounds");
-          return (
-            label.left >= mosaic.left &&
-            label.right <= mosaic.right &&
-            document.documentElement.scrollWidth <= window.innerWidth
-          );
-        }),
-        true,
-        "The wider label stays inside the mosaic on a narrow viewport",
-      );
-      await responsivePage.close();
       assert.equal(
         await mosaicBug.locator("svg.work-link__work-icon").count(),
         1,
@@ -2575,6 +2550,26 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await assertCount(page.locator("dialog"), 0);
+      const originalViewport = page.viewportSize();
+      if (!originalViewport) throw new Error("Missing browser viewport");
+      await page.setViewportSize({ width: 360, height: 800 });
+      assert.equal(
+        await mosaicBug.evaluate((element) => {
+          const label = element.getBoundingClientRect();
+          const mosaic = element
+            .closest(".work-mosaic__grid")
+            ?.getBoundingClientRect();
+          if (!mosaic) throw new Error("Missing work mosaic bounds");
+          return (
+            label.left >= mosaic.left &&
+            label.right <= mosaic.right &&
+            document.documentElement.scrollWidth <= window.innerWidth
+          );
+        }),
+        true,
+        "The wider label stays inside the mosaic on a narrow viewport",
+      );
+      await page.setViewportSize(originalViewport);
       const headerPage = await browser.newPage({
         viewport: { width: 1280, height: 900 },
       });
