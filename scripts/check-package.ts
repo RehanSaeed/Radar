@@ -1836,6 +1836,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
                   range.selectNodeContents(link);
                   return {
                     text: link.textContent,
+                    width: link.getBoundingClientRect().width,
                     cardWidth:
                       link.closest(".chat-card")?.getBoundingClientRect()
                         .width ?? 0,
@@ -1850,7 +1851,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             for (const link of wrapping)
               assert.ok(
                 link.lines <= (link.cardWidth < 640 ? 3 : 2),
-                `Card titles must wrap readably at ${String(width)}px: ${link.text}`,
+                `Card titles must wrap readably at ${String(width)}px (${String(link.lines)} lines, ${String(link.width)}px link in ${String(link.cardWidth)}px card): ${link.text}`,
               );
           }
         }
