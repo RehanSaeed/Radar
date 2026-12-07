@@ -89,7 +89,7 @@ test("same-organization calls are serialized and spaced across concurrent consum
     );
     assert.deepEqual(starts, [0, 2000, 4000]);
 });
-test("throttling blocks already queued requests and respects server Retry-After even on success", async () => {
+test("throttling blocks queued requests and leaves room after server Retry-After", async () => {
     let time = 0,
         calls = 0;
     const backoff = new Map<string, number>(),
@@ -111,8 +111,13 @@ test("throttling blocks already queued requests and respects server Retry-After 
     ]);
     assert.equal(results[1].status, "rejected");
     assert.equal(calls, 1);
-    assert.equal(backoff.get("office"), 720000);
+    assert.equal(backoff.get("office"), 750000);
     time = 720000;
+    await assert.rejects(
+        scheduler.run("office", () => {}),
+        /cooldown/,
+    );
+    time = 750000;
     await scheduler.run("office", () => {
         calls++;
     });
@@ -178,7 +183,7 @@ test("successful PR data discussing throttling cannot create a cooldown", () => 
     });
     assert.ok((backoff.get("office") ?? 0) > Date.now());
 });
-test("explicit Retry-After headers use their actual delay and zero does not invent a five-minute pause", async () => {
+test("Retry-After gets a bounded safety margin and zero does not invent a pause", async () => {
     let time = 0;
     const backoff = new Map<string, number>(),
         scheduler = createRequestScheduler(backoff, {
@@ -191,11 +196,16 @@ test("explicit Retry-After headers use their actual delay and zero does not inve
     scheduler.observe("office", { headers: { "Retry-After": "0" } });
     assert.equal(backoff.size, 0);
     scheduler.observe("office", { headers: { "Retry-After": "12" } });
-    assert.equal(backoff.get("office"), 12000);
+    assert.equal(backoff.get("office"), 13200);
     await assert.rejects(
         scheduler.run("office", () => "too early"),
         /cooldown/,
     );
     time = 12000;
+    await assert.rejects(
+        scheduler.run("office", () => "too early"),
+        /cooldown/,
+    );
+    time = 13200;
     assert.equal(await scheduler.run("office", () => "allowed"), "allowed");
 });

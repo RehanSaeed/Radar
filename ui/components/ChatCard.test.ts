@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { row, snapshot, chat } from "../test/fixtures";
-import ReadinessRing from "./ReadinessRing.vue";
 import ChatCard from "./ChatCard.vue";
 import { provided } from "../test/component-test-setup";
 
@@ -206,7 +205,7 @@ it("updates the provider icon and badge when selecting a PR without guessing fro
   expect(card.classes()).not.toContain("chat-card--github");
 });
 
-it("offers a compact report action below the title without an unavailable-reply message", async () => {
+it("offers the report action beside the title without an unavailable-reply message", async () => {
   const data = snapshot();
   const { actions, global } = provided(data);
   const card = mount(ChatCard, {
@@ -221,7 +220,10 @@ it("offers a compact report action below the title without an unavailable-reply 
   expect(card.find(".chat-card__summary-text").exists()).toBe(false);
   const action = card.get(".chat-card__summary-action");
   expect(action.element.parentElement).toBe(
-    card.get(".chat-card__subtitle").element.parentElement,
+    card.get(".chat-card__top").element,
+  );
+  expect(action.element.previousElementSibling).toBe(
+    card.get(".chat-card__top").element.firstElementChild,
   );
   const button = action.get("button");
   expect(button.attributes("aria-label")).toBe(
@@ -316,7 +318,6 @@ it("no-PR cards stay compact and honest while linked PR failures retain evidence
       collapsed: false,
     },
   });
-  expect(card.findComponent(ReadinessRing).exists()).toBe(false);
   expect(card.get(".chat-card__empty").text()).toBe(
     "No active linked pull request. PR checks unavailable.",
   );
@@ -344,7 +345,7 @@ it("no-PR cards stay compact and honest while linked PR failures retain evidence
     },
   });
   expect(card.find(".chat-card__empty").exists()).toBe(false);
-  expect(card.findComponent(ReadinessRing).exists()).toBe(true);
+  expect(card.find(".readiness-ring").exists()).toBe(false);
   expect(card.text()).toContain("PR fetch failed");
 });
 

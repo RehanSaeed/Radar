@@ -163,7 +163,7 @@ const labels = computed(() =>
   data.value.groups.flatMap((group) => {
     if (!group.label) return [];
     const compact = group.label.width === 1 && data.value.columns > 3;
-    const width = compact ? 96 : 128;
+    const width = compact ? 128 : 160;
     const height = compact ? 44 : 56;
     return [
       {

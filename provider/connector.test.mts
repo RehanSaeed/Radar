@@ -196,7 +196,7 @@ test("records Azure DevOps throttle signals thrown by the connector", async () =
             action: "get",
         }),
     ).rejects.toThrow("TF400733");
-    expect(backoff.get("example")).toBe(10000);
+    expect(backoff.get("example")).toBe(11000);
 });
 
 test("reads retry headers from thrown connector metadata", async () => {
@@ -220,5 +220,5 @@ test("reads retry headers from thrown connector metadata", async () => {
             action: "get",
         }),
     ).rejects.toThrow("Request throttled");
-    expect(backoff.get("example")).toBe(12000);
+    expect(backoff.get("example")).toBe(13100);
 });

@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { row, snapshot, chat } from "./test/fixtures";
-import ReadinessRing from "./components/ReadinessRing.vue";
 import ChatCard from "./components/ChatCard.vue";
 import GroupSelector from "./components/GroupSelector.vue";
 import App from "./App.vue";
@@ -88,7 +87,7 @@ it("removes the requested overview without hiding discovery gaps or unlinked cha
   expect(app.get("h1").classes()).toContain("u-visually-hidden");
   expect(app.findAll("h1")).toHaveLength(1);
   expect(app.get(".chat-card").text()).toContain("PR checks unavailable.");
-  expect(app.findComponent(ReadinessRing).exists()).toBe(false);
+  expect(app.find(".readiness-ring").exists()).toBe(false);
   expect(app.find('a[href="#pr-setup"]').exists()).toBe(false);
   app.unmount();
 });

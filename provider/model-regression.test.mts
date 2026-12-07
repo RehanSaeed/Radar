@@ -15,7 +15,6 @@ import {
     dashboardGroups,
     githubCalendar,
     prUrl,
-    readinessArcs,
     refreshSelection,
     selectedGroupRows,
 } from "./model.mjs";
@@ -94,41 +93,6 @@ test("active cards omit terminal PRs but retain unknown and stale active associa
     assert.equal(rows.length, 7);
 });
 
-test("readiness arcs have closed annular boundaries, handle a full ring and preserve proportions", () => {
-    const segments = readinessArcs({ green: 3, amber: 1, red: 1, gray: 0 });
-    assert.deepEqual(
-        segments.map((segment) => segment.fraction),
-        [0.6, 0.2, 0.2],
-    );
-    assert.ok(
-        segments.every(
-            (segment) =>
-                /^M/.test(segment.d) &&
-                /Z$/.test(segment.d) &&
-                !/NaN|Infinity/.test(segment.d),
-        ),
-    );
-    assert.match(readinessArcs({ green: 8 })[0].d, /a34 34.*a24 24/);
-    assert.deepEqual(readinessArcs({ green: 0, red: 0 }), []);
-});
-test("quarter-ring separators align on the axes without tapered angular gaps", () => {
-    const segments = readinessArcs({ green: 1, amber: 1, red: 1, gray: 1 });
-    for (const [index, segment] of segments.entries()) {
-        assert.ok(segment.separator);
-        const coordinates = segment.separator.match(
-            /-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/g,
-        );
-        assert.ok(coordinates);
-        const [x1, y1, x2, y2] = coordinates.map(Number);
-        assert.ok(Math.abs(Math.hypot(x2 - x1, y2 - y1) - 12) < 1e-9);
-        assert.ok(
-            index % 2
-                ? Math.abs(y1 - 36) < 1e-9 && Math.abs(y2 - 36) < 1e-9
-                : Math.abs(x1 - 36) < 1e-9 && Math.abs(x2 - 36) < 1e-9,
-        );
-    }
-    assert.equal(readinessArcs({ green: 1 })[0].separator, null);
-});
 test("GitHub activity deduplicates account sources and distinguishes unavailable dates", () => {
     const source = {
         login: "account",
