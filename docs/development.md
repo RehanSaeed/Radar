@@ -32,16 +32,15 @@ Before installing or updating, verify the distribution commit and its
 stale, leave the current installation untouched. See the marketplace guide for
 the migration and verification procedure.
 
-You need a GitHub account with read access to this private repository.
-Enterprise Managed User accounts cannot collaborate outside their enterprise;
-removing Gists from the installation path does not remove that restriction.
-Do not make the repository public to work around an account-access policy.
+Radar's repository and distribution branch are intentionally public.
+Enterprise Managed User accounts remain subject to restrictions on outside
+collaboration and plugin installation. Do not bypass those policies.
 
 ### Installation dependencies
 
 | Dependency                                                                 | Needed for                                                                                   | If unavailable                                                                                                |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| A canvas-capable GitHub Copilot app and access to the private distribution | Installing and opening Radar; the host supplies the Copilot SDK                              | Radar cannot be installed or opened.                                                                          |
+| A canvas-capable GitHub Copilot app and access to the public distribution  | Installing and opening Radar; the host supplies the Copilot SDK                              | Radar cannot be installed or opened.                                                                          |
 | `azure-devops` MCP server and an authorized Azure DevOps account           | Azure DevOps PRs, work items, builds, comments and supported PR actions                      | Azure DevOps data cannot refresh.                                                                             |
 | `github` MCP server and an authorized GitHub account                       | GitHub PRs, issues and supported PR actions                                                  | GitHub data cannot refresh.                                                                                   |
 | Azure CLI (`az`) and a separately signed-in Radar Azure CLI profile        | Azure DevOps policy verification, PR completion and authenticated avatar metadata and images | Policy evidence is unavailable and Complete stays hidden; some avatars may use the signed-in browser instead. |
