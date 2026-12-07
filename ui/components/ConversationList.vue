@@ -388,7 +388,7 @@ watch([query, mode, () => props.metricFilter], hideTooltip);
   color: var(--gray);
 }
 .conversation-list__group {
-  --masonry-min-width: 40rem;
+  --masonry-min-width: 32rem;
   --masonry-gap: 1.25rem;
   container-type: inline-size;
   margin: 1.875rem 0 2.75rem;

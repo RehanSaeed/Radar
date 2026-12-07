@@ -1629,8 +1629,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           if (columnCount > 1)
             assert.ok(
               layout.cards[0].right - layout.cards[0].x >=
-                640 * layout.scale - 1,
-              "Side-by-side cards must retain at least 40rem of width",
+                512 * layout.scale - 1,
+              "Side-by-side cards must retain at least 32rem of width",
             );
           assert.deepEqual(
             layout.cards.map((card) => card.name),
@@ -1668,6 +1668,48 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             "Masonry must not overflow the viewport",
           );
         };
+        await assertMasonry(2);
+        for (const [width, columns, expectedCardWidth] of [
+          [1167, 2, 541.5],
+          [1108, 2, 512],
+          [1107, 1, 1043],
+          [600, 1, 564],
+        ]) {
+          await masonryPage.setViewportSize({ width, height: 900 });
+          await assertMasonry(columns);
+          const expandedBounds = await cards
+            .locator(".chat-card")
+            .first()
+            .boundingBox();
+          assert.ok(
+            expandedBounds &&
+              Math.abs(expandedBounds.width - expectedCardWidth) <= 1,
+            `Expanded card width at a ${String(width)}px canvas must be ${String(expectedCardWidth)}px`,
+          );
+          const overflowing = await cards
+            .locator(".chat-card__body")
+            .evaluateAll((bodies) =>
+              bodies.flatMap((body) => {
+                const bounds = body.getBoundingClientRect();
+                return [...body.querySelectorAll("*")]
+                  .filter((element) => {
+                    const rect = element.getBoundingClientRect();
+                    return (
+                      rect.width > 0 &&
+                      (rect.left < bounds.left - 1 ||
+                        rect.right > bounds.right + 1)
+                    );
+                  })
+                  .map((element) => element.className);
+              }),
+            );
+          assert.deepEqual(
+            overflowing,
+            [],
+            `Expanded PR evidence must fit its card at a ${String(width)}px canvas`,
+          );
+        }
+        await masonryPage.setViewportSize({ width: 1440, height: 900 });
         await assertMasonry(2);
         const firstToggle = cards.locator(".chat-card__collapse").first();
         const firstCard = cards.locator(".chat-card").first();
@@ -1776,14 +1818,14 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         await masonryPage.getByRole("searchbox").fill("");
         for (const width of [
-          5120, 3840, 2560, 1920, 1440, 1364, 1363, 1024, 600, 320, 1440,
+          5120, 3840, 2560, 1920, 1440, 1167, 1108, 1107, 1024, 600, 320, 1440,
         ]) {
           await masonryPage.setViewportSize({ width, height: 900 });
           const containerWidth = await cards.evaluate(
             (list) => list.clientWidth,
           );
           await assertMasonry(
-            Math.max(1, Math.floor((containerWidth + 20) / 660)),
+            Math.max(1, Math.floor((containerWidth + 20) / 532)),
           );
           if (width >= 1364) {
             const wrapping = await cards
