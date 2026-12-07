@@ -1890,9 +1890,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             titleLink: bounds(".chat-card__heading .chat-card__link"),
             subtitle: bounds(".chat-card__subtitle"),
             action: bounds(".chat-card__summary-action"),
+            copyAction: bounds(".copy-pr-link .action-button"),
           };
         });
-        const { indicator, titleLink, subtitle, action } = geometry;
+        const { indicator, titleLink, subtitle, action, copyAction } = geometry;
         assert.ok(
           Math.abs(
             indicator.y +
@@ -1903,9 +1904,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         assert.ok(
           Math.abs(
-            subtitle.y + subtitle.height / 2 - (action.y + action.height / 2),
-          ) < 1 && action.x > subtitle.x + subtitle.width,
-          `Activity text and agent action must share a row, with the action on the right: ${JSON.stringify(geometry)}`,
+            titleLink.y + titleLink.height / 2 - (action.y + action.height / 2),
+          ) < 1 &&
+            Math.abs(
+              action.x + action.width - (copyAction.x + copyAction.width),
+            ) < 1,
+          `Chat action must align with the title and PR copy action: ${JSON.stringify(geometry)}`,
         );
         assert.ok(
           subtitle.y - (titleLink.y + titleLink.height) < 12,
@@ -1969,6 +1973,42 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .first();
       const chatToggle = expansionPage.locator(".chat-card__collapse").first();
       await chatToggle.waitFor();
+      const toggleAppearance = (element: Element) => {
+        const style = getComputedStyle(element);
+        const icon = element.querySelector("svg");
+        if (!icon) throw new Error("Disclosure toggle icon is missing.");
+        const iconStyle = getComputedStyle(icon);
+        return {
+          button: [
+            "inline-size",
+            "block-size",
+            "padding",
+            "border-width",
+            "border-radius",
+            "background-color",
+            "color",
+          ].map((property) => style.getPropertyValue(property)),
+          icon: ["inline-size", "block-size", "fill"].map((property) =>
+            iconStyle.getPropertyValue(property),
+          ),
+          path: icon.querySelector("path")?.getAttribute("d"),
+        };
+      };
+      for (const colorScheme of ["light", "dark"] as const) {
+        await expansionPage.emulateMedia({ colorScheme });
+        for (const hovered of [false, true]) {
+          await expansionPage.mouse.move(0, 0);
+          if (hovered) await chatToggle.hover();
+          const chatAppearance = await chatToggle.evaluate(toggleAppearance);
+          await expansionPage.mouse.move(0, 0);
+          if (hovered) await projectToggle.hover();
+          assert.deepEqual(
+            await projectToggle.evaluate(toggleAppearance),
+            chatAppearance,
+            `Project and chat toggles match in ${colorScheme} mode, hover=${String(hovered)}`,
+          );
+        }
+      }
       const chatSaved = expansionPage.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/expansion" &&
@@ -1977,14 +2017,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await chatToggle.click();
       await chatSaved;
+      const collapsedPath = await chatToggle.locator("path").getAttribute("d");
       const projectSaved = expansionPage.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/expansion" &&
           response.request().method() === "POST" &&
           response.status() === 200,
       );
-      await projectToggle.click();
+      await projectToggle.focus();
+      await expansionPage.keyboard.press("Enter");
       await projectSaved;
+      assert.equal(
+        await projectToggle.locator("path").getAttribute("d"),
+        collapsedPath,
+      );
       await expansionPage.reload();
       await projectToggle.waitFor();
       await expansionPage.waitForFunction(
@@ -2329,7 +2375,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       assert.ok(
         (await mosaicBug
           .locator(".work-link__title")
-          .evaluate((element) => element.getBoundingClientRect().width)) >= 60,
+          .evaluate((element) => element.getBoundingClientRect().width)) >= 92,
         "ADO mosaic titles have additional visible space",
       );
       assert.equal(
@@ -2392,6 +2438,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           "Update estimates",
       );
       const work = page.locator(".work-mosaic .work-link");
+      await page.mouse.move(0, 0);
       await work.focus();
       const evidence = page.getByRole("dialog", {
         name: "Synthetic work item",
@@ -2524,6 +2571,26 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       );
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await assertCount(page.locator("dialog"), 0);
+      const originalViewport = page.viewportSize();
+      if (!originalViewport) throw new Error("Missing browser viewport");
+      await page.setViewportSize({ width: 360, height: 800 });
+      assert.equal(
+        await mosaicBug.evaluate((element) => {
+          const label = element.getBoundingClientRect();
+          const mosaic = element
+            .closest(".work-mosaic__grid")
+            ?.getBoundingClientRect();
+          if (!mosaic) throw new Error("Missing work mosaic bounds");
+          return (
+            label.left >= mosaic.left &&
+            label.right <= mosaic.right &&
+            document.documentElement.scrollWidth <= window.innerWidth
+          );
+        }),
+        true,
+        "The wider label stays inside the mosaic on a narrow viewport",
+      );
+      await page.setViewportSize(originalViewport);
       const headerPage = await browser.newPage({
         viewport: { width: 1280, height: 900 },
       });
@@ -2700,7 +2767,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             );
             const alignment = await card.evaluate((element) => {
               const triangle = element.querySelector(
-                ".chat-card__collapse-icon path",
+                ".disclosure-toggle__icon path",
               );
               const title = element.querySelector(".chat-card__title");
               const button = element.querySelector(".chat-card__collapse");

@@ -59,7 +59,7 @@
     "vue-tsc": "^3.1.5"
   },
   "overrides": {
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "https://codeload.github.com/moxystudio/node-cross-spawn/tar.gz/515dc55a97592a3d96745b8ed47d084baff00f1f",
     "editorconfig": {
       "minimatch": "11.0.9"
     },

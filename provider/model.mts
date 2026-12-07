@@ -1,4 +1,4 @@
-export { columns, readinessArcs, visibleColumns } from "./pr-status.mjs";
+export { columns, visibleColumns } from "./pr-status.mjs";
 export {
     refreshInterval,
     workItemRefreshInterval,

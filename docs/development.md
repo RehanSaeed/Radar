@@ -32,10 +32,27 @@ Before installing or updating, verify the distribution commit and its
 stale, leave the current installation untouched. See the marketplace guide for
 the migration and verification procedure.
 
-You need a GitHub account with read access to this private repository.
-Enterprise Managed User accounts cannot collaborate outside their enterprise;
-removing Gists from the installation path does not remove that restriction.
-Do not make the repository public to work around an account-access policy.
+Radar's repository and distribution branch are intentionally public.
+Enterprise Managed User accounts remain subject to restrictions on outside
+collaboration and plugin installation. Do not bypass those policies.
+
+### Installation dependencies
+
+| Dependency                                                                 | Needed for                                                                                   | If unavailable                                                                                                |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| A canvas-capable GitHub Copilot app and access to the public Radar package | Installing and opening Radar; the host supplies the Copilot SDK                              | Radar cannot be installed or opened.                                                                          |
+| `azure-devops` MCP server and an authorized Azure DevOps account           | Azure DevOps PRs, work items, builds, comments and supported PR actions                      | Azure DevOps data cannot refresh.                                                                             |
+| `github` MCP server and an authorized GitHub account                       | GitHub PRs, issues and supported PR actions                                                  | GitHub data cannot refresh.                                                                                   |
+| Azure CLI (`az`) and a separately signed-in Radar Azure CLI profile        | Azure DevOps policy verification, PR completion and authenticated avatar metadata and images | Policy evidence is unavailable and Complete stays hidden; some avatars may use the signed-in browser instead. |
+| GitHub CLI (`gh`) and an authorized GitHub account                         | Optional contribution calendars                                                              | Contribution calendars are unavailable.                                                                       |
+| Copilot host session-discovery and messaging capabilities                  | Automatic coordination groups and chat-based actions                                         | Those features are unavailable; explicitly configured Azure DevOps sources can still refresh.                 |
+
+Install and connect MCP servers separately for the providers you use. Azure
+CLI is not installed or signed in by Radar. Its isolated profile is separate
+from both the Azure DevOps MCP account and the default Azure CLI profile.
+Radar currently provides no built-in sign-in flow for that isolated profile.
+Use Azure DevOps itself to review and complete PRs if the profile is unavailable.
+Access remains subject to your organization's permissions and policies.
 
 ## First use
 
@@ -293,7 +310,9 @@ empty or populated issue summary may therefore be incomplete. Failed issue
 reads retain last-known records as stale and report an actionable error.
 Azure DevOps sources still require explicit PR and conversation selections.
 Both sources share the refresh pacing and snapshot cache; GitHub rate-limit
-cooldowns are tracked per account. Caching cannot guarantee avoiding rate limits.
+cooldowns are tracked per account. Azure DevOps `Retry-After` cooldowns include
+an additional ten percent, with a minimum of one second and a maximum of
+30 seconds. Caching and cooldowns cannot guarantee avoiding rate limits.
 
 For active PRs, the reviewer signal tile offers a confirmed request to the
 verified owning chat. The agent is instructed to identify an appropriate person
@@ -331,6 +350,12 @@ status and stale responses; none is treated as idle or inferred from process
 liveness. Opening an omitted chat is the supported way to check it when this host
 does not provide its live activity. A session-detail read may also have no activity;
 Radar does not promise that it can fill gaps in the host's status coverage.
+Concurrent activity reads share a host request with a 30-second provider deadline;
+the browser allows 35 seconds so the provider can report that deadline first.
+Timed-out host reads release the shared request for the next backoff retry.
+Late replies cannot replace newer activity. The native tools RPC has no cancellation
+in this integration, so the underlying host call may still finish after that deadline.
+Failures keep working indicators paused rather than presenting cached status as live.
 
 The renderer reads snapshots and activity through an authenticated loopback
 listener. The extension session owns one listener per dashboard and coalesces
@@ -368,6 +393,15 @@ allowlist rather than copying a session or workspace recursively.
 ## Development
 
 Use Node.js 22.18 or later. From the repository root:
+
+The `cross-spawn` override uses the immutable upstream 7.1.0 release source
+archive, with its SHA-512 recorded in the lockfile. The registries currently do
+not serve that release, while 7.0.6 remains affected by
+[GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+Do not downgrade it to make installation succeed. Once the patched package is
+available from npm, regenerate the lockfile with npm and verify a cold-cache
+installation before switching back. CI requires a separate uncached install;
+cached quality and runtime jobs alone do not prove package availability.
 
 ```powershell
 npm ci
@@ -509,12 +543,17 @@ the full-grid/empty-grid phases. It does not sample CSS through the page's mocke
 timer clock. Set `RADAR_MOTION_FRAMES` to an external artifact directory when
 running `npm run test:browser` to retain the indicator-only PNG samples.
 
+`DisclosureToggle` shares the borderless caret control between project headings
+and chat cards. The compiled-provider browser check compares their resting and
+hover styles in light and dark modes and retains expansion persistence coverage.
+
 `ChatCard` owns conversation presentation, selected-PR identity and collapse
 requests to `ConversationList`. `PullRequestTabs` owns roving focus and keyboard
 navigation while emitting selection changes; stable tab IDs still identify the
 card-owned PR panel. `LinkedWorkSummary` owns the linked-work mosaic, partial
-estimate totals and existing estimate action. No-PR cards omit readiness rings
-and show a compact unavailable-checks message without a nonfunctional setup link.
+estimate totals and existing estimate action. PR readiness remains in the
+existing check evidence; no-PR cards show a compact unavailable-checks message
+without a nonfunctional setup link.
 `SignalTile` owns its evidence disclosure and actions. `signal-evidence.ts`
 constructs status, tooltip and recorded counts; `SignalBreakdown` renders
 reviewer/comment portraits and signal-specific summaries, and `BuildEvidence`
