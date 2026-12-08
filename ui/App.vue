@@ -50,6 +50,7 @@
         <h2 id="workTitle" class="radar__section-title">
           Work Items <small>({{ chosenItems.length }})</small>
         </h2>
+        <SprintMetrics :sprints="state?.sprints" :now="clock" />
         <WorkInventory
           list-id="items"
           :items="chosenItems"

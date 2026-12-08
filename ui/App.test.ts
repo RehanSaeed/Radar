@@ -11,6 +11,50 @@ const mockResponse = (path: string, data: unknown) =>
     JSON.stringify(path === "/expansion" ? { chats: [], projects: [] } : data),
   );
 
+it("puts the active sprint countdown and over-capacity summary before the work inventory", async () => {
+  const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
+  const data = snapshot({
+    sprints: [
+      {
+        key: "current",
+        team: "Synthetic team",
+        name: "Sprint 14",
+        finish: "2099-01-02",
+        workingDates: ["2000-01-01", today, "2099-01-02"],
+        capacity: {
+          person: { name: "Synthetic contributor", avatarUrl: "" },
+          assigned: 36.5,
+          total: 20,
+        },
+      },
+      {
+        key: "expired",
+        team: "Synthetic team",
+        name: "Expired sprint",
+        finish: "2000-01-01",
+        workingDates: ["2000-01-01"],
+      },
+    ],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) => Promise.resolve(mockResponse(path, data))),
+  );
+  const app = mount(App);
+  try {
+    await flushPromises();
+    const work = app.get("#work").text();
+    expect(work).toMatch(/Sprint 14.*2\/3\s+working days remaining/);
+    expect(work).toMatch(/36[.,]5 of 20 h.*Over capacity/);
+    expect(work).not.toContain("Expired sprint");
+    expect(work.indexOf("Over capacity")).toBeLessThan(
+      work.indexOf("Synthetic work"),
+    );
+  } finally {
+    app.unmount();
+  }
+});
+
 it("removes a newly completed PR from active tabs without deleting its recorded history", async () => {
   const active = row();
   const unread = row({

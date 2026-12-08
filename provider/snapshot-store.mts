@@ -1,5 +1,6 @@
 import { mkdir, readFile } from "node:fs/promises";
 import * as z from "zod/mini";
+import { sprintSchema } from "./sprint.mjs";
 import {
     columns,
     dashboardGroups,
@@ -79,6 +80,7 @@ const snapshotSchema = z.looseObject({
     config: z.nullish(configSchema),
     rows: z.nullish(z.array(rowSchema)),
     workItems: z.nullish(z.array(itemSchema)),
+    sprints: z.optional(z.array(sprintSchema)),
     groups: z.optional(z.array(persistedGroupSchema)),
     errors: z.nullish(z.array(z.string())),
     updatedAt: text,

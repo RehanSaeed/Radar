@@ -11,11 +11,13 @@ import { readJsonBody } from "./http.mjs";
 import { columns } from "./model.mjs";
 import { writeJsonAtomically } from "./persistence.mjs";
 import { expansionSchema } from "./expansion.mjs";
+import { sprintSchema } from "./sprint.mjs";
 
 const text = z.nullish(z.string());
 const personSchema = z.looseObject({ avatarUrl: text });
 const avatarSnapshotSchema = z.looseObject({
     workItems: z.nullish(z.array(z.looseObject({ assignedAvatar: text }))),
+    sprints: z.optional(z.array(sprintSchema)),
     rows: z.nullish(
         z.array(
             z.looseObject({
@@ -231,6 +233,9 @@ export async function startDashboardServer({
                     await load(dashboardId),
                 );
                 const sources = [
+                    ...(snapshot.sprints || []).map(
+                        (sprint) => sprint.capacity?.person.avatarUrl,
+                    ),
                     ...(snapshot.workItems || []).map(
                         (item) => item.assignedAvatar,
                     ),
