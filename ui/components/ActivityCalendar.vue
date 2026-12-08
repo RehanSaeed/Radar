@@ -130,6 +130,7 @@ const select = (day: Day, event: MouseEvent) => {
 }
 .activity-calendar__day::before {
   content: "";
+  box-sizing: border-box;
   border-radius: 0.1875rem;
   inline-size: 0.875rem;
   block-size: 0.875rem;
