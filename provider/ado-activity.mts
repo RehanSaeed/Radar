@@ -256,8 +256,9 @@ export const createAdoActivityReader = (read: Read) => {
                                         }
                                     }
                                 } catch (error) {
-                                    errors.push(
+                                    throw new Error(
                                         `Azure DevOps PR #${String(pr.pullRequestId)} comment history: ${errorMessage(error)}`,
+                                        { cause: error },
                                     );
                                 }
                             }),
@@ -294,7 +295,7 @@ export const createAdoActivityReader = (read: Read) => {
         const partial = errors.length > 0;
         return {
             scopeKey: adoScopeKey(config),
-            observedAt: now.toISOString(),
+            observedAt: new Date().toISOString(),
             start,
             end,
             partial,

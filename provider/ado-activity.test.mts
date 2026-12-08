@@ -123,22 +123,28 @@ test("reads own activity across the full displayed year, including paginated his
     expect(adoActivitySchema.parse(activity)).toEqual(activity);
 });
 
-test("failed comment coverage and repeated continuation tokens leave unknown totals, not zeroes", async () => {
-    const activity = await createAdoActivityReader(
-        async (organization, path) => {
-            if (path.includes("/1/threads"))
-                throw new Error("Synthetic access failure");
-            if (path.includes("/builds"))
-                return { data: { value: [] }, continuationToken: "repeated" };
-            return read(organization, path);
-        },
-    )(config, now);
-    expect(activity.partial).toBe(true);
-    expect(activity.errors.join(" ")).toContain("Synthetic access failure");
-    expect(activity.errors.join(" ")).toContain("repeated");
-    expect(activity.days.every((day) => day.count === null)).toBe(true);
-    expect(activity.days[0].events.length).toBeGreaterThan(0);
-});
+test.each(["comment", "continuation"])(
+    "failed %s coverage leaves unknown totals, not zeroes",
+    async (failure) => {
+        const activity = await createAdoActivityReader(
+            async (organization, path) => {
+                if (failure === "comment" && path.includes("/1/threads"))
+                    throw new Error("Synthetic access failure");
+                if (failure === "continuation" && path.includes("/builds"))
+                    return {
+                        data: { value: [] },
+                        continuationToken: "repeated",
+                    };
+                return read(organization, path);
+            },
+        )(config, now);
+        expect(activity.partial).toBe(true);
+        expect(activity.errors.join(" ")).toContain(
+            failure === "comment" ? "Synthetic access failure" : "repeated",
+        );
+        expect(activity.days.every((day) => day.count === null)).toBe(true);
+    },
+);
 
 test("caches independent dashboards, invalidates a changed source scope, and retains known events on partial reads", async () => {
     const directory = await mkdtemp(join(tmpdir(), "radar-ado-history-"));

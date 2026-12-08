@@ -78,7 +78,8 @@ const createAzureRead = () => {
             throw new Error("Invalid Azure DevOps organization.");
         const url = `https://dev.azure.com/${organization}${path}`;
         return remoteRequests.run(organization, async () => {
-            token ??= await azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth"));
+            if (!token || Number(token.expires_on) * 1000 < Date.now() + 60000)
+                token = await azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth"));
             let continuationToken;
             const data = await readAzureJson(async (url, options) => {
                 const response = await fetch(url, options);
