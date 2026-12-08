@@ -51,6 +51,13 @@
           Work Items <small>({{ chosenItems.length }})</small>
         </h2>
         <SprintMetrics :sprints="state?.sprints" :now="clock" />
+        <div v-if="state?.sprintErrors?.length" role="status">
+          <ul class="radar__sprint-errors">
+            <li v-for="error in state.sprintErrors" :key="error">
+              {{ error }}
+            </li>
+          </ul>
+        </div>
         <WorkInventory
           list-id="items"
           :items="chosenItems"
@@ -201,6 +208,9 @@ watch([selectedGroups, query], hideTooltip);
 }
 .radar__section-title {
   margin: var(--space-6) 0 var(--space-4);
+}
+.radar__sprint-errors {
+  margin-block: 0 var(--space-4);
 }
 .radar__skip {
   position: fixed;

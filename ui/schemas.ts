@@ -164,6 +164,7 @@ export const snapshotSchema = z.object({
   rows: z.array(rowSchema),
   workItems: z.array(workItemSchema),
   sprints: z.array(sprintSchema).optional(),
+  sprintErrors: z.array(z.string()).optional(),
   errors: z.array(z.string()),
   columns: z.array(z.tuple([signalSchema, z.string()])),
   updatedAt: z.string().nullish(),

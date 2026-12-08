@@ -81,6 +81,7 @@ const snapshotSchema = z.looseObject({
     rows: z.nullish(z.array(rowSchema)),
     workItems: z.nullish(z.array(itemSchema)),
     sprints: z.optional(z.array(sprintSchema)),
+    sprintErrors: z.optional(z.array(z.string())),
     groups: z.optional(z.array(persistedGroupSchema)),
     errors: z.nullish(z.array(z.string())),
     updatedAt: text,

@@ -836,7 +836,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             "data:text/javascript," +
             encodeURIComponent(
               `export const createSprintReader = () => async ({ organization }) =>
-                organization === "synthetic" ? ${JSON.stringify(syntheticSnapshot.sprints)} : [];`,
+                ["feedback", "synthetic"].includes(organization) ? ${JSON.stringify(syntheticSnapshot.sprints)} : [];`,
             ),
           shortCircuit: true,
         };

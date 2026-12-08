@@ -9,6 +9,58 @@ import { createSnapshotStore } from "./snapshot-store.mjs";
 import { groupChatPrs } from "./groups.mjs";
 import { prUrl } from "./requests.mjs";
 
+test("keeps sprint permission failures separate from the regular refresh across work-item refresh intervals", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    try {
+        let current: unknown = {
+            config: {
+                organization: "synthetic",
+                project: "project",
+                repository: "repo",
+                prs: [],
+                workItemIds: [1],
+            },
+            rows: [],
+            workItems: [],
+        };
+        const readSprints = vi.fn((_source: unknown, errors: string[]) => {
+            errors.push("Sprint information requires Azure sign-in.");
+            return Promise.resolve([]);
+        });
+        const refresh = createRefreshController(
+            () => Promise.resolve(current),
+            (_id, data) => {
+                current = data;
+                return Promise.resolve();
+            },
+            () => Promise.resolve({ rows: [], workItems: [], errors: [] }),
+            () => Promise.resolve([]),
+            new Map(),
+            new Set(),
+            new Map(),
+            undefined,
+            undefined,
+            undefined,
+            readSprints,
+        );
+        const expected = {
+            errors: [],
+            sprintErrors: ["Sprint information requires Azure sign-in."],
+            sprints: [],
+        };
+        expect(await refresh("test", true)).toMatchObject(expected);
+        vi.setSystemTime(Date.now() + 120000);
+        expect(await refresh("test")).toMatchObject(expected);
+        expect(readSprints).toHaveBeenCalledExactlyOnceWith(
+            { organization: "synthetic", project: "project" },
+            expected.sprintErrors,
+        );
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
 test("recovers a failed first read after disconnect and retains completed history outside active cards", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));

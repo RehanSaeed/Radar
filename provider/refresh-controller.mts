@@ -93,6 +93,7 @@ const snapshotSchema = z.looseObject({
     autoRefreshEnabled: z.optional(z.boolean()),
     githubCooldowns: z.optional(z.record(z.string(), z.number())),
     sprints: z.optional(z.array(sprintSchema)),
+    sprintErrors: z.optional(z.array(z.string())),
 });
 const resultSchema = z.looseObject({
     rows: z.array(
@@ -487,6 +488,7 @@ export function createRefreshController(
                 errors.push(...data.errors);
             }
             let sprints = old.sprints;
+            let sprintErrors = old.sprintErrors;
             if (readSprints && (selection.refreshWorkItems || !sprints)) {
                 const sources = new Map(
                     projectSources.flatMap(
@@ -502,8 +504,9 @@ export function createRefreshController(
                     ),
                 );
                 sprints = [];
+                sprintErrors = [];
                 for (const source of sources.values())
-                    sprints.push(...(await readSprints(source, errors)));
+                    sprints.push(...(await readSprints(source, sprintErrors)));
             }
             const byUrl = new Map<
                 string,
@@ -544,6 +547,7 @@ export function createRefreshController(
                 rows: uniqueRows,
                 workItems: uniqueItems,
                 ...(sprints ? { sprints } : {}),
+                ...(sprintErrors ? { sprintErrors } : {}),
                 errors,
                 startedAt,
                 updatedAt: new Date().toISOString(),
