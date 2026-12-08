@@ -91,8 +91,11 @@ For configured Azure DevOps projects, Work Items shows current sprints for
 the teams of the signed-in Radar Azure CLI account. It uses the team calendar
 and holidays for the working-days headline (including today when it is a
 working day), and subtracts personal days off from the sprint capacity.
-The capacity bar compares the sprint's assigned remaining work with total
-personal sprint capacity. The `h` label assumes the team estimates in hours.
+The capacity bar compares the sprint's assigned remaining work with personal
+capacity for the remaining working days, including today in the local calendar.
+Elapsed days never contribute capacity; team holidays and personal days off are
+excluded. Capacity is recalculated on refresh. The `h` label assumes the team
+estimates in hours.
 These are team-sprint totals, independent of Radar's conversation filters.
 Active conversation cards omit PRs last confirmed completed/merged or
 abandoned/closed; the snapshot retains their rows and evidence for history.
