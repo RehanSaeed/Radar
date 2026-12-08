@@ -27,6 +27,7 @@ declare module 'vue' {
     GithubReviewButton: typeof import('./components/GithubReviewButton.vue')['default']
     GroupSelector: typeof import('./components/GroupSelector.vue')['default']
     LinkedWorkSummary: typeof import('./components/LinkedWorkSummary.vue')['default']
+    MicrosoftSignIn: typeof import('./components/MicrosoftSignIn.vue')['default']
     PersonAvatar: typeof import('./components/PersonAvatar.vue')['default']
     PortfolioChart: typeof import('./components/PortfolioChart.vue')['default']
     ProgressMark: typeof import('./components/ProgressMark.vue')['default']

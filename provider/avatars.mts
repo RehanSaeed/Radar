@@ -110,7 +110,10 @@ export async function azureAccessToken(
 export function createAzureAvatarFetch(
     getAccessToken: (directory?: string) => Promise<Token> = azureAccessToken,
     fetchImage: FetchImage = fetchAvatarImage,
-    { configDirectory }: { configDirectory?: string } = {},
+    {
+        configDirectory,
+        cacheCredentials = true,
+    }: { configDirectory?: string; cacheCredentials?: boolean } = {},
 ) {
     let credentials: { value: string; until: number } | undefined;
     let pending: Promise<Token> | undefined;
@@ -124,12 +127,14 @@ export function createAzureAvatarFetch(
                 const token = await pending;
                 credentials = {
                     value: token.accessToken,
-                    until: Math.min(
-                        Date.now() + 300000,
-                        token.expires_on
-                            ? Number(token.expires_on) * 1000 - 60000
-                            : Date.now() + 60000,
-                    ),
+                    until: cacheCredentials
+                        ? Math.min(
+                              Date.now() + 300000,
+                              token.expires_on
+                                  ? Number(token.expires_on) * 1000 - 60000
+                                  : Date.now() + 60000,
+                          )
+                        : 0,
                 };
             } finally {
                 pending = undefined;

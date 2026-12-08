@@ -305,9 +305,9 @@ export const createActions = (
           title: `${github ? "Merge pull request" : "Complete PR"} #${String(plan.id)}?`,
           description: github
             ? `${plan.organization}/${plan.repository}#${String(plan.id)} — ${plan.title}. Merge ${plan.source} into ${plan.target} at ${plan.head}, signed in to GitHub as ${plan.identity}. Review the merge method below. GitHub will enforce allowed merge methods, repository rules and required reviews/checks without bypass. Radar sends the expected head SHA with the merge request. The source branch will not be deleted; GitHub may close linked issues according to repository settings.`
-            : `${plan.organization} / ${plan.project} / ${plan.repository}: ${plan.title}. Complete ${plan.source} into ${plan.target} at ${plan.head} using merge strategy ${plan.strategy} and the separate Azure CLI avatar sign-in: ${plan.identity}. ` +
+            : `${plan.organization} / ${plan.project} / ${plan.repository}: ${plan.title}. Complete ${plan.source} into ${plan.target} at ${plan.head} using merge strategy ${plan.strategy} and the separate Azure DevOps sign-in: ${plan.identity}. ` +
               "Azure DevOps will enforce required policies without bypass. The source branch and linked work items will not be changed. " +
-              "Radar sends the reviewed commit to Azure DevOps, but stale-head enforcement has not been independently verified. Azure CLI may refresh its sign-in cache.",
+              "Radar sends the reviewed commit to Azure DevOps, but stale-head enforcement has not been independently verified. The selected identity may silently renew its sign-in cache.",
           result: "",
           confirmLabel: github ? "Merge pull request" : "Complete PR",
           finished: false,
