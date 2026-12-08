@@ -1,4 +1,30 @@
 import type { Day, GithubActivity, Row } from "../ui/contracts";
+import * as z from "zod";
+
+export const adoEventSchema = z.object({
+    id: z.string(),
+    date: z.iso.date(),
+    kind: z.string(),
+    source: z.url(),
+});
+export const adoActivitySchema = z.object({
+    scopeKey: z.string(),
+    identityKey: z.string(),
+    observedAt: z.iso.datetime(),
+    start: z.iso.date(),
+    end: z.iso.date(),
+    partial: z.boolean(),
+    stale: z.optional(z.boolean()),
+    errors: z.array(z.string()),
+    days: z.array(
+        z.object({
+            date: z.iso.date(),
+            count: z.nullable(z.int().check(z.nonnegative())),
+            events: z.array(adoEventSchema),
+        }),
+    ),
+});
+export type AdoActivity = z.infer<typeof adoActivitySchema>;
 
 export function githubCalendar(
     activity:

@@ -55,6 +55,7 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             }),
         refresh: () => Promise.resolve({ rows: [] }),
         githubActivity: () => Promise.resolve({}),
+        adoActivity: () => Promise.resolve({}),
         readActivity: () => Promise.resolve({}),
         setAutocomplete: () => Promise.resolve({}),
         completion: {

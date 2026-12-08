@@ -232,7 +232,8 @@ export const calendarTooltip = (
             : String(count) + " contributions",
       });
     }
-  } else {
+  }
+  {
     const counts = new Map<
       string,
       {
@@ -260,7 +261,7 @@ export const calendarTooltip = (
     );
   }
   return {
-    source: sources ? "GitHub contributions" : "Azure DevOps activity",
+    source: sources ? "Contributions" : "Azure DevOps activity",
     title: day.date + " · UTC",
     fields: [
       [
@@ -271,7 +272,7 @@ export const calendarTooltip = (
     ],
     entries,
     note: sources
-      ? "Contributions include all accessible organizations and repositories for each account, not just selected projects. Missing or restricted history does not mean no activity."
+      ? "GitHub contributions include all accessible organizations and repositories for each account, not just selected projects. Azure DevOps entries are recorded PR events. Missing or restricted history does not mean no activity."
       : "Recorded PR events only, not a complete measure of work.",
   };
 };

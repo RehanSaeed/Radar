@@ -51,6 +51,7 @@ type Dependencies = {
     load: (id: string) => Promise<unknown>;
     refresh: (id: string, manual: boolean) => Promise<unknown>;
     githubActivity: (id: string) => Promise<unknown>;
+    adoActivity: (id: string) => Promise<unknown>;
     readActivity: () => Promise<unknown>;
     setAutocomplete: (id: string, input: unknown) => Promise<unknown>;
     completion: {
@@ -89,6 +90,7 @@ export async function startDashboardServer({
     load,
     refresh,
     githubActivity,
+    adoActivity,
     readActivity,
     setAutocomplete,
     completion,
@@ -239,6 +241,14 @@ export async function startDashboardServer({
                     "application/json; charset=utf-8",
                 );
                 res.end(JSON.stringify(data));
+                return;
+            } else if (req.method === "POST" && path === "/ado-activity") {
+                const activity = await adoActivity(dashboardId);
+                res.setHeader(
+                    "Content-Type",
+                    "application/json; charset=utf-8",
+                );
+                res.end(JSON.stringify(activity));
                 return;
             } else if (req.method === "POST" && path === "/github-activity") {
                 const activity = await githubActivity(dashboardId);

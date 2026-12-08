@@ -4,6 +4,7 @@ import { errorMessage, request, retryFailedAvatars } from "./client";
 import type { Activity, Snapshot } from "./contracts";
 import {
   activitySchema,
+  adoActivitySchema,
   githubActivitySchema,
   preferencesSchema,
   snapshotSchema,
@@ -21,6 +22,8 @@ export const useDashboard = () => {
   const savingPreference = ref(false);
   const refreshError = ref("");
   const githubError = ref("");
+  const adoError = ref("");
+  let adoInFlight = false;
   const activityFreshness = ref("Checking live chat activity...");
   const failures = ref(0);
   const stopped = ref(false);
@@ -157,7 +160,34 @@ export const useDashboard = () => {
       scheduleActivity();
     }
   };
+  const updateAdo = async (manual = false) => {
+    if (
+      disposed ||
+      !state.value ||
+      adoInFlight ||
+      (!autoRefreshEnabled.value && !manual)
+    )
+      return;
+    adoInFlight = true;
+    try {
+      const next = await request("/ado-activity", adoActivitySchema, "POST");
+      if (!isDisposed()) {
+        state.value.adoActivity = next;
+        adoError.value = "";
+      }
+    } catch (error) {
+      if (!isDisposed()) {
+        if (state.value.adoActivity) state.value.adoActivity.stale = true;
+        adoError.value =
+          "Azure DevOps contribution history unavailable: " +
+          errorMessage(error);
+      }
+    } finally {
+      adoInFlight = false;
+    }
+  };
   const updateGithub = async (manual = false) => {
+    void updateAdo(manual);
     if (
       disposed ||
       !state.value ||
@@ -251,6 +281,13 @@ export const useDashboard = () => {
             Date.parse(next.githubActivity.observedAt || ""))
       )
         next.githubActivity = state.value.githubActivity;
+      if (
+        state.value.adoActivity &&
+        (!next.adoActivity ||
+          Date.parse(state.value.adoActivity.observedAt) >
+            Date.parse(next.adoActivity.observedAt))
+      )
+        next.adoActivity = state.value.adoActivity;
       state.value = next;
       refreshError.value = "";
       failures.value = next.errors.length ? failures.value + 1 : 0;
@@ -334,6 +371,7 @@ export const useDashboard = () => {
     refreshError,
     errors,
     githubError,
+    adoError,
     activityFreshness,
     timestamp,
     clock,

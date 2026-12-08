@@ -356,6 +356,7 @@ export function createSnapshotStore(
             } catch (error) {
                 if (!missing(error)) throw error;
             }
+            delete data.adoActivity;
             return data;
         } catch (error) {
             if (missing(error))

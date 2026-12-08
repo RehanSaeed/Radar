@@ -80,11 +80,36 @@ transferred between users or artifact workspaces.
 2. Ask Copilot to open the `radar` canvas with `dashboardId` set
    to `default`, discover your coordination groups, and configure the
    sources you want to monitor.
-3. Optional GitHub contribution calendars use your own GitHub CLI accounts and
+3. Optional GitHub contribution history uses your own GitHub CLI accounts and
    include accessible contributions across all organizations and repositories,
    not only selected projects.
    Microsoft sign-in for Azure DevOps policies, PR completion and portraits
    uses the separate connection described below.
+
+Contributions combines two independently selectable sources, both enabled on
+opening Radar. Azure DevOps counts Radar's signed-in Azure DevOps identity's PR
+openings, non-system comments (including on other authors' PRs), and builds
+requested for that user in configured repositories. GitHub retains its account-wide
+contribution semantics. Neither source is restricted to active conversations.
+Dates use UTC and the existing rolling year, aligned to the preceding Sunday.
+Month panels wrap rather than making the year horizontally scrollable, preserving
+24 CSS pixel day controls.
+
+Azure DevOps history is read separately from PR readiness through the existing
+Radar Azure DevOps sign-in. Scanning every PR thread is infeasible in large
+repositories, so it reads PRs of any status that the signed-in user created or
+reviews, created since the calendar start, and counts their own comments there;
+the UI discloses this comment scope. PR lists use offset pagination; thread and
+build lists follow continuation headers. A per-dashboard sidecar caches successful
+history for one hour (partial reads for five minutes), invalidated when configured
+sources, the authenticated account, or the displayed date range change. Cached
+history is served only after confirming the current account, not from an unchecked
+dashboard snapshot. Concurrent requests share the same
+read. Unreadable records and non-advancing pagination produce
+explicit incomplete-history notices and unknown totals, not zero contribution
+days. Previously recorded events remain available after a failed read.
+Counts describe available service records, not a complete measure of work:
+permissions, deleted records and Azure DevOps build retention can limit history.
 
 For configured Azure DevOps projects, Work Items shows current sprints for
 the teams of Radar's signed-in Azure DevOps identity. It uses the team calendar
@@ -536,8 +561,8 @@ collapse state while emitting the shared inventory query. `SectionHeading`
 provides their common chapter presentation.
 
 The app navigation contains the bundled Radar icon, section links and both
-refresh controls. Group selection lives in Projects & Sessions and still scopes
-Contributions and Work Items. The refresh controls expose rich help on hover
+refresh controls. Group selection lives in Projects & Sessions and scopes
+conversations and Work Items, not account contribution history. The refresh controls expose rich help on hover
 and keyboard focus, including live freshness, cache and cooldown details rather
 than a separate status disclosure. Escape dismisses help; unavailable controls
 remain focusable to explain their state. The navigation retains the Radar brand;

@@ -1,65 +1,64 @@
 <template>
   <figure class="project-activity" :aria-labelledby="titleId">
-    <div class="project-activity__heading">
-      <h2 :id="titleId">Contributions</h2>
-    </div>
-    <h3>Azure DevOps</h3>
+    <h2 :id="titleId" class="project-activity__heading">Contributions</h2>
+    <fieldset class="project-activity__sources">
+      <legend class="u-visually-hidden">Contribution sources</legend>
+      <label :for="id + '-ado'" class="project-activity__source">
+        <input :id="id + '-ado'" v-model="adoEnabled" type="checkbox" />
+        Azure DevOps
+      </label>
+      <label :for="id + '-github'" class="project-activity__source">
+        <input :id="id + '-github'" v-model="githubEnabled" type="checkbox" />
+        GitHub
+      </label>
+    </fieldset>
+    <p class="u-muted">{{ scopeNotice }}</p>
     <div
+      v-if="anyEnabled"
       class="project-activity__calendar"
-      aria-label="Recorded PR activity calendar"
+      aria-label="Combined contributions calendar"
     >
       <ActivityCalendar
-        :days="days"
+        :days="combinedDays"
         :prefix="id + '-activity'"
-        unit="recorded events"
+        unit="contributions"
+        :sources="selectedSources"
         :selected="selectedDate"
         selectable
         @select="selectedDate = $event.date"
       />
     </div>
-    <div class="project-activity__details" aria-live="polite">
+    <p v-else role="status">Select a source to show contributions.</p>
+    <div v-if="anyEnabled" class="project-activity__details" aria-live="polite">
       <template v-if="selected">
-        <strong
-          >{{ selected.date }} · {{ selected.count }} recorded events</strong
-        >
+        <strong>{{ selected.date }} · {{ selectedCount }}</strong>
         <ul class="project-activity__events">
           <li v-for="event in entries" :key="event.url + event.label">
             <SafeLink :href="event.url">{{ event.label }}</SafeLink>
           </li>
         </ul>
-        <p v-if="!selected.count">
+        <p v-if="selected.count === 0">
           No events returned for this day. This does not establish that no work
           occurred.
         </p>
       </template>
     </div>
-    <h3>GitHub · All contributions</h3>
-    <div
-      class="project-activity__calendar"
-      aria-label="GitHub contributions calendar"
-    >
-      <ActivityCalendar
-        v-if="github"
-        :days="github.days"
-        :prefix="id + '-github'"
-        unit="GitHub contributions"
-        :sources="github.sources"
-      />
-      <p v-else class="u-muted">
-        GitHub contribution history has not been loaded.
-      </p>
-    </div>
-    <p class="u-muted" role="status">{{ notice }}</p>
+    <p v-if="notice" class="u-muted" role="status">{{ notice }}</p>
   </figure>
 </template>
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import { githubCalendar } from "../../provider/model.mjs";
 import type { Day, GithubActivity } from "../contracts";
+import type { AdoActivity } from "../../provider/calendar.mjs";
 import { calendarTooltip } from "../presentation";
 const props = defineProps<{
-  /** Recorded UTC days for the currently selected PR scope. */
+  /** Full displayed UTC date range, independent of conversation filters. */
   days: Day[];
+  /** Signed-in user's historical Azure DevOps activity in configured repositories. */
+  adoActivity?: AdoActivity;
+  /** Explicit failure from loading Azure DevOps history, if any. */
+  adoError?: string;
   /** Optional validated GitHub contribution history and its provenance. */
   githubActivity?: GithubActivity;
   /** Explicit failure from loading GitHub activity, if any. */
@@ -67,38 +66,126 @@ const props = defineProps<{
 }>();
 const id = useId();
 const titleId = id + "-title";
+const adoEnabled = ref(true);
+const githubEnabled = ref(true);
+const anyEnabled = computed(() => adoEnabled.value || githubEnabled.value);
 const selectedDate = ref<string | null>(null);
 const selected = computed(() =>
-  props.days.find((day) => day.date === selectedDate.value),
+  combinedDays.value.find((day) => day.date === selectedDate.value),
+);
+const selectedCount = computed(() =>
+  selected.value?.count === null
+    ? "total unavailable"
+    : String(selected.value?.count) + " contributions",
 );
 const entries = computed(() =>
   selected.value
-    ? calendarTooltip(selected.value, "recorded events").entries
+    ? calendarTooltip(selected.value, "contributions", selectedSources.value)
+        .entries
     : [],
 );
 const github = computed(() => githubCalendar(props.githubActivity, props.days));
-const notice = computed(
-  () =>
-    props.githubError ||
-    (github.value?.partial
-      ? "GitHub history is partial or last-known; some private activity may be unavailable."
-      : ""),
+const selectedSources = computed(() =>
+  githubEnabled.value ? github.value?.sources : undefined,
 );
+const combinedDays = computed(() =>
+  props.days.map((day, index) => {
+    const adoDay = props.adoActivity?.days.find(
+      (item) => item.date === day.date,
+    );
+    const adoCount = adoEnabled.value
+      ? props.adoActivity?.partial || props.adoActivity?.stale
+        ? null
+        : (adoDay?.count ?? null)
+      : 0;
+    const githubCount = githubEnabled.value
+      ? (github.value?.days[index]?.count ?? null)
+      : 0;
+    return {
+      date: day.date,
+      count:
+        adoCount === null || githubCount === null
+          ? null
+          : adoCount + githubCount,
+      events: adoEnabled.value ? adoDay?.events : [],
+    };
+  }),
+);
+const scopeNotice = computed(() => {
+  const sources: string[] = [];
+  if (adoEnabled.value)
+    sources.push(
+      "Your Azure DevOps PRs, requested builds and comments on PRs you created or review in configured repositories",
+    );
+  if (githubEnabled.value)
+    sources.push(
+      "GitHub account contributions across all accessible repositories",
+    );
+  return (
+    sources.join(" + ") +
+    (sources.length
+      ? ". Dates are UTC; unavailable totals are not zero. Available records only; service retention and permissions can limit history."
+      : "")
+  );
+});
+const githubNotice = computed(() =>
+  githubEnabled.value
+    ? props.githubError ||
+      (!github.value
+        ? "GitHub contribution history has not been loaded."
+        : github.value.partial
+          ? "GitHub history is partial or last-known; some private activity may be unavailable."
+          : "")
+    : "",
+);
+const notice = computed(() => {
+  const messages = [githubNotice.value];
+  if (adoEnabled.value) {
+    if (props.adoError) messages.push(props.adoError);
+    if (!props.adoActivity)
+      messages.push(
+        "Azure DevOps history has not been loaded. The first read scans historical PR comments and may take some time.",
+      );
+    else if (props.adoActivity.partial || props.adoActivity.stale)
+      messages.push(
+        "Azure DevOps history is incomplete or last-known; totals are unavailable, not zero. Known events are listed when selecting a day.",
+        ...props.adoActivity.errors,
+      );
+  }
+  return messages.filter(Boolean).join(" ");
+});
 </script>
 <style scoped>
 .project-activity {
-  margin-block-start: 0;
+  margin: var(--space-6) 0 0;
 }
 .project-activity__heading {
+  margin-block-end: var(--space-4);
+}
+.project-activity__sources {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
   gap: var(--space-4);
   flex-wrap: wrap;
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+}
+.project-activity__source {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--target-size-min);
+  cursor: pointer;
+}
+.project-activity__source input {
+  flex: none;
+  min-inline-size: 0;
+  inline-size: var(--target-size-min);
+  block-size: var(--target-size-min);
+  margin: 0;
 }
 .project-activity__calendar {
-  overflow-x: auto;
-  padding: var(--space-3) 0;
+  margin-block: var(--space-4);
 }
 .project-activity__details {
   padding: var(--space-2) 0;

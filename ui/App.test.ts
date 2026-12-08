@@ -229,7 +229,8 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
   expect(app.get("#chats h2").text()).toBe("Projects & Sessions");
   expect(app.get("#chats fieldset").text()).toContain("All groups");
   expect(app.get("#chats legend").classes()).toContain("u-visually-hidden");
-  expect(app.find("#overview fieldset").exists()).toBe(false);
+  expect(app.get("#overview legend").text()).toBe("Contribution sources");
+  expect(app.findAll('#overview input[type="checkbox"]')).toHaveLength(2);
   expect(app.get("#work h2").text()).toBe("Work Items (1)");
   expect(app.text()).not.toMatch(
     /Work, in perspective|field guide|One workstream|The conversations|The commitments|Behind every change|Follow-up tasks remain|No synthetic scores/,

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { adoActivitySchema } from "../provider/calendar.mjs";
+export { adoActivitySchema };
 import { sprintSchema } from "../provider/sprint.mjs";
 export const colorSchema = z.enum(["green", "amber", "red", "gray"]);
 export const signalSchema = z.enum([
@@ -171,6 +173,7 @@ export const snapshotSchema = z.object({
   nextRefreshAt: z.number().optional(),
   autoRefreshEnabled: z.boolean().optional(),
   githubActivity: githubActivitySchema.optional(),
+  adoActivity: adoActivitySchema.optional(),
 });
 export const activitySchema = z.object({
   observedAt: z.string(),
