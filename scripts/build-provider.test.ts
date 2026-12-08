@@ -42,6 +42,12 @@ test("builds a small, isolated and reproducible provider while pruning stale chu
       "Shared provider dependencies must keep the complete provider below 1 MB",
     );
     assert.ok(!first.some(({ name }) => name.endsWith("obsolete.mjs")));
+    const notices = await readFile(
+      join(outdir, "THIRD-PARTY-NOTICES.txt"),
+      "utf8",
+    );
+    assert.match(notices, /^zod \d+\.\d+\.\d+ \(MIT\)$/m);
+    assert.match(notices, /Permission is hereby granted/);
     assert.equal(
       await readFile(join(outdir, "extension.mjs"), "utf8"),
       "preserve entry point",

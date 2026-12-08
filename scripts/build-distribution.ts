@@ -75,6 +75,10 @@ export const buildDistribution = async (
       return included;
     },
   });
+  await cp(
+    join(sourceRoot, "LICENSE"),
+    join(output, "extensions", "radar", "LICENSE"),
+  );
 };
 
 if (
