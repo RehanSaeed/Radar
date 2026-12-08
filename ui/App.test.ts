@@ -11,6 +11,55 @@ const mockResponse = (path: string, data: unknown) =>
     JSON.stringify(path === "/expansion" ? { chats: [], projects: [] } : data),
   );
 
+it("keeps Contributions active at the page end when the preceding section intersects", async () => {
+  const data = snapshot();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) => Promise.resolve(mockResponse(path, data))),
+  );
+  let intersect: IntersectionObserverCallback | undefined;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        intersect = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
+    2000,
+  );
+  vi.stubGlobal("innerHeight", 900);
+  vi.stubGlobal("scrollY", 1100);
+  const app = mount(App);
+  try {
+    await flushPromises();
+    window.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    expect(app.get('nav a[aria-current="location"]').text()).toBe(
+      "Contributions",
+    );
+    intersect?.(
+      [
+        {
+          isIntersecting: true,
+          target: app.get("#work").element,
+        } as IntersectionObserverEntry,
+      ],
+      {} as IntersectionObserver,
+    );
+    await flushPromises();
+    expect(app.get('nav a[aria-current="location"]').text()).toBe(
+      "Contributions",
+    );
+  } finally {
+    app.unmount();
+    vi.restoreAllMocks();
+  }
+});
+
 it("puts the active sprint countdown and over-capacity summary before the work inventory", async () => {
   const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
   const data = snapshot({
@@ -149,14 +198,27 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
   const app = mount(App);
   await flushPromises();
   const nav = app.get("nav");
-  expect(nav.get('a[href="#overview"] img').attributes("alt")).toBe("");
-  expect(nav.get('a[aria-current="location"]').text()).toBe("Contributions");
+  expect(nav.get('a[href="#chats"] img').attributes("alt")).toBe("");
+  expect(nav.get('a[aria-current="location"]').text()).toBe(
+    "Projects & Sessions",
+  );
+  expect(
+    app.findAll("main > section").map((section) => section.attributes("id")),
+  ).toEqual(["chats", "work", "overview"]);
+  expect(nav.findAll("ul a").map((link) => link.attributes("href"))).toEqual([
+    "#chats",
+    "#work",
+    "#overview",
+  ]);
   expect(app.get("#overview").attributes("aria-label")).toBe("Contributions");
   expect(app.get("#overview h2").text()).toBe("Contributions");
-  const projectsLink = nav.get('a[href="#chats"]');
+  const projectsLink = nav.get('ul a[href="#chats"]');
   expect(projectsLink.text()).toBe("Projects & Sessions");
   await projectsLink.trigger("click");
   expect(projectsLink.attributes("aria-current")).toBe("location");
+  const contributionsLink = nav.get('ul a[href="#overview"]');
+  await contributionsLink.trigger("click");
+  expect(contributionsLink.attributes("aria-current")).toBe("location");
   expect(nav.get('a[href="#work"]').text()).toBe("Work Items");
   expect(app.get("#chats h2").text()).toBe("Projects & Sessions");
   expect(app.get("#chats fieldset").text()).toContain("All groups");

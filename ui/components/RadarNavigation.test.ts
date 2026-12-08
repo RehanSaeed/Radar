@@ -15,7 +15,7 @@ it("marks the current section and emits navigation and refresh requests", async 
       activityFreshness: "Activity observed now",
     },
   });
-  const chats = navigation.get('a[href="#chats"]');
+  const chats = navigation.get('ul a[href="#chats"]');
   expect(navigation.get("nav").attributes("aria-label")).toBe(
     "Page navigation",
   );

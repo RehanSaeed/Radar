@@ -2035,7 +2035,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .filter({ has: lifecyclePage.getByText("Working", { exact: true }) })
         .first();
       const assertActivityGeometry = async () => {
-        // Read one layout frame: the contributions response can move the card.
+        // Measure all activity controls in the same layout frame.
         const geometry = await workingCard.evaluate((card) => {
           const bounds = (selector: string) => {
             const element = card.querySelector(selector);
@@ -2086,8 +2086,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       assert.ok(
         Math.abs(
           afterContributions.subtitle.y - beforeContributions.subtitle.y,
-        ) > 1,
-        "The delayed contributions calendar must exercise a real card reflow",
+        ) < 1,
+        "Loading Contributions below the chats must not move the chat cards",
       );
       for (const selector of [
         ".conversation-list__group-link",
@@ -2284,6 +2284,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("link", { name: "Radar", exact: true })
         .waitFor();
       const nav = page.getByRole("navigation", { name: "Page navigation" });
+      assert.deepEqual(
+        await page
+          .locator("main > section")
+          .evaluateAll((sections) => sections.map((section) => section.id)),
+        ["chats", "work", "overview"],
+      );
+      assert.deepEqual(await nav.locator("ul a").allTextContents(), [
+        "Projects & Sessions",
+        "Work Items",
+        "Contributions",
+      ]);
+      assert.equal(
+        await nav
+          .getByRole("link", { name: "Radar", exact: true })
+          .getAttribute("href"),
+        "#chats",
+      );
       await nav
         .getByRole("button", { name: "Refresh now", exact: true })
         .waitFor();
@@ -2389,6 +2406,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("region", { name: "Synthetic sprint · Synthetic team" });
       assert.match(await sprint.innerText(), /3\/14\s+working days remaining/);
       assert.match(await sprint.innerText(), /36[.,]5 of 20 h.*Over capacity/);
+      const contributionsLink = nav.getByRole("link", {
+        name: "Contributions",
+        exact: true,
+      });
+      await contributionsLink.focus();
+      await page.keyboard.press("Enter");
+      await contributionsLink
+        .and(nav.locator('[aria-current="location"]'))
+        .waitFor();
+      await page.getByRole("region", { name: "Contributions" }).waitFor();
       assert.deepEqual(
         await page.evaluate(
           async (source) => {
