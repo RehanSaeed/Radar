@@ -422,7 +422,37 @@ try {
       verdict: "Approved",
     },
   ];
+  const previewWorkingDates = (() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 21);
+    const dates: string[] = [];
+    const format = new Intl.DateTimeFormat("sv-SE");
+    const today = format.format(new Date());
+    while (dates.filter((day) => day >= today).length < 3) {
+      if (date.getDay() !== 0 && date.getDay() !== 6)
+        dates.push(format.format(date));
+      date.setDate(date.getDate() + 1);
+    }
+    return dates.slice(-14);
+  })();
   const syntheticSnapshot = {
+    sprints: [
+      {
+        key: "synthetic-sprint",
+        name: "Synthetic sprint",
+        team: "Synthetic team",
+        finish: previewWorkingDates.at(-1),
+        workingDates: previewWorkingDates,
+        capacity: {
+          person: {
+            name: "Synthetic contributor",
+            avatarUrl: azureAvatarSource,
+          },
+          assigned: 36.5,
+          total: 20,
+        },
+      },
+    ],
     config: {
       title: "Synthetic feedback preview",
       provider: "azure-devops",
@@ -796,6 +826,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   globalThis.__radarFeedbackMock = { head: "a".repeat(40), sent: 0 };
   hooks = registerHooks({
     resolve(specifier, context, next) {
+      if (
+        specifier === "./sprint.mjs" &&
+        context.parentURL ===
+          pathToFileURL(join(installed, "extension.mjs")).href
+      )
+        return {
+          url:
+            "data:text/javascript," +
+            encodeURIComponent(
+              `export const createSprintReader = () => async ({ organization }) =>
+                ["feedback", "synthetic"].includes(organization) ? ${JSON.stringify(syntheticSnapshot.sprints)} : [];`,
+            ),
+          shortCircuit: true,
+        };
       return specifier === "@microsoft/copilot-sdk/extension"
         ? {
             url: "data:text/javascript," + encodeURIComponent(sdk),
@@ -2340,6 +2384,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await workItemsLink
         .and(nav.locator('[aria-current="location"]'))
         .waitFor();
+      const sprint = page
+        .locator("#work")
+        .getByRole("region", { name: "Synthetic sprint · Synthetic team" });
+      assert.match(await sprint.innerText(), /3\/14\s+working days remaining/);
+      assert.match(await sprint.innerText(), /36[.,]5 of 20 h.*Over capacity/);
       assert.deepEqual(
         await page.evaluate(
           async (source) => {
