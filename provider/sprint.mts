@@ -72,6 +72,13 @@ const sameId = (left: string, right: string) =>
     left.toLowerCase() === right.toLowerCase();
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
+const calendar = new Intl.DateTimeFormat("sv-SE", {
+    calendar: "iso8601",
+    numberingSystem: "latn",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+});
 
 const workingDates = (
     start: string,
@@ -105,6 +112,7 @@ type AzureRead = (
 
 export const createSprintReader = (read: AzureRead) => {
     return async ({ organization, project }: Source, errors: string[]) => {
+        const today = calendar.format(new Date());
         const prefix = `Azure Boards ${organization}/${project}`;
         const api = (path: string, body?: unknown) =>
             read(organization, path, body);
@@ -247,6 +255,7 @@ export const createSprintReader = (read: AzureRead) => {
                                     daily *
                                     dates.filter(
                                         (date) =>
+                                            date >= today &&
                                             !includesDate(member.daysOff, date),
                                     ).length,
                             };
