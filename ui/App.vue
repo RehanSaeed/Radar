@@ -155,11 +155,16 @@ const displayedErrors = computed(() => [
 const avatarLabel = computed(() =>
   avatarFailures.size === 1 ? "avatar" : "avatars",
 );
+const atPageEnd = () =>
+  window.scrollY > 0 &&
+  Math.ceil(window.scrollY + window.innerHeight) >=
+    document.documentElement.scrollHeight;
 const scroll = () => {
   hideTooltip();
   const height = document.documentElement.scrollHeight - window.innerHeight;
   scrollPercent.value =
     height > 0 ? Math.round((window.scrollY / height) * 100) : 0;
+  if (atPageEnd()) currentSection.value = "overview";
 };
 let observer: IntersectionObserver | undefined;
 onMounted(() => {
@@ -168,6 +173,10 @@ onMounted(() => {
   if ("IntersectionObserver" in window) {
     observer = new IntersectionObserver(
       (entries) => {
+        if (atPageEnd()) {
+          currentSection.value = "overview";
+          return;
+        }
         for (const entry of entries)
           if (entry.isIntersecting) currentSection.value = entry.target.id;
       },

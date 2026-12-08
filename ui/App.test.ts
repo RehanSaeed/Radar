@@ -11,6 +11,55 @@ const mockResponse = (path: string, data: unknown) =>
     JSON.stringify(path === "/expansion" ? { chats: [], projects: [] } : data),
   );
 
+it("keeps Contributions active at the page end when the preceding section intersects", async () => {
+  const data = snapshot();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) => Promise.resolve(mockResponse(path, data))),
+  );
+  let intersect: IntersectionObserverCallback | undefined;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        intersect = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
+    2000,
+  );
+  vi.stubGlobal("innerHeight", 900);
+  vi.stubGlobal("scrollY", 1100);
+  const app = mount(App);
+  try {
+    await flushPromises();
+    window.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    expect(app.get('nav a[aria-current="location"]').text()).toBe(
+      "Contributions",
+    );
+    intersect?.(
+      [
+        {
+          isIntersecting: true,
+          target: app.get("#work").element,
+        } as IntersectionObserverEntry,
+      ],
+      {} as IntersectionObserver,
+    );
+    await flushPromises();
+    expect(app.get('nav a[aria-current="location"]').text()).toBe(
+      "Contributions",
+    );
+  } finally {
+    app.unmount();
+    vi.restoreAllMocks();
+  }
+});
+
 it("removes a newly completed PR from active tabs without deleting its recorded history", async () => {
   const active = row();
   const unread = row({
