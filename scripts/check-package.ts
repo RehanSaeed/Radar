@@ -1601,7 +1601,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             exact: false,
           })
           .waitFor();
-        await recoveryPage.locator('nav button:not([role="switch"])').click();
+        await recoveryPage
+          .getByRole("button", { name: "Refresh now", exact: true })
+          .click();
         await assertCount(recoveryPage.getByRole("tablist"), 0);
         await assertCount(
           recoveryPage.getByRole("link", { name: /Confirmed completed work/ }),
