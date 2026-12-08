@@ -102,7 +102,7 @@ pagination; thread and build lists follow continuation headers. The initial scan
 can take a long time in large repositories. A per-dashboard sidecar caches successful
 history for one hour (partial reads for five minutes), invalidated when configured
 sources or the displayed date range change. Concurrent requests share the same
-read. Unreadable records, repeated tokens and pagination safety limits produce
+read. Unreadable records and non-advancing pagination produce
 explicit incomplete-history notices and unknown totals, not zero contribution
 days. Previously recorded events remain available after a failed read.
 Counts describe available service records, not a complete measure of work:

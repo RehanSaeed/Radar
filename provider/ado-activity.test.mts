@@ -123,11 +123,13 @@ test("reads own activity across the full displayed year, including paginated his
     expect(adoActivitySchema.parse(activity)).toEqual(activity);
 });
 
-test.each(["comment", "continuation"])(
+test.each(["comment", "continuation", "offset"])(
     "failed %s coverage leaves unknown totals, not zeroes",
     async (failure) => {
         const activity = await createAdoActivityReader(
             async (organization, path) => {
+                if (failure === "offset" && path.includes("/pullRequests?"))
+                    return response(path.replace(/\$skip=\d+/, "$skip=0"));
                 if (failure === "comment" && path.includes("/1/threads"))
                     throw new Error("Synthetic access failure");
                 if (failure === "continuation" && path.includes("/builds"))

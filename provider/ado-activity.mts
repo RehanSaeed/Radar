@@ -134,7 +134,8 @@ export const createAdoActivityReader = (read: Read) => {
             const items: z.infer<T>[] = [];
             const tokens = new Set<string>();
             let token: string | undefined;
-            for (let page = 0; page < 1000; page++) {
+            let priorPage: string | undefined;
+            for (let page = 0; ; page++) {
                 const suffix = offset
                     ? `&$skip=${String(page * 100)}`
                     : token
@@ -147,6 +148,12 @@ export const createAdoActivityReader = (read: Read) => {
                 items.push(...value);
                 if (offset) {
                     if (value.length < 100) return items;
+                    const signature = JSON.stringify(value);
+                    if (signature === priorPage)
+                        throw new Error(
+                            "Azure DevOps repeated a contribution page instead of advancing the offset.",
+                        );
+                    priorPage = signature;
                 } else {
                     token = response.continuationToken;
                     if (!token) return items;
@@ -157,9 +164,6 @@ export const createAdoActivityReader = (read: Read) => {
                     tokens.add(token);
                 }
             }
-            throw new Error(
-                "Azure DevOps contribution history exceeds the pagination safety limit; coverage is incomplete.",
-            );
         };
         const projects = new Map<string, Source[]>();
         for (const source of adoSources(config)) {

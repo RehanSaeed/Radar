@@ -2135,15 +2135,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             await contributions.locator(".activity-calendar").count(),
             Number(ado || github),
           );
-          assert.equal(
-            await contributions.evaluate((element) =>
-              [element, ...element.querySelectorAll("*")].every(
+          const overflow = await contributions.evaluate((element) =>
+            [element, ...element.querySelectorAll("*")]
+              .filter(
                 (child) =>
-                  child.classList.contains("u-visually-hidden") ||
-                  child.scrollWidth <= child.clientWidth + 1,
-              ),
-            ),
-            true,
+                  !child.classList.contains("u-visually-hidden") &&
+                  child.scrollWidth > child.clientWidth + 1,
+              )
+              .map((child) => ({
+                tag: child.tagName,
+                class: child.className,
+                width: child.clientWidth,
+                scroll: child.scrollWidth,
+              })),
+          );
+          assert.deepEqual(
+            overflow,
+            [],
             `Contributions must not scroll horizontally at ${String(width)}px, ADO=${String(ado)}, GitHub=${String(github)}`,
           );
         }
