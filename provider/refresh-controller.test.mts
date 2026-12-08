@@ -15,6 +15,7 @@ test("keeps sprint permission failures separate from the regular refresh across 
     try {
         let current: unknown = {
             config: {
+                title: "Synthetic",
                 organization: "synthetic",
                 project: "project",
                 repository: "repo",
