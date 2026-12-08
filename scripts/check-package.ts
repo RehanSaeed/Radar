@@ -343,7 +343,7 @@ try {
   if (preview) {
     const previewHtml = html.replace(
       /(<body(?:\s[^>]*)?>)/i,
-      '$1<style>.radar-synthetic-preview{margin:0;padding:.75rem 1rem;border-block-end:2px solid #9a6700;background:#fff3cd;color:#24292f;text-align:center;font:600 .875rem/1.4 "Segoe UI",sans-serif}@media(forced-colors:active){.radar-synthetic-preview{border-block-end-color:CanvasText;background:Canvas;color:CanvasText}}</style><aside class="radar-synthetic-preview" role="note">Synthetic preview: provider writes and agent messages are simulated; no external requests are sent.</aside>',
+      '$1<style>.radar-synthetic-preview{margin:0;padding:.75rem 1rem;border-block-end:2px solid #9a6700;background:#fff3cd;color:#24292f;text-align:center;font:600 .875rem/1.4 "Segoe UI",sans-serif}@media(forced-colors:active){.radar-synthetic-preview{border-block-end-color:CanvasText;background:Canvas;color:Canvas}}</style><aside class="radar-synthetic-preview" role="note">Synthetic preview: Radar data and provider actions are simulated. Microsoft sign-in contacts Microsoft; do not approve any admin-consent request. No synthetic dashboard data is sent.</aside>',
     );
     if (previewHtml === html)
       throw new Error("Unable to add the synthetic preview notice.");
@@ -2109,23 +2109,25 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(opened.url);
       assert.equal(await page.title(), "GitHub Copilot Radar");
-      const microsoftSignIn = page.getByRole("region", {
-        name: "Microsoft sign-in",
+      const microsoftSignIn = page
+        .getByRole("navigation", { name: "Page navigation" })
+        .getByRole("group", { name: "Microsoft sign-in" });
+      const signInButton = microsoftSignIn.getByRole("button", {
+        name: "Sign in to Microsoft",
       });
-      await microsoftSignIn
-        .getByRole("button", { name: "Sign in to Microsoft" })
-        .waitFor();
+      await signInButton.waitFor();
       assert.equal(
-        await microsoftSignIn
-          .getByRole("button", { name: "Sign in to Microsoft" })
-          .isDisabled(),
+        await signInButton.isDisabled(),
         true,
         "Sign-in must remain disabled until a shared registration is approved",
       );
+      await signInButton.focus();
+      await page.locator("#workTooltip").waitFor();
       assert.match(
-        await microsoftSignIn.innerText(),
-        /Azure DevOps MCP is a separate connection/,
+        await page.locator("#workTooltip").innerText(),
+        /does not reconnect a disconnected MCP server/,
       );
+      await signInButton.blur();
       await page
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })
@@ -3762,7 +3764,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   if (preview) {
     process.stdout.write(
-      `Synthetic compiled-provider preview: ${opened.url}\nProvider writes and agent messages are simulated; GitHub review actions use only a local mock. No external requests are sent. Press Ctrl+C to stop.\n`,
+      `Synthetic compiled-provider preview: ${opened.url}\nRadar data and provider actions are simulated. Microsoft sign-in contacts Microsoft; do not approve any admin-consent request. No synthetic dashboard data is sent. Press Ctrl+C to stop.\n`,
     );
     await new Promise<void>((resolve) => {
       // The mock SDK has no host RPC connection to keep this preview alive.

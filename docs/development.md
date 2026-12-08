@@ -89,8 +89,12 @@ transferred between users or artifact workspaces.
 ### Microsoft sign-in (verification pending)
 
 Radar's Microsoft connection uses one shared multi-tenant **public-client**
-registration (client ID `b050689c-ad00-4d7d-b81e-2a2f2ac10f19`). It must not be
-released until real-tenant sign-in and consent have been verified.
+registration (client ID `b050689c-ad00-4d7d-b81e-2a2f2ac10f19`). The ID is held
+as pending registration data; the approved registration remains `null`, so the
+connection is **disabled by default** until real-tenant sign-in and consent have
+been verified.
+For local verification only, start an isolated preview with
+`RADAR_VERIFY_MICROSOFT_SIGN_IN=true`; never set it for installed releases.
 Once activated, users do not need an app registration or Azure CLI. A maintainer must review the
 publisher/tenant consent requirements, register a mobile/desktop
 `http://localhost/radar/oauth` redirect (with dynamic loopback ports), configure delegated Azure DevOps

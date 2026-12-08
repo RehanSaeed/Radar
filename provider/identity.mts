@@ -11,7 +11,13 @@ const accountSchema = z.object({
     homeAccountId: z.string().min(1),
     localAccountId: z.string().min(1),
     tenantId: z.uuid(),
+    name: z.string().optional(),
+    username: z.string().optional(),
 });
+const profileAvatar = (account: z.infer<typeof accountSchema>) =>
+    // The account parameter keeps cached portraits separate per signed-in account.
+    "https://app.vssps.visualstudio.com/_apis/profile/profiles/me/avatar?size=medium&format=png&api-version=7.1-preview.1&account=" +
+    encodeURIComponent(account.localAccountId);
 const savedSchema = z.object({
     clientId: z.uuid(),
     account: accountSchema.nullable(),
@@ -137,6 +143,16 @@ export const createAzureIdentity = (
                     (saved.account
                         ? "Microsoft account selected. Resource access is verified when requested; MCP uses its own connection."
                         : "Sign in with a Microsoft work or school account. Your organization may require administrator consent."),
+                account: saved.account
+                    ? {
+                          name:
+                              saved.account.name ||
+                              saved.account.username ||
+                              "Microsoft account",
+                          username: saved.account.username ?? null,
+                          avatarUrl: profileAvatar(saved.account),
+                      }
+                    : null,
             };
         });
     };

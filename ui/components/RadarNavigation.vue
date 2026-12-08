@@ -25,6 +25,7 @@
       @toggle="emit('toggle')"
       @refresh="emit('refresh')"
     />
+    <MicrosoftSignIn @changed="emit('refresh')" />
   </nav>
 </template>
 <script setup lang="ts">

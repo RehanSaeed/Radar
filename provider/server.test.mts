@@ -29,6 +29,7 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             Promise.resolve({
                 state: "signedOut" as const,
                 message: "Synthetic sign-out.",
+                account: null,
             }),
         ),
     };
