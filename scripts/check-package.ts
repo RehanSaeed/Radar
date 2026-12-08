@@ -659,7 +659,7 @@ try {
                 url: `ghapp://session/masonry-preview-${String(index)}`,
               })),
             ]
-          : [chat, recreatedChat],
+          : [chat],
       },
     ],
   };
@@ -2174,6 +2174,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await chatRestored;
       await expansionPage.close();
       const relatedPage = await browser.newPage();
+      await relatedPage.route("**/state", (route) =>
+        route.fulfill({
+          json: {
+            ...syntheticSnapshot,
+            groups: [
+              { ...syntheticSnapshot.groups[0], chats: [chat, recreatedChat] },
+            ],
+          },
+        }),
+      );
       await relatedPage.goto(opened.url);
       const relatedLink = relatedPage
         .locator(".chat-card__related-chats")
@@ -2182,6 +2192,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         });
       await relatedLink.waitFor();
       assert.equal(await relatedLink.getAttribute("href"), recreatedChat.url);
+      assert.equal(await relatedPage.locator(".chat-card").count(), 2);
       const relatedPosition = await relatedLink.evaluate((element) => {
         const card = element.closest(".chat-card");
         const activity = card?.querySelector(".chat-card__subtitle");

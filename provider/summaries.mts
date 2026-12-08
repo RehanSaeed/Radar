@@ -13,8 +13,8 @@ export function prepareSummaryRequest(
             "This chat is no longer available in Copilot. Refresh the dashboard.",
         );
     const prs =
-        groupChatPrs(snapshot.groups || [], snapshot.rows || []).find((card) =>
-            card.chats.some((item) => item.url === chatUrl),
+        groupChatPrs(snapshot.groups || [], snapshot.rows || []).find(
+            (card) => card.chat.url === chatUrl,
         )?.prs || [];
     const message = [
         "Dashboard request: provide a concise status and blocker summary for your current work. State what is complete, what remains, blockers (or explicitly none), and the next step. Distinguish verified facts from plans or assumptions, and do not claim completion based only on an accepted request.",
