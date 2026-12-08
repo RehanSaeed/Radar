@@ -835,16 +835,18 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           url:
             "data:text/javascript," +
             encodeURIComponent(`
-              import { createAdoActivityCache, createAdoActivityReader as reader } from ${JSON.stringify(pathToFileURL(join(installed, "ado-activity.mjs")).href)};
+              import { adoIdentityKey as identify, createAdoActivityCache, createAdoActivityReader as reader } from ${JSON.stringify(pathToFileURL(join(installed, "ado-activity.mjs")).href)};
               export { createAdoActivityCache };
-              export const createAdoActivityReader = () => reader(async (_organization, path) => {
+              const read = async (_organization, path) => {
                 if (path.includes("/connectionData?")) return {data:{authenticatedUser:{id:"synthetic-self"}}};
                 if (path.includes("/repositories/") && !path.includes("/pullRequests")) return {data:{id:"synthetic-repo"}};
                 if (path.includes("/threads?")) return {data:{value:[]}};
                 if (path.includes("/pullRequests?")) return {data:{value:[{pullRequestId:1,creationDate:new Date().toISOString(),createdBy:{id:"synthetic-self"}}]}};
                 if (path.includes("/builds?")) return {data:{value:[]}};
                 throw new Error("Unexpected synthetic contribution read");
-              });`),
+              };
+              export const createAdoActivityReader = () => reader(read);
+              export const adoIdentityKey = (_read, config) => identify(read, config);`),
           shortCircuit: true,
         };
       if (
@@ -2144,7 +2146,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               )
               .map((child) => ({
                 tag: child.tagName,
-                class: child.className,
+                class: child.getAttribute("class"),
                 width: child.clientWidth,
                 scroll: child.scrollWidth,
               })),

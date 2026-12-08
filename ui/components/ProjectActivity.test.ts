@@ -5,6 +5,7 @@ import ProjectActivity from "./ProjectActivity.vue";
 import "../test/component-test-setup";
 const history = (days: { date: string; count: number }[]) => ({
   scopeKey: "synthetic",
+  identityKey: "synthetic",
   observedAt: "2026-12-08T12:00:00Z",
   start: days[0].date,
   end: days.at(-1)?.date || days[0].date,

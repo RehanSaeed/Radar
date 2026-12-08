@@ -101,7 +101,9 @@ because even an old, closed PR can receive a new comment. PR lists use offset
 pagination; thread and build lists follow continuation headers. The initial scan
 can take a long time in large repositories. A per-dashboard sidecar caches successful
 history for one hour (partial reads for five minutes), invalidated when configured
-sources or the displayed date range change. Concurrent requests share the same
+sources, the authenticated account, or the displayed date range change. Cached
+history is served only after confirming the current account, not from an unchecked
+dashboard snapshot. Concurrent requests share the same
 read. Unreadable records and non-advancing pagination produce
 explicit incomplete-history notices and unknown totals, not zero contribution
 days. Previously recorded events remain available after a failed read.

@@ -9,6 +9,7 @@ export const adoEventSchema = z.object({
 });
 export const adoActivitySchema = z.object({
     scopeKey: z.string(),
+    identityKey: z.string(),
     observedAt: z.iso.datetime(),
     start: z.iso.date(),
     end: z.iso.date(),

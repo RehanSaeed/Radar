@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import {
     adoScopeKey,
+    adoIdentityKey,
     createAdoActivityCache,
     createAdoActivityReader,
     type AzurePage,
@@ -152,14 +153,15 @@ test("caches independent dashboards, invalidates a changed source scope, and ret
     const directory = await mkdtemp(join(tmpdir(), "radar-ado-history-"));
     try {
         let currentConfig = config;
-        const snapshot: { adoActivity?: unknown } = {};
+        let account = await adoIdentityKey(read, config);
         const fetch = vi.fn(async () =>
             createAdoActivityReader(read)(currentConfig),
         );
         const cache = createAdoActivityCache(
             (id) => join(directory, id + ".json"),
-            () => Promise.resolve({ config: currentConfig, ...snapshot }),
+            () => Promise.resolve({ config: currentConfig }),
             fetch,
+            () => Promise.resolve(account),
         );
         const [first, concurrent] = await Promise.all([
             cache("one"),
@@ -167,7 +169,6 @@ test("caches independent dashboards, invalidates a changed source scope, and ret
         ]);
         expect(first).toBe(concurrent);
         expect(fetch).toHaveBeenCalledTimes(1);
-        snapshot.adoActivity = first;
         await cache("one");
         expect(fetch).toHaveBeenCalledTimes(1);
         currentConfig = {
@@ -186,10 +187,13 @@ test("caches independent dashboards, invalidates a changed source scope, and ret
             adoScopeKey(currentConfig),
         );
         currentConfig = config;
-        snapshot.adoActivity = {
-            ...first,
-            observedAt: new Date(Date.now() - 3_600_001).toISOString(),
-        };
+        await writeFile(
+            join(directory, "one.json.ado-activity.json"),
+            JSON.stringify({
+                ...first,
+                observedAt: new Date(Date.now() - 3_600_001).toISOString(),
+            }),
+        );
         fetch.mockResolvedValueOnce({
             ...first,
             partial: true,
@@ -204,6 +208,24 @@ test("caches independent dashboards, invalidates a changed source scope, and ret
         expect(partial.stale).toBe(true);
         expect(partial.days[0].events).toEqual(first.days[0].events);
         expect(partial.days[0].count).toBeNull();
+        account = "another-account";
+        fetch.mockResolvedValueOnce({
+            ...first,
+            identityKey: account,
+            partial: true,
+            errors: ["Synthetic partial history for another account"],
+            days: first.days.map((day) => ({
+                ...day,
+                count: null,
+                events: [],
+            })),
+        });
+        const switched = await cache("one");
+        expect(switched.stale).toBeUndefined();
+        expect(switched.days.every((day) => day.events.length === 0)).toBe(
+            true,
+        );
+        expect(fetch).toHaveBeenCalledTimes(4);
     } finally {
         await rm(directory, { recursive: true, force: true });
     }

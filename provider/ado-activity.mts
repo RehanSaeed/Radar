@@ -1,5 +1,5 @@
 import * as z from "zod/mini";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
     activityCalendar,
@@ -102,6 +102,34 @@ export const adoScopeKey = (input: unknown) =>
             ),
     );
 
+const identityKey = (identities: Map<string, string>) =>
+    JSON.stringify(
+        [...identities].sort(([left], [right]) => left.localeCompare(right)),
+    );
+const readIdentity = async (read: Read, organization: string) =>
+    z
+        .object({ authenticatedUser: identitySchema })
+        .parse(
+            (
+                await read(
+                    organization,
+                    "/_apis/connectionData?connectOptions=0&lastChangeId=-1&lastChangeId64=-1",
+                )
+            ).data,
+        ).authenticatedUser;
+export const adoIdentityKey = async (read: Read, config: unknown) => {
+    const identities = new Map<string, string>();
+    for (const { organization } of adoSources(config)) {
+        const key = organization.toLowerCase();
+        if (!identities.has(key))
+            identities.set(
+                key,
+                (await readIdentity(read, organization)).id.toLowerCase(),
+            );
+    }
+    return identityKey(identities);
+};
+
 export const createAdoActivityReader = (read: Read) => {
     return async (config: unknown, now = new Date()): Promise<AdoActivity> => {
         const dates = activityCalendar([], now).days;
@@ -110,6 +138,7 @@ export const createAdoActivityReader = (read: Read) => {
         if (!end) throw new Error("Contribution date range is empty.");
         const errors: string[] = [];
         const events = new Map<string, Event>();
+        const identities = new Map<string, string>();
         const add = (
             id: string,
             date: string,
@@ -179,16 +208,14 @@ export const createAdoActivityReader = (read: Read) => {
             const { organization, project } = sources[0];
             const prefix = `${organization.toLowerCase()}/${project.toLowerCase()}`;
             try {
-                const { authenticatedUser } = z
-                    .object({ authenticatedUser: identitySchema })
-                    .parse(
-                        (
-                            await read(
-                                organization,
-                                "/_apis/connectionData?connectOptions=0&lastChangeId=-1&lastChangeId64=-1",
-                            )
-                        ).data,
-                    );
+                const authenticatedUser = await readIdentity(
+                    read,
+                    organization,
+                );
+                identities.set(
+                    organization.toLowerCase(),
+                    authenticatedUser.id.toLowerCase(),
+                );
                 const projectPath = `/${encodeURIComponent(project)}`;
                 const repositories = new Set<string>();
                 for (const source of sources) {
@@ -299,6 +326,7 @@ export const createAdoActivityReader = (read: Read) => {
         const partial = errors.length > 0;
         return {
             scopeKey: adoScopeKey(config),
+            identityKey: identityKey(identities),
             observedAt: new Date().toISOString(),
             start,
             end,
@@ -322,6 +350,7 @@ export const createAdoActivityCache = (
     filePath: (id: string) => string,
     load: (id: string) => Promise<unknown>,
     read: (config: unknown) => Promise<AdoActivity>,
+    identify: (config: unknown) => Promise<string>,
 ) => {
     const pending = new Map<string, Promise<AdoActivity>>();
     return async (id: string) => {
@@ -329,15 +358,31 @@ export const createAdoActivityCache = (
         if (running) return running;
         const work = (async () => {
             const snapshot = z
-                .looseObject({
-                    config: z.nullish(z.unknown()),
-                    adoActivity: z.optional(adoActivitySchema),
-                })
+                .object({ config: z.nullish(z.unknown()) })
                 .parse(await load(id));
-            const previous = snapshot.adoActivity;
+            const account = await identify(snapshot.config);
+            let previous: AdoActivity | undefined;
+            try {
+                previous = adoActivitySchema.parse(
+                    JSON.parse(
+                        await readFile(
+                            filePath(id) + ".ado-activity.json",
+                            "utf8",
+                        ),
+                    ) as unknown,
+                );
+            } catch (error) {
+                if (!(
+                    error instanceof Error &&
+                    "code" in error &&
+                    error.code === "ENOENT"
+                ))
+                    throw error;
+            }
             const dates = activityCalendar([]).days;
             if (
                 previous &&
+                previous.identityKey === account &&
                 previous.scopeKey === adoScopeKey(snapshot.config) &&
                 previous.start === dates[0].date &&
                 previous.end === dates.at(-1)?.date &&
@@ -346,7 +391,15 @@ export const createAdoActivityCache = (
             )
                 return previous;
             const current = await read(snapshot.config);
-            if (current.partial && previous?.scopeKey === current.scopeKey) {
+            if (current.identityKey !== account)
+                throw new Error(
+                    "The Azure DevOps account changed during the contribution history read. Retry with the intended account.",
+                );
+            if (
+                current.partial &&
+                previous?.scopeKey === current.scopeKey &&
+                previous.identityKey === account
+            ) {
                 current.stale = true;
                 for (const day of current.days) {
                     const old = previous.days.find(

@@ -28,7 +28,7 @@ import { createGithubMergeController } from "./github-actions.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { createSprintReader } from "./sprint.mjs";
-import { createAdoActivityCache, createAdoActivityReader } from "./ado-activity.mjs";
+import { adoIdentityKey, createAdoActivityCache, createAdoActivityReader } from "./ado-activity.mjs";
 import { readAzureJson } from "./http.mjs";
 import { startDashboardServer } from "./server.mjs";
 import { createAvatarRequest } from "./avatar-request.mjs";
@@ -108,7 +108,9 @@ const refreshController = createRefreshController(load, save, fetchProject, disc
     fetchProject: fetchGithubProject,
 }, discoverProjects.data, inspectConnectors, readSprints);
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
-const adoActivity = createAdoActivityCache(filePath, load, config => createAdoActivityReader(createAzureRead())(config));
+const adoActivity = createAdoActivityCache(filePath, load,
+    config => createAdoActivityReader(createAzureRead())(config),
+    config => adoIdentityKey(createAzureRead(), config));
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
 const guardReviewRequest = createChatRequestGuard("review");
