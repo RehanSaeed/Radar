@@ -87,6 +87,13 @@ transferred between users or artifact workspaces.
    authentication fallback.
 
 Azure DevOps MCP access and avatar authentication are separate connections.
+For configured Azure DevOps projects, Work Items shows current sprints for
+the teams of the signed-in Radar Azure CLI account. It uses the team calendar
+and holidays for the working-days headline (including today when it is a
+working day), and subtracts personal days off from the sprint capacity.
+The capacity bar compares the sprint's assigned remaining work with total
+personal sprint capacity. The `h` label assumes the team estimates in hours.
+These are team-sprint totals, independent of Radar's conversation filters.
 Active conversation cards omit PRs last confirmed completed/merged or
 abandoned/closed; the snapshot retains their rows and evidence for history.
 An unread or failed PR is not assumed complete. Each PR panel distinguishes a
@@ -535,6 +542,9 @@ does not require a mutation provider. Its parent positions the otherwise inline
 button through a public root layout class.
 
 Conversation searches and card summaries use scoped work-item associations.
+Each distinct session has its own card and directly associated PRs, even when
+another session shares a PR. Related-chat links identify sessions sharing a PR;
+they do not expand the card's action or search scope.
 Estimate totals and requests include only Azure DevOps work items; GitHub
 issues have no estimate controls. A numeric work-item ID is not a cross-organization
 identity; do not rebuild that relationship with an ID-only filter.

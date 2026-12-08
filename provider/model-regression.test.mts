@@ -333,7 +333,7 @@ test("failed refreshes preserve only affected checks and their original observat
     assert.equal("stale" in previous.build, false);
 });
 
-test("shared PRs merge related chats without losing multi-PR tabs or unrelated chats", () => {
+test("shared PRs retain distinct chat cards and only directly associated PRs", () => {
     const chats = ["original", "retry", "bridge", "unrelated"].map((id) => ({
         id,
         url: "copilot://chat/" + id,
@@ -346,11 +346,40 @@ test("shared PRs merge related chats without losing multi-PR tabs or unrelated c
         url: "https://github.com/microsoft/example/pull/2",
         sessions: [chats[2]],
     };
-    const cards = groupChatPrs([{ id: "group", chats }], [first, second]);
-    assert.equal(cards.length, 2);
-    assert.deepEqual(cards[0].prs, [first, second]);
+    const cards = groupChatPrs(
+        [
+            { id: "group", chats: chats.slice(0, 2) },
+            { id: "other-group", chats: chats.slice(2) },
+        ],
+        [first, second],
+    );
+    assert.equal(cards.length, 4);
+    assert.deepEqual(
+        cards.map((card) => card.prs),
+        [[first], [first], [first, second], []],
+    );
     assert.deepEqual(cards[0].chats, chats.slice(0, 3));
-    assert.deepEqual(cards[1].prs, []);
+    assert.deepEqual(
+        cards.map((card) => card.groupId),
+        ["group", "group", "other-group", "other-group"],
+    );
+});
+
+test("shared terminal PRs remain historical links without appearing on either card", () => {
+    const chats = [{ id: "one" }, { id: "two" }];
+    const row = {
+        url: "https://example.test/pr/1",
+        status: "Completed",
+        sessions: chats,
+    };
+    const cards = groupChatPrs([{ id: "group", chats }], [row]);
+    assert.equal(cards.length, 2);
+    assert.deepEqual(
+        cards.map((card) => card.prs),
+        [[], []],
+    );
+    assert.deepEqual(cards[0].chats, chats);
+    assert.deepEqual(cards[1].chats, [chats[1], chats[0]]);
 });
 
 test("native IDs deduplicate chat aliases without treating missing URLs as a shared identity", () => {

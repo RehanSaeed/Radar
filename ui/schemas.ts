@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sprintSchema } from "../provider/sprint.mjs";
 export const colorSchema = z.enum(["green", "amber", "red", "gray"]);
 export const signalSchema = z.enum([
   "build",
@@ -162,6 +163,8 @@ export const snapshotSchema = z.object({
   groups: z.array(groupSchema).optional(),
   rows: z.array(rowSchema),
   workItems: z.array(workItemSchema),
+  sprints: z.array(sprintSchema).optional(),
+  sprintErrors: z.array(z.string()).optional(),
   errors: z.array(z.string()),
   columns: z.array(z.tuple([signalSchema, z.string()])),
   updatedAt: z.string().nullish(),
