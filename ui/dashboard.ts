@@ -78,7 +78,7 @@ export const useDashboard = () => {
             : "") +
           ". "
         : "") +
-      "Last refresh: " +
+      "Last dashboard refresh: " +
       (snapshot.updatedAt
         ? new Date(snapshot.updatedAt).toLocaleString()
         : "not yet refreshed")

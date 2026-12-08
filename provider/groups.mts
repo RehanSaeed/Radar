@@ -1,4 +1,5 @@
 import type { Group, Row, Snapshot } from "../ui/contracts";
+import { isTerminalPrStatus } from "./pr-status.mjs";
 
 type ChatIdentity = { id?: string | null; url?: string | null };
 type GroupIdentity<C extends ChatIdentity> = {
@@ -8,7 +9,11 @@ type GroupIdentity<C extends ChatIdentity> = {
     url?: string | null;
     chats: C[];
 };
-type RowIdentity = { url?: string; sessions?: ChatIdentity[] };
+type RowIdentity = {
+    url?: string;
+    status?: string | null;
+    sessions?: ChatIdentity[];
+};
 type GroupSnapshot<C extends ChatIdentity> = {
     groups?: GroupIdentity<C>[];
     rows?: { sessions?: C[] }[];
@@ -152,5 +157,8 @@ export function groupChatPrs<C extends ChatIdentity, R extends RowIdentity>(
         for (const card of shared.slice(1))
             cards.splice(cards.indexOf(card), 1);
     }
-    return cards;
+    return cards.map((card) => ({
+        ...card,
+        prs: card.prs.filter((row) => !isTerminalPrStatus(row.status)),
+    }));
 }

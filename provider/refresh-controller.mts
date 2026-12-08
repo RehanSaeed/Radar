@@ -50,6 +50,7 @@ const rowSchema = z.looseObject({
     url: z.string(),
     lastAttemptedAt: text,
     observedAt: text,
+    stale: z.optional(z.boolean()),
     sessions: z.optional(z.array(chatSchema)),
     scope: z.nullish(
         z.looseObject({
@@ -393,6 +394,7 @@ export function createRefreshController(
                         url: row.url,
                         lastAttemptedAt: row.lastAttemptedAt || undefined,
                         observedAt: row.observedAt || undefined,
+                        stale: row.stale,
                     })),
                     updatedAt: old.updatedAt || undefined,
                     workItemsAttemptedAt: old.workItemsAttemptedAt || undefined,

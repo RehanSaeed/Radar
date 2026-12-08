@@ -76,6 +76,10 @@ export const rowSchema = z.object({
   url: z.string(),
   title: z.string(),
   status: z.string(),
+  /** Last attempted PR read, distinct from a successful observation. */
+  lastAttemptedAt: z.string().optional(),
+  /** Recorded read failure; never evidence that a PR completed. */
+  refreshError: z.string().optional(),
   mergeStatus: z.string().optional(),
   head: z.string().optional(),
   scope: scopeSchema.optional(),

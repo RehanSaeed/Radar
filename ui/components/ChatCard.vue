@@ -70,7 +70,7 @@
         />
       </template>
       <p v-else class="chat-card__empty u-muted">
-        No linked pull request. PR checks unavailable.
+        No active linked pull request. PR checks unavailable.
       </p>
     </div>
   </article>
