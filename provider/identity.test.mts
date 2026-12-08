@@ -161,8 +161,8 @@ const callback = (
 test("disabled activation never reads credentials, opens a listener or calls MSAL", async () => {
     const { identity, storageCalls, factory } = setup(null);
     expect(await identity.status()).toMatchObject({ state: "disabled" });
-    await expect(identity.begin()).rejects.toThrow(/publisher must approve/);
-    await expect(identity.acquire()).rejects.toThrow(/No Azure CLI fallback/);
+    await expect(identity.begin()).rejects.toThrow(/unavailable in this build/);
+    await expect(identity.acquire()).rejects.toThrow(/not configured/);
     expect(storageCalls).not.toHaveBeenCalled();
     expect(factory).not.toHaveBeenCalled();
 });
@@ -183,6 +183,8 @@ test("uses explicit account selection, PKCE, a single-use validated loopback res
             /^http:\/\/localhost:\d+\/radar\/oauth$/,
         );
         expect(await identity.status()).toMatchObject({ state: "pending" });
+        const fallback = vi.fn(() => Promise.resolve("synthetic-cli-token"));
+        expect(await identity.acquire(fallback)).toBe("synthetic-cli-token");
         await expect(identity.begin()).rejects.toThrow(/already in progress/);
         expect(
             (await callback(authorizationUrl, { state: "wrong-state" })).status,
@@ -200,8 +202,9 @@ test("uses explicit account selection, PKCE, a single-use validated loopback res
         expect(await identity.status()).toMatchObject({ state: "signedIn" });
         const renewed = result();
         silent.mockResolvedValue(renewed);
-        const access = await identity.acquire();
-        expect(access.accessToken).toBe(renewed.accessToken);
+        const access = await identity.acquire(fallback);
+        expect(access).toMatchObject({ accessToken: renewed.accessToken });
+        expect(fallback).toHaveBeenCalledOnce();
         expect(deserialize).toHaveBeenCalledWith(
             "synthetic-encrypted-cache-input",
         );
@@ -217,6 +220,8 @@ test("uses explicit account selection, PKCE, a single-use validated loopback res
         await expect(identity.begin()).rejects.toThrow(/Sign out before/);
         expect(await identity.signOut()).toMatchObject({ state: "signedOut" });
         await expect(identity.acquire()).rejects.toThrow(/sign-in is required/);
+        expect(await identity.acquire(fallback)).toBe("synthetic-cli-token");
+        expect(fallback).toHaveBeenCalledTimes(2);
     } finally {
         identity.cancel();
     }
@@ -327,6 +332,11 @@ test("renewal does not switch accounts or start interactive fallback", async () 
         });
 
         await expect(identity.acquire()).rejects.toThrow(/No other identity/);
+        const fallback = vi.fn(() => Promise.resolve("synthetic-cli-token"));
+        await expect(identity.acquire(fallback)).rejects.toThrow(
+            /No other identity/,
+        );
+        expect(fallback).not.toHaveBeenCalled();
         silent.mockRejectedValue({
             errorCode: "interaction_required",
             message: "synthetic-private-message",

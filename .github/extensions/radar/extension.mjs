@@ -48,13 +48,25 @@ let session;
 let cachedAvatar;
 let azureIdentity;
 const identity = () => azureIdentity ??= createAzureIdentity(join(session.workspacePath, "radar-dashboards", "microsoft-identity"));
+const azureCliToken = () => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth"));
 const acquireAzureToken = () => approvedIdentityRegistration
-    ? identity().acquire()
-    : azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth"));
+    ? identity().acquire(azureCliToken)
+    : azureCliToken();
 const changeIdentity = async action => {
     if (mutatingDashboards.size || pending.size)
         throw new Error("Wait for the current refresh or PR update before changing Microsoft sign-in.");
-    return action();
+    try {
+        return await action();
+    } finally {
+        fetchAvatar = undefined;
+    }
+};
+let identityState;
+const identityStatus = async () => {
+    const status = await identity().status();
+    if (identityState !== undefined && identityState !== status.state) fetchAvatar = undefined;
+    identityState = status.state;
+    return status;
 };
 const organizationBackoff = new Map();
 const { load, save } = createSnapshotStore(filePath, () => join(session.workspacePath, "radar-dashboards"), organizationBackoff);
@@ -164,7 +176,7 @@ const refresh = async (dashboardId, manual = false) => {
 let fetchAvatar;
 
 function fetchAvatarSource(source, options) {
-    fetchAvatar ??= createAzureAvatarFetch(acquireAzureToken, undefined, { cacheCredentials: !approvedIdentityRegistration });
+    fetchAvatar ??= createAzureAvatarFetch(acquireAzureToken);
     return avatarRequest(source, async organization => {
         const response = await fetchAvatar(source, options);
         if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
@@ -268,7 +280,7 @@ async function startServer(dashboardId) {
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
         identity: {
-            status: () => identity().status(),
+            status: identityStatus,
             begin: () => changeIdentity(() => identity().begin()),
             cancel: () => identity().cancel(),
             signOut: () => changeIdentity(() => identity().signOut()),

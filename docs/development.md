@@ -132,22 +132,20 @@ cooldowns and visibility preferences. Unread/stale PRs whose last attempt is at
 least five minutes old take priority in the one-PR rotation; recent failed
 attempts return to the ordinary rotation so healthy PRs are not starved.
 
-### Microsoft sign-in (verification pending)
+### Microsoft sign-in
 
 Radar's Microsoft connection uses one shared multi-tenant **public-client**
-registration (client ID `b050689c-ad00-4d7d-b81e-2a2f2ac10f19`). The ID is held
-as pending registration data; the approved registration remains `null`, so the
-connection is **disabled by default** until real-tenant sign-in and consent have
-been verified.
-For local verification only, start an isolated preview with
-`RADAR_VERIFY_MICROSOFT_SIGN_IN=true`; never set it for installed releases.
-Once activated, users do not need an app registration or Azure CLI. A maintainer must review the
-publisher/tenant consent requirements, register a mobile/desktop
-`http://localhost/radar/oauth` redirect (with dynamic loopback ports), configure delegated Azure DevOps
-`user_impersonation` permission, and set the approved client ID in
-`provider/identity-registration.mts` through a reviewed release. No client secret
-is used or accepted. Activation must include real tenant testing; synthetic
-tests do not establish tenant consent, Conditional Access or publisher approval.
+registration (client ID `b050689c-ad00-4d7d-b81e-2a2f2ac10f19`), configured in
+`provider/identity-registration.mts` and enabled by default. Users do not need
+their own app registration. Until a user signs in, Azure DevOps policy reads,
+PR completion and portraits keep using the existing isolated Azure CLI profile.
+After sign-in, they use only the pinned Microsoft account and fail closed rather
+than falling back to the CLI. Signing out restores the CLI fallback. The
+registration is a mobile/desktop app with a `http://localhost/radar/oauth`
+redirect (with dynamic loopback ports) and delegated Azure DevOps
+`user_impersonation` permission. No client secret is used or accepted.
+Synthetic tests do not establish tenant consent, Conditional Access or
+publisher approval.
 
 The organizational authority supports Microsoft work/school accounts across
 tenants, not personal Microsoft accounts, sovereign clouds or on-premises Azure
@@ -157,16 +155,17 @@ The installed host SDK exposes Entra acquisition as a host callback, not as an
 extension-callable sign-in/token API. Radar must not call that callback as though
 it were an extension API or reuse the host's private credentials.
 
-Once activated, **Sign in to Microsoft** checks OS-protected storage before
+**Sign in to Microsoft** checks OS-protected storage before
 offering a Microsoft authorization link. Authorization-code + PKCE uses a
 five-minute, single-use, loopback-only callback with random state.
 The user explicitly selects an account. Renewal is silent and pinned to the
 same tenant and account; cancellation, denied consent and renewal failures
 never switch accounts or fall back to Azure CLI. Sign out clears Radar's
 encrypted token cache, not the operating system account or other apps.
-Until activation, existing Azure CLI authentication continues to use the
-isolated `radar-dashboards/azure-auth` profile. The two profiles are never
-migrated or silently mixed. Once activated, CLI authentication is not used.
+While signed out (including during a sign-in attempt), existing Azure CLI
+authentication continues to use the isolated `radar-dashboards/azure-auth`
+profile. The two profiles are never migrated or silently mixed. While signed in,
+CLI authentication is not used.
 
 MSAL's cache and selected identity are encrypted with AES-256-GCM in the local
 artifact workspace under `radar-dashboards/microsoft-identity`. A per-workspace
@@ -187,7 +186,7 @@ The inspected MCP write supports auto-complete, not guarded expected-head
 completion, and has no required-policy evaluation read, so Radar does not
 silently replace its guarded REST completion with that tool.
 
-After activation, the image proxy uses Radar's Microsoft connection. If it is unavailable,
+While signed in, the image proxy uses Radar's Microsoft connection. If it is unavailable,
 the existing browser image fallback can still try a dashboard-authorized source;
 a sign-in redirect is not an image decoding failure. The new connection never
 adopts a CLI profile, host token cache, PAT or environment credential.
@@ -198,8 +197,8 @@ commit. MSAL may silently renew the pinned account's token. Radar
 rechecks the PR and required policies, sends the reviewed source commit without
 policy bypass, and never retries an uncertain completion. Azure DevOps' atomic
 stale-head behavior has not been independently verified by this project.
-Before activation, completion retains its existing isolated CLI profile. After
-activation, if OS-protected storage or Microsoft sign-in is unavailable,
+Until Microsoft sign-in, completion uses its existing isolated CLI profile. After
+sign-in, if OS-protected storage or Microsoft sign-in is unavailable,
 completion fails closed rather than using the CLI.
 Before showing Complete, refresh also verifies blocking policies using that
 connection against the current source and merge revisions. A failed or unavailable

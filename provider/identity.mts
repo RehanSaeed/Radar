@@ -85,7 +85,7 @@ export const createAzureIdentity = (
     const requireRegistration = () => {
         if (!registration)
             throw new Error(
-                "Microsoft sign-in is not activated. Radar's publisher must approve and configure the shared multi-tenant app registration first. No Azure CLI fallback is used.",
+                "Microsoft sign-in is unavailable in this build. Radar's shared multi-tenant app registration is not configured.",
             );
         return z.uuid().parse(registration.clientId);
     };
@@ -124,7 +124,7 @@ export const createAzureIdentity = (
             return {
                 state: "disabled" as const,
                 message:
-                    "Microsoft sign-in awaits approval of Radar's shared app registration. Until activation, existing Azure CLI authentication remains in use. Azure DevOps MCP is a separate connection.",
+                    "Microsoft sign-in is unavailable in this build. Existing Azure CLI authentication remains in use. Azure DevOps MCP is a separate connection.",
             };
         if (pending || starting)
             return {
@@ -142,7 +142,7 @@ export const createAzureIdentity = (
                     lastError ??
                     (saved.account
                         ? "Microsoft account selected. Resource access is verified when requested; MCP uses its own connection."
-                        : "Sign in with a Microsoft work or school account. Your organization may require administrator consent."),
+                        : "Sign in with a Microsoft work or school account. Until you sign in, existing Azure CLI authentication remains in use. Your organization may require administrator consent."),
                 account: saved.account
                     ? {
                           name:
@@ -327,16 +327,21 @@ export const createAzureIdentity = (
             starting = false;
         }
     };
-    const acquire = async () => {
+    // A signed-in account never falls back; signedOut is used only without a saved account.
+    const acquire = async <T = never,>(signedOut?: () => Promise<T>) => {
         const clientId = requireRegistration();
-        if (pending || starting)
+        if (pending || starting) {
+            if (signedOut) return signedOut();
             throw new Error("Finish or cancel Microsoft sign-in first.");
-        return storage.transaction(async ({ load, save }) => {
+        }
+        const token = await storage.transaction(async ({ load, save }) => {
             const saved = await read(load, clientId);
-            if (!saved.account)
+            if (!saved.account) {
+                if (signedOut) return null;
                 throw new Error(
                     "Microsoft sign-in is required. Use Sign in to Microsoft in Radar.",
                 );
+            }
             const client = clientFactory(clientId);
             client.getTokenCache().deserialize(saved.cache);
             const pinned = saved.account;
@@ -373,6 +378,12 @@ export const createAzureIdentity = (
                 throw authFailure(error);
             }
         });
+        if (token) return token;
+        if (!signedOut)
+            throw new Error(
+                "Microsoft sign-in is required. Use Sign in to Microsoft in Radar.",
+            );
+        return signedOut();
     };
     const signOut = async () => {
         const clientId = requireRegistration();
