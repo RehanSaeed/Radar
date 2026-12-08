@@ -374,7 +374,10 @@ test("shared terminal PRs remain historical links without appearing on either ca
     };
     const cards = groupChatPrs([{ id: "group", chats }], [row]);
     assert.equal(cards.length, 2);
-    assert.deepEqual(cards.map((card) => card.prs), [[], []]);
+    assert.deepEqual(
+        cards.map((card) => card.prs),
+        [[], []],
+    );
     assert.deepEqual(cards[0].chats, chats);
     assert.deepEqual(cards[1].chats, [chats[1], chats[0]]);
 });
