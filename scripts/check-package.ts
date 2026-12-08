@@ -1991,7 +1991,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .filter({ has: lifecyclePage.getByText("Working", { exact: true }) })
         .first();
       const assertActivityGeometry = async () => {
-        // Read one layout frame: the contributions response can move the card.
+        // Measure all activity controls in the same layout frame.
         const geometry = await workingCard.evaluate((card) => {
           const bounds = (selector: string) => {
             const element = card.querySelector(selector);
@@ -2042,8 +2042,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       assert.ok(
         Math.abs(
           afterContributions.subtitle.y - beforeContributions.subtitle.y,
-        ) > 1,
-        "The delayed contributions calendar must exercise a real card reflow",
+        ) < 1,
+        "Loading Contributions below the chats must not move the chat cards",
       );
       for (const selector of [
         ".conversation-list__group-link",
