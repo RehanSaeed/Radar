@@ -115,7 +115,7 @@ const scopeNotice = computed(() => {
   const sources: string[] = [];
   if (adoEnabled.value)
     sources.push(
-      "Your Azure DevOps PRs, comments and requested builds in configured repositories",
+      "Your Azure DevOps PRs, requested builds and comments on PRs you created or review in configured repositories",
     );
   if (githubEnabled.value)
     sources.push(

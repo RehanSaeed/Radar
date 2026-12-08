@@ -37,7 +37,14 @@ const response = (path: string): AzurePage => {
         return { data: { authenticatedUser: own } };
     if (url.pathname.endsWith("/repositories/repo"))
         return { data: { id: "repo-id" } };
-    if (url.pathname.endsWith("/pullRequests"))
+    if (url.pathname.endsWith("/pullRequests")) {
+        expect(query.get("searchCriteria.status")).toBe("all");
+        expect(query.get("searchCriteria.minTime")).toBe(
+            "2025-12-07T00:00:00Z",
+        );
+        if (query.get("searchCriteria.reviewerId") === "self")
+            return { data: { value: [pr(1)] } };
+        expect(query.get("searchCriteria.creatorId")).toBe("self");
         return {
             data: {
                 value:
@@ -48,6 +55,7 @@ const response = (path: string): AzurePage => {
                         : [pr(101)],
             },
         };
+    }
     if (url.pathname.endsWith("/threads"))
         return {
             data: {
@@ -95,7 +103,7 @@ const response = (path: string): AzurePage => {
 const read = (_organization: string, path: string) =>
     Promise.resolve(response(path));
 
-test("reads own activity across the full displayed year, including paginated historical PRs and builds and comments on others' PRs", async () => {
+test("reads own activity across the full displayed year, including paginated created and reviewed PRs, builds and comments on others' PRs", async () => {
     const activity = await createAdoActivityReader(read)(
         {
             projects: [

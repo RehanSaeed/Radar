@@ -96,10 +96,11 @@ Month panels wrap rather than making the year horizontally scrollable, preservin
 24 CSS pixel day controls.
 
 Azure DevOps history is read separately from PR readiness through the existing
-isolated Azure CLI sign-in. It enumerates all PR statuses and historical threads
-because even an old, closed PR can receive a new comment. PR lists use offset
-pagination; thread and build lists follow continuation headers. The initial scan
-can take a long time in large repositories. A per-dashboard sidecar caches successful
+isolated Azure CLI sign-in. Scanning every PR thread is infeasible in large
+repositories, so it reads PRs of any status that the signed-in user created or
+reviews, created since the calendar start, and counts their own comments there;
+the UI discloses this comment scope. PR lists use offset pagination; thread and
+build lists follow continuation headers. A per-dashboard sidecar caches successful
 history for one hour (partial reads for five minutes), invalidated when configured
 sources, the authenticated account, or the displayed date range change. Cached
 history is served only after confirming the current account, not from an unchecked

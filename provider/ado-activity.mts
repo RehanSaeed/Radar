@@ -231,14 +231,26 @@ export const createAdoActivityReader = (read: Read) => {
                         );
                     repositories.add(repository.id.toLowerCase());
                     const path = `${projectPath}/_apis/git/repositories/${encodeURIComponent(repository.id)}/pullRequests`;
-                    // Closed PRs can receive later comments, so creation/closure
-                    // date filters cannot establish complete comment coverage.
-                    const prs = await pages(
-                        organization,
-                        `${path}?searchCriteria.status=all&$top=100&api-version=7.1`,
-                        prSchema,
-                        true,
-                    );
+                    // Scanning every PR is infeasible in large repositories, so
+                    // comments are read from PRs the user created or reviews.
+                    const prs = [
+                        ...new Map(
+                            (
+                                await Promise.all(
+                                    ["creatorId", "reviewerId"].map((role) =>
+                                        pages(
+                                            organization,
+                                            `${path}?searchCriteria.status=all&searchCriteria.${role}=${encodeURIComponent(authenticatedUser.id)}&searchCriteria.queryTimeRangeType=created&searchCriteria.minTime=${start}T00%3A00%3A00Z&$top=100&api-version=7.1`,
+                                            prSchema,
+                                            true,
+                                        ),
+                                    ),
+                                )
+                            )
+                                .flat()
+                                .map((pr) => [pr.pullRequestId, pr]),
+                        ).values(),
+                    ];
                     for (let offset = 0; offset < prs.length; offset += 3)
                         await Promise.all(
                             prs.slice(offset, offset + 3).map(async (pr) => {
