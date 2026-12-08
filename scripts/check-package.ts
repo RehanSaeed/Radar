@@ -2290,8 +2290,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await signInButton.waitFor();
       assert.equal(
         await signInButton.isDisabled(),
-        true,
-        "Sign-in must remain disabled until a shared registration is approved",
+        false,
+        "Sign-in must be available with the shared registration enabled",
       );
       await signInButton.focus();
       await page.locator("#workTooltip").waitFor();
