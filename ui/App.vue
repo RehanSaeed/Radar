@@ -25,14 +25,7 @@
       sent to GitHub.
     </p>
     <main id="content" tabindex="-1">
-      <section id="overview" aria-label="Contributions">
-        <h1 class="u-visually-hidden">Radar</h1>
-        <ProjectActivity
-          :days="calendar.days"
-          :github-activity="state?.githubActivity"
-          :github-error="githubError"
-        />
-      </section>
+      <h1 class="u-visually-hidden">Radar</h1>
       <ConversationList
         id="chats"
         v-model:query="query"
@@ -55,6 +48,13 @@
           :items="chosenItems"
           :rows="rows"
           :query="query"
+        />
+      </section>
+      <section id="overview" aria-label="Contributions">
+        <ProjectActivity
+          :days="calendar.days"
+          :github-activity="state?.githubActivity"
+          :github-error="githubError"
         />
       </section>
       <p
@@ -112,7 +112,7 @@ const syntheticPreview =
 const selectedGroups = ref<string[] | null>(null);
 const query = ref("");
 const scrollPercent = ref(0),
-  currentSection = ref("overview");
+  currentSection = ref("chats");
 const groups = computed(() =>
   state.value ? dashboardGroups(state.value) : [],
 );
@@ -173,7 +173,7 @@ onMounted(() => {
       },
       { rootMargin: "-10% 0px -70% 0px" },
     );
-    for (const id of ["overview", "chats", "work"]) {
+    for (const id of ["chats", "work", "overview"]) {
       const el = document.getElementById(id);
       if (el) observer.observe(el);
     }

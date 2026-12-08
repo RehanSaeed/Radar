@@ -2229,6 +2229,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("link", { name: "Radar", exact: true })
         .waitFor();
       const nav = page.getByRole("navigation", { name: "Page navigation" });
+      assert.deepEqual(
+        await page
+          .locator("main > section")
+          .evaluateAll((sections) => sections.map((section) => section.id)),
+        ["chats", "work", "overview"],
+      );
+      assert.deepEqual(await nav.locator("ul a").allTextContents(), [
+        "Projects & Sessions",
+        "Work Items",
+        "Contributions",
+      ]);
+      assert.equal(
+        await nav
+          .getByRole("link", { name: "Radar", exact: true })
+          .getAttribute("href"),
+        "#chats",
+      );
       await nav
         .getByRole("button", { name: "Refresh now", exact: true })
         .waitFor();
@@ -2329,6 +2346,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await workItemsLink
         .and(nav.locator('[aria-current="location"]'))
         .waitFor();
+      const contributionsLink = nav.getByRole("link", {
+        name: "Contributions",
+        exact: true,
+      });
+      await contributionsLink.focus();
+      await page.keyboard.press("Enter");
+      await contributionsLink
+        .and(nav.locator('[aria-current="location"]'))
+        .waitFor();
+      await page.getByRole("region", { name: "Contributions" }).waitFor();
       assert.deepEqual(
         await page.evaluate(
           async (source) => {

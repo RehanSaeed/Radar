@@ -105,14 +105,27 @@ it("keeps refresh controls in navigation and group scope with Projects & Session
   const app = mount(App);
   await flushPromises();
   const nav = app.get("nav");
-  expect(nav.get('a[href="#overview"] img').attributes("alt")).toBe("");
-  expect(nav.get('a[aria-current="location"]').text()).toBe("Contributions");
+  expect(nav.get('a[href="#chats"] img').attributes("alt")).toBe("");
+  expect(nav.get('a[aria-current="location"]').text()).toBe(
+    "Projects & Sessions",
+  );
+  expect(
+    app.findAll("main > section").map((section) => section.attributes("id")),
+  ).toEqual(["chats", "work", "overview"]);
+  expect(nav.findAll("ul a").map((link) => link.attributes("href"))).toEqual([
+    "#chats",
+    "#work",
+    "#overview",
+  ]);
   expect(app.get("#overview").attributes("aria-label")).toBe("Contributions");
   expect(app.get("#overview h2").text()).toBe("Contributions");
-  const projectsLink = nav.get('a[href="#chats"]');
+  const projectsLink = nav.get('ul a[href="#chats"]');
   expect(projectsLink.text()).toBe("Projects & Sessions");
   await projectsLink.trigger("click");
   expect(projectsLink.attributes("aria-current")).toBe("location");
+  const contributionsLink = nav.get('ul a[href="#overview"]');
+  await contributionsLink.trigger("click");
+  expect(contributionsLink.attributes("aria-current")).toBe("location");
   expect(nav.get('a[href="#work"]').text()).toBe("Work Items");
   expect(app.get("#chats h2").text()).toBe("Projects & Sessions");
   expect(app.get("#chats fieldset").text()).toContain("All groups");
