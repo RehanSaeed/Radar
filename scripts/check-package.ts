@@ -422,7 +422,37 @@ try {
       verdict: "Approved",
     },
   ];
+  const previewWorkingDates = (() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 21);
+    const dates: string[] = [];
+    const format = new Intl.DateTimeFormat("sv-SE");
+    const today = format.format(new Date());
+    while (dates.filter((day) => day >= today).length < 3) {
+      if (date.getDay() !== 0 && date.getDay() !== 6)
+        dates.push(format.format(date));
+      date.setDate(date.getDate() + 1);
+    }
+    return dates.slice(-14);
+  })();
   const syntheticSnapshot = {
+    sprints: [
+      {
+        key: "synthetic-sprint",
+        name: "Synthetic sprint",
+        team: "Synthetic team",
+        finish: previewWorkingDates.at(-1),
+        workingDates: previewWorkingDates,
+        capacity: {
+          person: {
+            name: "Synthetic contributor",
+            avatarUrl: azureAvatarSource,
+          },
+          assigned: 36.5,
+          total: 20,
+        },
+      },
+    ],
     config: {
       title: "Synthetic feedback preview",
       provider: "azure-devops",
@@ -659,7 +689,7 @@ try {
                 url: `ghapp://session/masonry-preview-${String(index)}`,
               })),
             ]
-          : [chat, recreatedChat],
+          : [chat],
       },
     ],
   };
@@ -796,6 +826,20 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   globalThis.__radarFeedbackMock = { head: "a".repeat(40), sent: 0 };
   hooks = registerHooks({
     resolve(specifier, context, next) {
+      if (
+        specifier === "./sprint.mjs" &&
+        context.parentURL ===
+          pathToFileURL(join(installed, "extension.mjs")).href
+      )
+        return {
+          url:
+            "data:text/javascript," +
+            encodeURIComponent(
+              `export const createSprintReader = () => async ({ organization }) =>
+                ["feedback", "synthetic"].includes(organization) ? ${JSON.stringify(syntheticSnapshot.sprints)} : [];`,
+            ),
+          shortCircuit: true,
+        };
       return specifier === "@microsoft/copilot-sdk/extension"
         ? {
             url: "data:text/javascript," + encodeURIComponent(sdk),
@@ -1026,7 +1070,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           0,
         );
         await page
-          .getByText("No linked pull request. PR checks unavailable.")
+          .getByText("No active linked pull request. PR checks unavailable.")
           .first()
           .waitFor();
         assert.equal(
@@ -1128,7 +1172,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           });
         assert.equal(
           await page
-            .getByText("No linked pull request. PR checks unavailable.")
+            .getByText("No active linked pull request. PR checks unavailable.")
             .count(),
           1,
         );
@@ -1407,7 +1451,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             });
         assert.equal(
           await page
-            .getByText("No linked pull request. PR checks unavailable.")
+            .getByText("No active linked pull request. PR checks unavailable.")
             .count(),
           1,
         );
@@ -1516,6 +1560,57 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     };
     const browser = await chromium.launch();
     try {
+      const recoveryPage = await browser.newPage();
+      try {
+        let recovered = false;
+        const recoverySnapshot = () => ({
+          ...syntheticSnapshot,
+          rows: [
+            syntheticSnapshot.rows[0],
+            {
+              ...syntheticSnapshot.rows[0],
+              id: 2,
+              url: "https://example.test/pr/2",
+              title: recovered
+                ? "Confirmed completed work"
+                : "Unable to read PR",
+              status: recovered ? "Completed" : "Unavailable",
+              stale: !recovered,
+              observedAt: recovered ? new Date().toISOString() : undefined,
+              lastAttemptedAt: "2026-01-01T09:00:00Z",
+              refreshError: recovered
+                ? undefined
+                : "Azure DevOps MCP is unavailable; showing last-known data.",
+            },
+          ],
+        });
+        await recoveryPage.route("**/state", (route) =>
+          route.fulfill({ json: recoverySnapshot() }),
+        );
+        await recoveryPage.route("**/refresh*", (route) => {
+          recovered = true;
+          return route.fulfill({ json: recoverySnapshot() });
+        });
+        await recoveryPage.goto(opened.url);
+        const unreadTab = recoveryPage.getByRole("tab", {
+          name: /Unable to read PR/,
+        });
+        await unreadTab.click();
+        await recoveryPage
+          .getByText("Connection unavailable. Never successfully read.", {
+            exact: false,
+          })
+          .waitFor();
+        await recoveryPage.locator('nav button:not([role="switch"])').click();
+        await assertCount(recoveryPage.getByRole("tablist"), 0);
+        await assertCount(
+          recoveryPage.getByRole("link", { name: /Confirmed completed work/ }),
+          0,
+        );
+        await assertCount(recoveryPage.locator(".pull-request-panel"), 1);
+      } finally {
+        await recoveryPage.close();
+      }
       const masonryPage = await browser.newPage({
         viewport: { width: 1440, height: 900 },
       });
@@ -1629,8 +1724,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           if (columnCount > 1)
             assert.ok(
               layout.cards[0].right - layout.cards[0].x >=
-                640 * layout.scale - 1,
-              "Side-by-side cards must retain at least 40rem of width",
+                512 * layout.scale - 1,
+              "Side-by-side cards must retain at least 32rem of width",
             );
           assert.deepEqual(
             layout.cards.map((card) => card.name),
@@ -1669,6 +1764,48 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           );
         };
         await assertMasonry(2);
+        for (const [width, columns, expectedCardWidth] of [
+          [1167, 2, 541.5],
+          [1108, 2, 512],
+          [1107, 1, 1043],
+          [600, 1, 564],
+        ]) {
+          await masonryPage.setViewportSize({ width, height: 900 });
+          await assertMasonry(columns);
+          const expandedBounds = await cards
+            .locator(".chat-card")
+            .first()
+            .boundingBox();
+          assert.ok(
+            expandedBounds &&
+              Math.abs(expandedBounds.width - expectedCardWidth) <= 1,
+            `Expanded card width at a ${String(width)}px canvas must be ${String(expectedCardWidth)}px`,
+          );
+          const overflowing = await cards
+            .locator(".chat-card__body")
+            .evaluateAll((bodies) =>
+              bodies.flatMap((body) => {
+                const bounds = body.getBoundingClientRect();
+                return [...body.querySelectorAll("*")]
+                  .filter((element) => {
+                    const rect = element.getBoundingClientRect();
+                    return (
+                      rect.width > 0 &&
+                      (rect.left < bounds.left - 1 ||
+                        rect.right > bounds.right + 1)
+                    );
+                  })
+                  .map((element) => element.className);
+              }),
+            );
+          assert.deepEqual(
+            overflowing,
+            [],
+            `Expanded PR evidence must fit its card at a ${String(width)}px canvas`,
+          );
+        }
+        await masonryPage.setViewportSize({ width: 1440, height: 900 });
+        await assertMasonry(2);
         const firstToggle = cards.locator(".chat-card__collapse").first();
         const firstCard = cards.locator(".chat-card").first();
         const expanded = await firstCard.boundingBox();
@@ -1703,11 +1840,18 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           style.remove();
         });
         await assertMasonry(2);
-        const projectSaved = masonryPage.waitForResponse(
-          (response) =>
-            new URL(response.url()).pathname === "/expansion" &&
-            response.request().method() === "POST",
-        );
+        const projectSaved = masonryPage.waitForResponse((response) => {
+          if (
+            new URL(response.url()).pathname !== "/expansion" ||
+            response.request().method() !== "POST"
+          )
+            return false;
+          const body: unknown = response.request().postDataJSON();
+          const parsed = z
+            .object({ projects: z.array(z.string()) })
+            .safeParse(body);
+          return parsed.success && parsed.data.projects.includes("masonry");
+        });
         await masonryPage
           .getByRole("button", {
             name: "Collapse Synthetic masonry",
@@ -1776,24 +1920,36 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         await masonryPage.getByRole("searchbox").fill("");
         for (const width of [
-          5120, 3840, 2560, 1920, 1440, 1364, 1363, 1024, 600, 320, 1440,
+          5120, 3840, 2560, 1920, 1440, 1167, 1108, 1107, 1024, 600, 320, 1440,
         ]) {
           await masonryPage.setViewportSize({ width, height: 900 });
           const containerWidth = await cards.evaluate(
             (list) => list.clientWidth,
           );
           await assertMasonry(
-            Math.max(1, Math.floor((containerWidth + 20) / 660)),
+            Math.max(1, Math.floor((containerWidth + 20) / 532)),
           );
-          if (width >= 1364) {
+          if (width >= 1108) {
             const wrapping = await cards
               .locator(".chat-card__heading > a, .pull-request-panel__link")
               .evaluateAll((links) =>
                 links.map((link) => {
                   const range = document.createRange();
                   range.selectNodeContents(link);
+                  const measure = link.cloneNode(true) as HTMLElement;
+                  measure.style.setProperty("position", "absolute");
+                  measure.style.setProperty("visibility", "hidden");
+                  measure.style.setProperty("white-space", "nowrap");
+                  link.after(measure);
+                  const naturalWidth = measure.getBoundingClientRect().width;
+                  measure.remove();
                   return {
                     text: link.textContent,
+                    naturalWidth,
+                    width: link.getBoundingClientRect().width,
+                    cardWidth:
+                      link.closest(".chat-card")?.getBoundingClientRect()
+                        .width ?? 0,
                     lines: new Set(
                       [...range.getClientRects()].map((rect) =>
                         Math.round(rect.top),
@@ -1804,8 +1960,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
               );
             for (const link of wrapping)
               assert.ok(
-                link.lines <= 2,
-                `Desktop card titles must fit within two lines: ${link.text}`,
+                link.lines <=
+                  (link.cardWidth < 640
+                    ? Math.ceil(link.naturalWidth / link.width) + 1
+                    : 2),
+                `Card titles must wrap readably at ${String(width)}px (${String(link.lines)} lines, ${String(link.naturalWidth)}px text in ${String(link.width)}px link, ${String(link.cardWidth)}px card): ${link.text}`,
               );
           }
         }
@@ -1876,7 +2035,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .filter({ has: lifecyclePage.getByText("Working", { exact: true }) })
         .first();
       const assertActivityGeometry = async () => {
-        // Read one layout frame: the contributions response can move the card.
+        // Measure all activity controls in the same layout frame.
         const geometry = await workingCard.evaluate((card) => {
           const bounds = (selector: string) => {
             const element = card.querySelector(selector);
@@ -1927,8 +2086,8 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       assert.ok(
         Math.abs(
           afterContributions.subtitle.y - beforeContributions.subtitle.y,
-        ) > 1,
-        "The delayed contributions calendar must exercise a real card reflow",
+        ) < 1,
+        "Loading Contributions below the chats must not move the chat cards",
       );
       for (const selector of [
         ".conversation-list__group-link",
@@ -2059,6 +2218,16 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await chatRestored;
       await expansionPage.close();
       const relatedPage = await browser.newPage();
+      await relatedPage.route("**/state", (route) =>
+        route.fulfill({
+          json: {
+            ...syntheticSnapshot,
+            groups: [
+              { ...syntheticSnapshot.groups[0], chats: [chat, recreatedChat] },
+            ],
+          },
+        }),
+      );
       await relatedPage.goto(opened.url);
       const relatedLink = relatedPage
         .locator(".chat-card__related-chats")
@@ -2067,6 +2236,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         });
       await relatedLink.waitFor();
       assert.equal(await relatedLink.getAttribute("href"), recreatedChat.url);
+      assert.equal(await relatedPage.locator(".chat-card").count(), 2);
       const relatedPosition = await relatedLink.evaluate((element) => {
         const card = element.closest(".chat-card");
         const activity = card?.querySelector(".chat-card__subtitle");
@@ -2133,6 +2303,23 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         .getByRole("link", { name: "Radar", exact: true })
         .waitFor();
       const nav = page.getByRole("navigation", { name: "Page navigation" });
+      assert.deepEqual(
+        await page
+          .locator("main > section")
+          .evaluateAll((sections) => sections.map((section) => section.id)),
+        ["chats", "work", "overview"],
+      );
+      assert.deepEqual(await nav.locator("ul a").allTextContents(), [
+        "Projects & Sessions",
+        "Work Items",
+        "Contributions",
+      ]);
+      assert.equal(
+        await nav
+          .getByRole("link", { name: "Radar", exact: true })
+          .getAttribute("href"),
+        "#chats",
+      );
       await nav
         .getByRole("button", { name: "Refresh now", exact: true })
         .waitFor();
@@ -2143,7 +2330,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await autoRefresh.focus();
       const refreshHelp = page.getByRole("tooltip");
       await refreshHelp.waitFor();
-      assert.match(await refreshHelp.innerText(), /Last refresh:/);
+      assert.match(await refreshHelp.innerText(), /Last dashboard refresh:/);
       assert.match(await refreshHelp.innerText(), /one PR per minute/);
       assert.equal(
         await autoRefresh.getAttribute("aria-describedby"),
@@ -2200,7 +2387,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await page
           .locator("main")
           .innerText()
-          .then((text) => text.includes("Last refresh:")),
+          .then((text) => text.includes("Last dashboard refresh:")),
         false,
       );
       await nav.locator("img").evaluate(async (image) => {
@@ -2233,6 +2420,21 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await workItemsLink
         .and(nav.locator('[aria-current="location"]'))
         .waitFor();
+      const sprint = page
+        .locator("#work")
+        .getByRole("region", { name: "Synthetic sprint · Synthetic team" });
+      assert.match(await sprint.innerText(), /3\/14\s+working days remaining/);
+      assert.match(await sprint.innerText(), /36[.,]5 of 20 h.*Over capacity/);
+      const contributionsLink = nav.getByRole("link", {
+        name: "Contributions",
+        exact: true,
+      });
+      await contributionsLink.focus();
+      await page.keyboard.press("Enter");
+      await contributionsLink
+        .and(nav.locator('[aria-current="location"]'))
+        .waitFor();
+      await page.getByRole("region", { name: "Contributions" }).waitFor();
       assert.deepEqual(
         await page.evaluate(
           async (source) => {
@@ -3624,7 +3826,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page.reload();
       const emptyCard = page.locator(".chat-card");
       await emptyCard
-        .getByText("No linked pull request. PR checks unavailable.")
+        .getByText("No active linked pull request. PR checks unavailable.")
         .waitFor();
       assert.equal(await emptyCard.locator(".readiness-ring").count(), 0);
       assert.equal(await emptyCard.locator('a[href="#pr-setup"]').count(), 0);

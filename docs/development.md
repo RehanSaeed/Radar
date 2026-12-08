@@ -86,6 +86,24 @@ transferred between users or artifact workspaces.
    Microsoft sign-in for Azure DevOps policies, PR completion and portraits
    uses the separate connection described below.
 
+For configured Azure DevOps projects, Work Items shows current sprints for
+the teams of Radar's signed-in Azure DevOps identity. It uses the team calendar
+and holidays for the working-days headline (including today when it is a
+working day), and subtracts personal days off from the sprint capacity.
+The capacity bar compares the sprint's assigned remaining work with total
+personal sprint capacity. The `h` label assumes the team estimates in hours.
+These are team-sprint totals, independent of Radar's conversation filters.
+Active conversation cards omit PRs last confirmed completed/merged or
+abandoned/closed; the snapshot retains their rows and evidence for history.
+An unread or failed PR is not assumed complete. Each PR panel distinguishes a
+successful observation from its last attempted read; the dashboard refresh time
+is not evidence that a PR was read. Transient disconnected/closed MCP connections
+receive three bounded discovery retries (1, 2 and 4 seconds); access failures
+still require user action. Normal polling retries with capped backoff, preserving
+cooldowns and visibility preferences. Unread/stale PRs whose last attempt is at
+least five minutes old take priority in the one-PR rotation; recent failed
+attempts return to the ordinary rotation so healthy PRs are not starved.
+
 ### Microsoft sign-in (verification pending)
 
 Radar's Microsoft connection uses one shared multi-tenant **public-client**
@@ -578,12 +596,15 @@ does not require a mutation provider. Its parent positions the otherwise inline
 button through a public root layout class.
 
 Conversation searches and card summaries use scoped work-item associations.
+Each distinct session has its own card and directly associated PRs, even when
+another session shares a PR. Related-chat links identify sessions sharing a PR;
+they do not expand the card's action or search scope.
 Estimate totals and requests include only Azure DevOps work items; GitHub
 issues have no estimate controls. A numeric work-item ID is not a cross-organization
 identity; do not rebuild that relationship with an ID-only filter.
 Each project's chat list uses a responsive CSS grid with a minimum side-by-side
-card width of 40rem. The dashboard has no maximum width or column cap:
-two fit a 1920px screen, while wider screens gain columns as space permits.
+card width of 32rem. The dashboard has no maximum width or column cap:
+two fit a 1167px Copilot canvas pane, while wider panes gain columns as space permits.
 Container units, CSS math and `sibling-index()` assign cards left to right in the
 existing PR-first DOM order, then wrap back to the first column for the next row. Each
 column stacks its assigned cards independently, so changing a card's height never
@@ -595,7 +616,12 @@ lists release their observers. CSS typed `attr()` consumes these spans in the
 Chromium host. Browsers without typed attributes, sibling-index math or
 `ResizeObserver` retain an
 ordinary row-major grid rather than overlapping cards. Native `auto-fit` handles
-sparse groups without empty columns; containers below 81.25rem use a single column.
+sparse groups without empty columns; containers below 65.25rem (1044px at the
+default root font size) use a single column. The breakpoint uses the project's
+available width, not the full Copilot window width.
+Compact side-by-side cards retain their existing text size and allow long titles
+to wrap to three lines; titles with at least 30rem of available text width retain
+the two-line regression limit.
 Native ungrouped/coordinator-without-link records use a nullable group URL.
 Validate that representation without inventing a destination or dropping chats;
 `SafeLink` renders the heading as text when no link is exposed.

@@ -25,14 +25,7 @@
       sent to GitHub.
     </p>
     <main id="content" tabindex="-1">
-      <section id="overview" aria-label="Contributions">
-        <h1 class="u-visually-hidden">Radar</h1>
-        <ProjectActivity
-          :days="calendar.days"
-          :github-activity="state?.githubActivity"
-          :github-error="githubError"
-        />
-      </section>
+      <h1 class="u-visually-hidden">Radar</h1>
       <ConversationList
         id="chats"
         v-model:query="query"
@@ -50,11 +43,26 @@
         <h2 id="workTitle" class="radar__section-title">
           Work Items <small>({{ chosenItems.length }})</small>
         </h2>
+        <SprintMetrics :sprints="state?.sprints" :now="clock" />
+        <div v-if="state?.sprintErrors?.length" role="status">
+          <ul class="radar__sprint-errors">
+            <li v-for="error in state.sprintErrors" :key="error">
+              {{ error }}
+            </li>
+          </ul>
+        </div>
         <WorkInventory
           list-id="items"
           :items="chosenItems"
           :rows="rows"
           :query="query"
+        />
+      </section>
+      <section id="overview" aria-label="Contributions">
+        <ProjectActivity
+          :days="calendar.days"
+          :github-activity="state?.githubActivity"
+          :github-error="githubError"
         />
       </section>
       <p
@@ -112,7 +120,7 @@ const syntheticPreview =
 const selectedGroups = ref<string[] | null>(null);
 const query = ref("");
 const scrollPercent = ref(0),
-  currentSection = ref("overview");
+  currentSection = ref("chats");
 const groups = computed(() =>
   state.value ? dashboardGroups(state.value) : [],
 );
@@ -155,11 +163,16 @@ const displayedErrors = computed(() => [
 const avatarLabel = computed(() =>
   avatarFailures.size === 1 ? "avatar" : "avatars",
 );
+const atPageEnd = () =>
+  window.scrollY > 0 &&
+  Math.ceil(window.scrollY + window.innerHeight) >=
+    document.documentElement.scrollHeight;
 const scroll = () => {
   hideTooltip();
   const height = document.documentElement.scrollHeight - window.innerHeight;
   scrollPercent.value =
     height > 0 ? Math.round((window.scrollY / height) * 100) : 0;
+  if (atPageEnd()) currentSection.value = "overview";
 };
 let observer: IntersectionObserver | undefined;
 onMounted(() => {
@@ -168,12 +181,16 @@ onMounted(() => {
   if ("IntersectionObserver" in window) {
     observer = new IntersectionObserver(
       (entries) => {
+        if (atPageEnd()) {
+          currentSection.value = "overview";
+          return;
+        }
         for (const entry of entries)
           if (entry.isIntersecting) currentSection.value = entry.target.id;
       },
       { rootMargin: "-10% 0px -70% 0px" },
     );
-    for (const id of ["overview", "chats", "work"]) {
+    for (const id of ["chats", "work", "overview"]) {
       const el = document.getElementById(id);
       if (el) observer.observe(el);
     }
@@ -200,6 +217,9 @@ watch([selectedGroups, query], hideTooltip);
 }
 .radar__section-title {
   margin: var(--space-6) 0 var(--space-4);
+}
+.radar__sprint-errors {
+  margin-block: 0 var(--space-4);
 }
 .radar__skip {
   position: fixed;

@@ -66,6 +66,9 @@ export function isRemovedWorkItem(item: Pick<WorkItem, "state">): boolean {
     );
 }
 
+export const isTerminalPrStatus = (status?: string | null): boolean =>
+    /^(completed|abandoned|merged|closed)$/i.test(status?.trim() || "");
+
 export function prPresentation(
     status: string | number | boolean | null | undefined,
     mergeStatus?: string | number | boolean | null,

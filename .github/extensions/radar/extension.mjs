@@ -29,6 +29,8 @@ import { createPublishController } from "./publish-controller.mjs";
 import { createGithubMergeController } from "./github-actions.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
+import { createSprintReader } from "./sprint.mjs";
+import { readAzureJson } from "./http.mjs";
 import { startDashboardServer } from "./server.mjs";
 import { createAvatarRequest } from "./avatar-request.mjs";
 import { createPresenceRecorder } from "./presence.mjs";
@@ -80,10 +82,35 @@ const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.m
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
 const fetchGithubProject = createGithubProjectFetcher((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args }));
+const readSprints = (source, errors) => {
+    let token;
+    const read = createSprintReader(async (organization, path, body) => {
+        if (!/^[a-z\d][a-z\d-]*$/i.test(organization))
+            throw new Error("Invalid Azure DevOps organization.");
+        const url = `https://dev.azure.com/${organization}${path}`;
+        return remoteRequests.run(organization, async () => {
+            token ??= await acquireAzureToken();
+            return readAzureJson(async (url, options) => {
+                const response = await fetch(url, options);
+                const retryAfter = response.headers.get("retry-after");
+                remoteRequests.observe(organization, {
+                    isError: !response.ok,
+                    ...(retryAfter && { headers: { "retry-after": retryAfter } }),
+                    ...(response.status === 429 && { content: [{ type: "text", text: "HTTP 429" }] }),
+                });
+                return response;
+            }, token.accessToken, url, body === undefined ? {} : {
+                method: "POST",
+                body: JSON.stringify(body),
+            });
+        });
+    });
+    return read(source, errors);
+};
 const refreshController = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
     sessionPrs: (source, items) => discoverGithubPrs(source, items, session.sessionId),
     fetchProject: fetchGithubProject,
-}, discoverProjects.data, inspectConnectors);
+}, discoverProjects.data, inspectConnectors, readSprints);
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");

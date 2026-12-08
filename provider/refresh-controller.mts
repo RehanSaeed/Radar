@@ -5,6 +5,7 @@ import {
     validateConfig,
 } from "./model.mjs";
 import type { GithubApi } from "./github-pr.mjs";
+import { sprintSchema, type Sprint } from "./sprint.mjs";
 
 const text = z.nullish(z.string());
 const chatSchema = z.looseObject({ id: text, url: text });
@@ -50,6 +51,7 @@ const rowSchema = z.looseObject({
     url: z.string(),
     lastAttemptedAt: text,
     observedAt: text,
+    stale: z.optional(z.boolean()),
     sessions: z.optional(z.array(chatSchema)),
     scope: z.nullish(
         z.looseObject({
@@ -90,6 +92,8 @@ const snapshotSchema = z.looseObject({
     nextRefreshAt: z.nullish(z.number()),
     autoRefreshEnabled: z.optional(z.boolean()),
     githubCooldowns: z.optional(z.record(z.string(), z.number())),
+    sprints: z.optional(z.array(sprintSchema)),
+    sprintErrors: z.optional(z.array(z.string())),
 });
 const resultSchema = z.looseObject({
     rows: z.array(
@@ -206,6 +210,10 @@ export function createRefreshController(
     github?: GithubRefreshAdapters,
     discoverProjectData?: ProjectDiscovery,
     checkConnectors?: (providers: string[]) => Promise<unknown>,
+    readSprints?: (
+        source: { organization: string; project: string },
+        errors: string[],
+    ) => Promise<Sprint[]>,
 ) {
     return async function refresh(
         id: string,
@@ -393,6 +401,7 @@ export function createRefreshController(
                         url: row.url,
                         lastAttemptedAt: row.lastAttemptedAt || undefined,
                         observedAt: row.observedAt || undefined,
+                        stale: row.stale,
                     })),
                     updatedAt: old.updatedAt || undefined,
                     workItemsAttemptedAt: old.workItemsAttemptedAt || undefined,
@@ -478,6 +487,27 @@ export function createRefreshController(
                 workItems.push(...data.workItems);
                 errors.push(...data.errors);
             }
+            let sprints = old.sprints;
+            let sprintErrors = old.sprintErrors;
+            if (readSprints && (selection.refreshWorkItems || !sprints)) {
+                const sources = new Map(
+                    projectSources.flatMap(
+                        ({ provider, organization, project }) =>
+                            provider !== "github" && organization && project
+                                ? [
+                                      [
+                                          `${organization}/${project}`.toLowerCase(),
+                                          { organization, project },
+                                      ] as const,
+                                  ]
+                                : [],
+                    ),
+                );
+                sprints = [];
+                sprintErrors = [];
+                for (const source of sources.values())
+                    sprints.push(...(await readSprints(source, sprintErrors)));
+            }
             const byUrl = new Map<
                 string,
                 z.infer<typeof resultSchema>["rows"][number]
@@ -516,6 +546,8 @@ export function createRefreshController(
                 groups,
                 rows: uniqueRows,
                 workItems: uniqueItems,
+                ...(sprints ? { sprints } : {}),
+                ...(sprintErrors ? { sprintErrors } : {}),
                 errors,
                 startedAt,
                 updatedAt: new Date().toISOString(),

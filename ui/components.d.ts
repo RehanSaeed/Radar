@@ -43,6 +43,7 @@ declare module 'vue' {
     SignalBreakdown: typeof import('./components/SignalBreakdown.vue')['default']
     SignalIcon: typeof import('./components/SignalIcon.vue')['default']
     SignalTile: typeof import('./components/SignalTile.vue')['default']
+    SprintMetrics: typeof import('./components/SprintMetrics.vue')['default']
     TooltipPanel: typeof import('./components/TooltipPanel.vue')['default']
     ValueBar: typeof import('./components/ValueBar.vue')['default']
     WorkingIndicator: typeof import('./components/WorkingIndicator.vue')['default']

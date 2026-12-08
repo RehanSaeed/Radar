@@ -141,7 +141,10 @@ for each update rather than assuming it is current.
       extension.mjs           # SDK entry point
       *.mjs                   # Bundled helpers
       radar.png               # Icon relative to extension.mjs
+      LICENSE                 # Radar's MIT license
+      THIRD-PARTY-NOTICES.txt # Licenses of packages bundled into *.mjs
       web/index.html          # Published self-contained production UI
+      web/THIRD-PARTY-NOTICES.txt # Licenses of packages bundled into the UI
 ```
 
 The legacy Copilot plugin manifest deliberately uses

@@ -70,6 +70,29 @@ test("automatic refresh rotates one PR at a time and does not starve failing PRs
     );
 });
 
+test("active cards omit terminal PRs but retain unknown and stale active associations and source history", () => {
+    const groups = [{ id: "group", chats: [{ id: "chat" }] }];
+    const rows = [
+        "Active",
+        "Completed",
+        "Abandoned",
+        "merged",
+        "closed",
+        "Unavailable",
+        "Draft",
+    ].map((status, index) => ({
+        url: `https://example.test/pr/${String(index)}`,
+        status,
+        stale: true,
+        sessions: [{ id: "chat" }],
+    }));
+    assert.deepEqual(
+        groupChatPrs(groups, rows)[0].prs.map((row) => row.status),
+        ["Active", "Unavailable", "Draft"],
+    );
+    assert.equal(rows.length, 7);
+});
+
 test("GitHub activity deduplicates account sources and distinguishes unavailable dates", () => {
     const source = {
         login: "account",
@@ -310,7 +333,7 @@ test("failed refreshes preserve only affected checks and their original observat
     assert.equal("stale" in previous.build, false);
 });
 
-test("shared PRs merge related chats without losing multi-PR tabs or unrelated chats", () => {
+test("shared PRs retain distinct chat cards and only directly associated PRs", () => {
     const chats = ["original", "retry", "bridge", "unrelated"].map((id) => ({
         id,
         url: "copilot://chat/" + id,
@@ -323,11 +346,40 @@ test("shared PRs merge related chats without losing multi-PR tabs or unrelated c
         url: "https://github.com/microsoft/example/pull/2",
         sessions: [chats[2]],
     };
-    const cards = groupChatPrs([{ id: "group", chats }], [first, second]);
-    assert.equal(cards.length, 2);
-    assert.deepEqual(cards[0].prs, [first, second]);
+    const cards = groupChatPrs(
+        [
+            { id: "group", chats: chats.slice(0, 2) },
+            { id: "other-group", chats: chats.slice(2) },
+        ],
+        [first, second],
+    );
+    assert.equal(cards.length, 4);
+    assert.deepEqual(
+        cards.map((card) => card.prs),
+        [[first], [first], [first, second], []],
+    );
     assert.deepEqual(cards[0].chats, chats.slice(0, 3));
-    assert.deepEqual(cards[1].prs, []);
+    assert.deepEqual(
+        cards.map((card) => card.groupId),
+        ["group", "group", "other-group", "other-group"],
+    );
+});
+
+test("shared terminal PRs remain historical links without appearing on either card", () => {
+    const chats = [{ id: "one" }, { id: "two" }];
+    const row = {
+        url: "https://example.test/pr/1",
+        status: "Completed",
+        sessions: chats,
+    };
+    const cards = groupChatPrs([{ id: "group", chats }], [row]);
+    assert.equal(cards.length, 2);
+    assert.deepEqual(
+        cards.map((card) => card.prs),
+        [[], []],
+    );
+    assert.deepEqual(cards[0].chats, chats);
+    assert.deepEqual(cards[1].chats, [chats[1], chats[0]]);
 });
 
 test("native IDs deduplicate chat aliases without treating missing URLs as a shared identity", () => {

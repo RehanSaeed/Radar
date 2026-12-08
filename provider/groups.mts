@@ -1,4 +1,5 @@
 import type { Group, Row, Snapshot } from "../ui/contracts";
+import { isTerminalPrStatus } from "./pr-status.mjs";
 
 type ChatIdentity = { id?: string | null; url?: string | null };
 type GroupIdentity<C extends ChatIdentity> = {
@@ -8,7 +9,11 @@ type GroupIdentity<C extends ChatIdentity> = {
     url?: string | null;
     chats: C[];
 };
-type RowIdentity = { url?: string; sessions?: ChatIdentity[] };
+type RowIdentity = {
+    url?: string;
+    status?: string | null;
+    sessions?: ChatIdentity[];
+};
 type GroupSnapshot<C extends ChatIdentity> = {
     groups?: GroupIdentity<C>[];
     rows?: { sessions?: C[] }[];
@@ -123,34 +128,23 @@ export function groupChatPrs<C extends ChatIdentity, R extends RowIdentity>(
                     ],
                 });
         }
-    const cards: Card[] = [];
-    for (const entry of indexed.values()) {
-        const shared = cards.filter((card) =>
-            card.prs.some(
-                (pr) => pr.url && entry.prs.some((row) => row.url === pr.url),
-            ),
-        );
-        if (!shared.length) {
-            cards.push({ ...entry, chats: [entry.chat] });
-            continue;
-        }
-        const target = shared[0];
-        target.chats = [
-            ...new Map(
-                [...shared.flatMap((card) => card.chats), entry.chat].map(
-                    (chat) => [chat.id || chat.url || chat, chat],
-                ),
-            ).values(),
-        ];
-        target.prs = [
-            ...new Map(
-                [...shared.flatMap((card) => card.prs), ...entry.prs].map(
-                    (pr) => [pr.url || pr, pr],
-                ),
-            ).values(),
-        ];
-        for (const card of shared.slice(1))
-            cards.splice(cards.indexOf(card), 1);
-    }
-    return cards;
+    const entries = [...indexed.values()];
+    return entries.map((entry): Card => ({
+        ...entry,
+        prs: entry.prs.filter((row) => !isTerminalPrStatus(row.status)),
+        chats: [
+            entry.chat,
+            ...entries
+                .filter(
+                    (other) =>
+                        other !== entry &&
+                        entry.prs.some(
+                            (pr) =>
+                                pr.url &&
+                                other.prs.some((row) => row.url === pr.url),
+                        ),
+                )
+                .map((other) => other.chat),
+        ],
+    }));
 }

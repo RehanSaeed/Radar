@@ -1,6 +1,6 @@
 <template>
   <nav id="top" class="radar-navigation" aria-label="Page navigation">
-    <a class="radar-navigation__brand radar-navigation__link" href="#overview">
+    <a class="radar-navigation__brand radar-navigation__link" href="#chats">
       <img :src="radarIcon" width="32" height="32" alt="" />
       Radar
     </a>
@@ -57,9 +57,9 @@ const emit = defineEmits<{
 }>();
 const navigation = computed(() =>
   [
-    ["overview", "Contributions"],
     ["chats", "Projects & Sessions"],
     ["work", "Work Items"],
+    ["overview", "Contributions"],
   ].map(([id, label]) => ({
     id,
     label,

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { readAzureJson as json, type AzureFetch as Fetch } from "./http.mjs";
 import { visibleColumns } from "./pr-status.mjs";
 
 const sha = z.string().regex(/^[a-f\d]{40}$/i);
@@ -85,7 +86,6 @@ type Plan = {
 type AccessToken = { accessToken: string };
 type AcquireToken = () => Promise<AccessToken>;
 type Load = (id: string) => Promise<unknown>;
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 function claims(token: string) {
     try {
@@ -112,29 +112,6 @@ function baseUrl(row: Row) {
 
 function prPath(row: Row) {
     return `/${encodeURIComponent(row.scope.project)}/_apis/git/repositories/${encodeURIComponent(row.scope.repository)}/pullRequests/${String(row.id)}?api-version=7.1`;
-}
-
-async function json(
-    fetcher: Fetch,
-    token: string,
-    url: string,
-    init: RequestInit = {},
-): Promise<unknown> {
-    const response = await fetcher(url, {
-        ...init,
-        redirect: "error",
-        signal: AbortSignal.timeout(15000),
-        headers: {
-            authorization: `Bearer ${token}`,
-            accept: "application/json",
-            ...(init.body ? { "content-type": "application/json" } : {}),
-        },
-    });
-    if (!response.ok)
-        throw new Error(
-            `Azure DevOps returned HTTP ${String(response.status)}.`,
-        );
-    return (await response.json()) as unknown;
 }
 
 function eligible(row: Row, expectedHead: string) {
