@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { row, snapshot, chat } from "./test/fixtures";
-import ReadinessRing from "./components/ReadinessRing.vue";
 import ChatCard from "./components/ChatCard.vue";
 import GroupSelector from "./components/GroupSelector.vue";
 import App from "./App.vue";
@@ -11,6 +10,61 @@ const mockResponse = (path: string, data: unknown) =>
   new Response(
     JSON.stringify(path === "/expansion" ? { chats: [], projects: [] } : data),
   );
+
+it("removes a newly completed PR from active tabs without deleting its recorded history", async () => {
+  const active = row();
+  const unread = row({
+    id: 2,
+    url: "https://example.test/pr/2",
+    title: "Unable to read PR",
+    status: "Unavailable",
+    stale: true,
+    observedAt: undefined,
+  });
+  let data = snapshot({ rows: [active, unread] });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) => Promise.resolve(mockResponse(path, data))),
+  );
+  const app = mount(App);
+  try {
+    await flushPromises();
+    expect(app.findAll('[role="tab"]')).toHaveLength(2);
+    await app.findAll('[role="tab"]')[1].trigger("click");
+    expect(app.get(".pull-request-panel").text()).toContain(
+      "Never successfully read.",
+    );
+    data = snapshot({
+      rows: [
+        active,
+        {
+          ...unread,
+          title: "Finished work",
+          status: "Completed",
+          stale: false,
+          observedAt: new Date().toISOString(),
+        },
+      ],
+    });
+    await app.get('nav button:not([role="switch"])').trigger("click");
+    await flushPromises();
+    expect(app.findAll('[role="tab"]')).toHaveLength(0);
+    expect(app.get(".pull-request-panel").text()).toContain(active.title);
+    expect(app.get(".chat-card").text()).not.toContain("Finished work");
+    expect(data.rows).toHaveLength(2);
+    data = snapshot({
+      rows: data.rows.map((record) => ({ ...record, status: "Completed" })),
+    });
+    await app.get('nav button:not([role="switch"])').trigger("click");
+    await flushPromises();
+    expect(app.find(".pull-request-panel").exists()).toBe(false);
+    expect(app.get(".chat-card").text()).toContain(
+      "No active linked pull request.",
+    );
+  } finally {
+    app.unmount();
+  }
+});
 
 it("removes the requested overview without hiding discovery gaps or unlinked chats", async () => {
   const data = snapshot({
@@ -33,7 +87,7 @@ it("removes the requested overview without hiding discovery gaps or unlinked cha
   expect(app.get("h1").classes()).toContain("u-visually-hidden");
   expect(app.findAll("h1")).toHaveLength(1);
   expect(app.get(".chat-card").text()).toContain("PR checks unavailable.");
-  expect(app.findComponent(ReadinessRing).exists()).toBe(false);
+  expect(app.find(".readiness-ring").exists()).toBe(false);
   expect(app.find('a[href="#pr-setup"]').exists()).toBe(false);
   app.unmount();
 });

@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
-import ReadinessRing from "./ReadinessRing.vue";
 import TooltipPanel from "./TooltipPanel.vue";
 import { tint } from "../presentation";
 import { signalEvidence } from "../signal-evidence";
@@ -8,12 +7,18 @@ import { showTooltip } from "../tooltip";
 import { row } from "../test/fixtures";
 import "../test/component-test-setup";
 
-it("tooltip chips retain readable text, validate colours and hide decorative indicators", async () => {
-  const panel = mount(TooltipPanel);
-  const ring = mount(ReadinessRing, {
-    props: { counts: { green: 5, amber: 1, red: 2, gray: 0 } },
+it("tooltip chips retain readable text, validate colours and hide decorative indicators", () => {
+  showTooltip(document.createElement("button"), {
+    source: "PR readiness",
+    title: "2 checks need action",
+    fields: [
+      ["Passing", 5, "green"],
+      ["Pending", 1, "amber"],
+      ["Need action", 2, "red"],
+      ["Unknown / N/A", 0, "gray"],
+    ],
   });
-  await ring.trigger("focusin");
+  const panel = mount(TooltipPanel);
   expect(
     panel
       .findAll(".evidence-tooltip__chip .radar-status__dot")

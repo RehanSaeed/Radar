@@ -15,7 +15,6 @@ import {
     dashboardGroups,
     githubCalendar,
     prUrl,
-    readinessArcs,
     refreshSelection,
     selectedGroupRows,
 } from "./model.mjs";
@@ -71,41 +70,29 @@ test("automatic refresh rotates one PR at a time and does not starve failing PRs
     );
 });
 
-test("readiness arcs have closed annular boundaries, handle a full ring and preserve proportions", () => {
-    const segments = readinessArcs({ green: 3, amber: 1, red: 1, gray: 0 });
+test("active cards omit terminal PRs but retain unknown and stale active associations and source history", () => {
+    const groups = [{ id: "group", chats: [{ id: "chat" }] }];
+    const rows = [
+        "Active",
+        "Completed",
+        "Abandoned",
+        "merged",
+        "closed",
+        "Unavailable",
+        "Draft",
+    ].map((status, index) => ({
+        url: `https://example.test/pr/${String(index)}`,
+        status,
+        stale: true,
+        sessions: [{ id: "chat" }],
+    }));
     assert.deepEqual(
-        segments.map((segment) => segment.fraction),
-        [0.6, 0.2, 0.2],
+        groupChatPrs(groups, rows)[0].prs.map((row) => row.status),
+        ["Active", "Unavailable", "Draft"],
     );
-    assert.ok(
-        segments.every(
-            (segment) =>
-                /^M/.test(segment.d) &&
-                /Z$/.test(segment.d) &&
-                !/NaN|Infinity/.test(segment.d),
-        ),
-    );
-    assert.match(readinessArcs({ green: 8 })[0].d, /a34 34.*a24 24/);
-    assert.deepEqual(readinessArcs({ green: 0, red: 0 }), []);
+    assert.equal(rows.length, 7);
 });
-test("quarter-ring separators align on the axes without tapered angular gaps", () => {
-    const segments = readinessArcs({ green: 1, amber: 1, red: 1, gray: 1 });
-    for (const [index, segment] of segments.entries()) {
-        assert.ok(segment.separator);
-        const coordinates = segment.separator.match(
-            /-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/g,
-        );
-        assert.ok(coordinates);
-        const [x1, y1, x2, y2] = coordinates.map(Number);
-        assert.ok(Math.abs(Math.hypot(x2 - x1, y2 - y1) - 12) < 1e-9);
-        assert.ok(
-            index % 2
-                ? Math.abs(y1 - 36) < 1e-9 && Math.abs(y2 - 36) < 1e-9
-                : Math.abs(x1 - 36) < 1e-9 && Math.abs(x2 - 36) < 1e-9,
-        );
-    }
-    assert.equal(readinessArcs({ green: 1 })[0].separator, null);
-});
+
 test("GitHub activity deduplicates account sources and distinguishes unavailable dates", () => {
     const source = {
         login: "account",
@@ -376,6 +363,20 @@ test("shared PRs retain distinct chat cards and only directly associated PRs", (
         cards.map((card) => card.groupId),
         ["group", "group", "other-group", "other-group"],
     );
+});
+
+test("shared terminal PRs remain historical links without appearing on either card", () => {
+    const chats = [{ id: "one" }, { id: "two" }];
+    const row = {
+        url: "https://example.test/pr/1",
+        status: "Completed",
+        sessions: chats,
+    };
+    const cards = groupChatPrs([{ id: "group", chats }], [row]);
+    assert.equal(cards.length, 2);
+    assert.deepEqual(cards.map((card) => card.prs), [[], []]);
+    assert.deepEqual(cards[0].chats, chats);
+    assert.deepEqual(cards[1].chats, [chats[1], chats[0]]);
 });
 
 test("native IDs deduplicate chat aliases without treating missing URLs as a shared identity", () => {

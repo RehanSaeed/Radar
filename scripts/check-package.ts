@@ -1026,7 +1026,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           0,
         );
         await page
-          .getByText("No linked pull request. PR checks unavailable.")
+          .getByText("No active linked pull request. PR checks unavailable.")
           .first()
           .waitFor();
         assert.equal(
@@ -1128,7 +1128,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           });
         assert.equal(
           await page
-            .getByText("No linked pull request. PR checks unavailable.")
+            .getByText("No active linked pull request. PR checks unavailable.")
             .count(),
           1,
         );
@@ -1407,7 +1407,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             });
         assert.equal(
           await page
-            .getByText("No linked pull request. PR checks unavailable.")
+            .getByText("No active linked pull request. PR checks unavailable.")
             .count(),
           1,
         );
@@ -1516,6 +1516,57 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     };
     const browser = await chromium.launch();
     try {
+      const recoveryPage = await browser.newPage();
+      try {
+        let recovered = false;
+        const recoverySnapshot = () => ({
+          ...syntheticSnapshot,
+          rows: [
+            syntheticSnapshot.rows[0],
+            {
+              ...syntheticSnapshot.rows[0],
+              id: 2,
+              url: "https://example.test/pr/2",
+              title: recovered
+                ? "Confirmed completed work"
+                : "Unable to read PR",
+              status: recovered ? "Completed" : "Unavailable",
+              stale: !recovered,
+              observedAt: recovered ? new Date().toISOString() : undefined,
+              lastAttemptedAt: "2026-01-01T09:00:00Z",
+              refreshError: recovered
+                ? undefined
+                : "Azure DevOps MCP is unavailable; showing last-known data.",
+            },
+          ],
+        });
+        await recoveryPage.route("**/state", (route) =>
+          route.fulfill({ json: recoverySnapshot() }),
+        );
+        await recoveryPage.route("**/refresh*", (route) => {
+          recovered = true;
+          return route.fulfill({ json: recoverySnapshot() });
+        });
+        await recoveryPage.goto(opened.url);
+        const unreadTab = recoveryPage.getByRole("tab", {
+          name: /Unable to read PR/,
+        });
+        await unreadTab.click();
+        await recoveryPage
+          .getByText("Connection unavailable. Never successfully read.", {
+            exact: false,
+          })
+          .waitFor();
+        await recoveryPage.locator('nav button:not([role="switch"])').click();
+        await assertCount(recoveryPage.getByRole("tablist"), 0);
+        await assertCount(
+          recoveryPage.getByRole("link", { name: /Confirmed completed work/ }),
+          0,
+        );
+        await assertCount(recoveryPage.locator(".pull-request-panel"), 1);
+      } finally {
+        await recoveryPage.close();
+      }
       const masonryPage = await browser.newPage({
         viewport: { width: 1440, height: 900 },
       });
@@ -1703,11 +1754,18 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           style.remove();
         });
         await assertMasonry(2);
-        const projectSaved = masonryPage.waitForResponse(
-          (response) =>
-            new URL(response.url()).pathname === "/expansion" &&
-            response.request().method() === "POST",
-        );
+        const projectSaved = masonryPage.waitForResponse((response) => {
+          if (
+            new URL(response.url()).pathname !== "/expansion" ||
+            response.request().method() !== "POST"
+          )
+            return false;
+          const body: unknown = response.request().postDataJSON();
+          const parsed = z
+            .object({ projects: z.array(z.string()) })
+            .safeParse(body);
+          return parsed.success && parsed.data.projects.includes("masonry");
+        });
         await masonryPage
           .getByRole("button", {
             name: "Collapse Synthetic masonry",
@@ -1890,9 +1948,10 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             titleLink: bounds(".chat-card__heading .chat-card__link"),
             subtitle: bounds(".chat-card__subtitle"),
             action: bounds(".chat-card__summary-action"),
+            copyAction: bounds(".copy-pr-link .action-button"),
           };
         });
-        const { indicator, titleLink, subtitle, action } = geometry;
+        const { indicator, titleLink, subtitle, action, copyAction } = geometry;
         assert.ok(
           Math.abs(
             indicator.y +
@@ -1903,9 +1962,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         );
         assert.ok(
           Math.abs(
-            subtitle.y + subtitle.height / 2 - (action.y + action.height / 2),
-          ) < 1 && action.x > subtitle.x + subtitle.width,
-          `Activity text and agent action must share a row, with the action on the right: ${JSON.stringify(geometry)}`,
+            titleLink.y + titleLink.height / 2 - (action.y + action.height / 2),
+          ) < 1 &&
+            Math.abs(
+              action.x + action.width - (copyAction.x + copyAction.width),
+            ) < 1,
+          `Chat action must align with the title and PR copy action: ${JSON.stringify(geometry)}`,
         );
         assert.ok(
           subtitle.y - (titleLink.y + titleLink.height) < 12,
@@ -2131,7 +2193,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await autoRefresh.focus();
       const refreshHelp = page.getByRole("tooltip");
       await refreshHelp.waitFor();
-      assert.match(await refreshHelp.innerText(), /Last refresh:/);
+      assert.match(await refreshHelp.innerText(), /Last dashboard refresh:/);
       assert.match(await refreshHelp.innerText(), /one PR per minute/);
       assert.equal(
         await autoRefresh.getAttribute("aria-describedby"),
@@ -2188,7 +2250,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await page
           .locator("main")
           .innerText()
-          .then((text) => text.includes("Last refresh:")),
+          .then((text) => text.includes("Last dashboard refresh:")),
         false,
       );
       await nav.locator("img").evaluate(async (image) => {
@@ -3612,7 +3674,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       await page.reload();
       const emptyCard = page.locator(".chat-card");
       await emptyCard
-        .getByText("No linked pull request. PR checks unavailable.")
+        .getByText("No active linked pull request. PR checks unavailable.")
         .waitFor();
       assert.equal(await emptyCard.locator(".readiness-ring").count(), 0);
       assert.equal(await emptyCard.locator('a[href="#pr-setup"]').count(), 0);

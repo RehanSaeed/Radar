@@ -100,13 +100,19 @@ test.each([
 ])(
     "preserves %s without misclassifying retryability",
     async (reason, paused) => {
+        let attempts = 0;
         const inspect = createConnectorDiagnostics(
-            () => Promise.reject(new Error(reason)),
+            () => {
+                attempts++;
+                return Promise.reject(new Error(reason));
+            },
             { synthetic: { serverName: "synthetic", readTools: ["read_pr"] } },
+            () => Promise.resolve(),
         );
         const [diagnostic] = await inspect(["synthetic"]);
         expect(diagnostic.errors[0]).toContain(reason);
         expect(diagnostic.errors[0].includes("Sign in action")).toBe(paused);
+        expect(attempts).toBe(reason === "Connection closed" ? 4 : 1);
     },
 );
 

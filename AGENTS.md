@@ -12,7 +12,7 @@ dashboard service.
   state, chat/project selections, credentials, authentication profiles, logs,
   cached photos, work-item exports or colleague contact details into tracked files.
 - Use synthetic fixtures. Inspect staged changes for private data and plaintext
-  contact addresses before committing. Keep this repository private.
+  contact addresses before committing. This repository is intentionally public.
 - Keep the required `extension.mjs` SDK entry point compatible with Copilot's MJS
   runtime. The host supplies `@microsoft/copilot-sdk`; never install or bundle it.
 - Test isolated installation copies. Do not install, replace or reload a user's

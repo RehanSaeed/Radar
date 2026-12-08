@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import * as z from "zod/mini";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +6,121 @@ import { join } from "node:path";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
+import { groupChatPrs } from "./groups.mjs";
+import { prUrl } from "./requests.mjs";
+
+test("recovers a failed first read after disconnect and retains completed history outside active cards", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    try {
+        const config = {
+            title: "Synthetic",
+            organization: "example",
+            project: "11111111-1111-4111-8111-111111111111",
+            repository: "22222222-2222-4222-8222-222222222222",
+            prs: [
+                {
+                    id: 1,
+                    sessions: [{ id: "chat", url: "ghapp://session/chat" }],
+                },
+            ],
+            workItemIds: [],
+        };
+        let current: unknown = { config, rows: [], workItems: [] };
+        let available = true;
+        let fails = true;
+        let reads = 0;
+        const groups = [
+            {
+                id: "group",
+                name: "Synthetic",
+                kind: "Coordinator",
+                chats: [{ id: "chat", url: "ghapp://session/chat" }],
+            },
+        ];
+        const refresh = createRefreshController(
+            () => Promise.resolve(current),
+            (_id, data) => {
+                current = data;
+                return Promise.resolve();
+            },
+            createProjectFetcher(
+                (tool) => {
+                    if (tool === "pipelines_build")
+                        return Promise.resolve({ items: [] });
+                    if (tool !== "repo_pull_request")
+                        return Promise.resolve([]);
+                    reads++;
+                    return fails
+                        ? Promise.reject(new Error("Connection closed"))
+                        : Promise.resolve({
+                              pullRequestId: 1,
+                              title: "Finished work",
+                              status: "Completed",
+                          });
+                },
+                () => Promise.resolve([]),
+            ),
+            () => Promise.resolve(groups),
+            new Map(),
+            new Set(),
+            new Map(),
+            undefined,
+            undefined,
+            () =>
+                Promise.resolve([
+                    {
+                        provider: "azureDevops",
+                        available,
+                        errors: available ? [] : ["Server not connected"],
+                    },
+                ]),
+        );
+        const result = z.looseObject({
+            rows: z.array(
+                z.looseObject({
+                    url: z.string(),
+                    status: z.string(),
+                    sessions: z.array(z.looseObject({ id: z.string() })),
+                }),
+            ),
+        });
+        const first = result.parse(await refresh("dashboard", true));
+        expect(first.rows[0]).toMatchObject({
+            title: "Unable to read PR",
+            stale: true,
+            lastAttemptedAt: new Date().toISOString(),
+        });
+        expect(first.rows[0].observedAt).toBeUndefined();
+        expect(groupChatPrs(groups, first.rows)[0].prs).toHaveLength(1);
+        available = false;
+        vi.setSystemTime(Date.now() + 60000);
+        const disconnected = result.parse(await refresh("dashboard"));
+        expect(reads).toBe(1);
+        expect(disconnected.rows[0].lastAttemptedAt).toBe(
+            first.rows[0].lastAttemptedAt,
+        );
+        expect(disconnected.rows[0].observedAt).toBeUndefined();
+        available = true;
+        fails = false;
+        vi.setSystemTime(Date.now() + 60000);
+        const recovered = result.parse(await refresh("dashboard"));
+        expect(reads).toBe(2);
+        expect(recovered.errors).toEqual([]);
+        expect(recovered.rows[0]).toMatchObject({
+            url: prUrl(config, 1),
+            status: "Completed",
+            observedAt: new Date().toISOString(),
+        });
+        expect(recovered.rows[0].stale).toBeUndefined();
+        expect(recovered.rows[0].refreshError).toBeUndefined();
+        expect(groupChatPrs(groups, recovered.rows)[0].prs).toEqual([]);
+        expect(recovered.rows).toHaveLength(1);
+        expect(current).toMatchObject({ rows: [{ status: "Completed" }] });
+    } finally {
+        vi.useRealTimers();
+    }
+});
 
 test("reports connector failures without treating unlinked chats as discovery errors", async () => {
     let current: unknown = {

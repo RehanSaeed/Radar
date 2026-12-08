@@ -1,7 +1,7 @@
 # Radar marketplace
 
-Radar can be distributed as `radar@radar-marketplace` from the existing
-**private** [RehanSaeed/Radar](https://github.com/RehanSaeed/Radar) repository.
+Radar can be distributed as `radar@radar-marketplace` from the intentionally
+public [RehanSaeed/Radar](https://github.com/RehanSaeed/Radar) repository.
 This is a custom marketplace, not publication to GitHub's curated/default
 marketplace. It does not create a permanent sidebar item.
 
@@ -10,9 +10,9 @@ marketplace. It does not create a permanent sidebar item.
 1. Review the PR, its current-head checks and the installation limitations below.
    After explicitly approving the change, merge it into `main`. Nothing needs
    uploading to npm, a Gist, an external service or a second repository.
-2. Keep the repository private. Confirm that intended users already have read
-   access and can sign in to that repository in their Copilot app. Any new access
-   grant is a separate owner decision; these instructions do not grant access.
+2. Confirm that intended users can sign in to Copilot and that their account
+   and enterprise policies allow plugin installation. Publishing this catalog
+   does not grant access to connected services.
 3. Share `RehanSaeed/Radar#radar-distribution` as the marketplace source.
    The published catalog is `.github/plugin/marketplace.json` on that branch; the stable
    marketplace name is `radar-marketplace`, not the repository's name.
@@ -52,15 +52,14 @@ inspect and reconcile it before retrying. Never publish that partial draft.
 
 Public/default marketplace inclusion would require a separate submission to
 that marketplace's maintainers, their review, and a distribution/access decision.
-This private catalog neither requests nor implies that inclusion.
+This custom catalog neither requests nor implies that inclusion.
 
 ## Add, install and open in the app
 
 1. Use a current GitHub Copilot desktop app with plugin canvas support. Sign in
-   with your own account, with read access to `RehanSaeed/Radar`. Organization
-   membership alone does not grant private-repository access. Enterprise Managed
-   User and enterprise plugin policies can prevent access or installation; do
-   not change repository visibility or bypass those policies.
+   with your own account. Enterprise Managed User and enterprise plugin
+   policies can prevent access or installation; do not change repository
+   visibility or bypass those policies.
 2. Verify the distribution source revision as described below. Open **Customize**, then the marketplace settings control beside the
    marketplace dropdown. Add `RehanSaeed/Radar#radar-distribution` as a
    marketplace repository. Review any access, trust or installation prompts.
@@ -142,7 +141,10 @@ for each update rather than assuming it is current.
       extension.mjs           # SDK entry point
       *.mjs                   # Bundled helpers
       radar.png               # Icon relative to extension.mjs
+      LICENSE                 # Radar's MIT license
+      THIRD-PARTY-NOTICES.txt # Licenses of packages bundled into *.mjs
       web/index.html          # Published self-contained production UI
+      web/THIRD-PARTY-NOTICES.txt # Licenses of packages bundled into the UI
 ```
 
 The legacy Copilot plugin manifest deliberately uses
@@ -208,7 +210,7 @@ exercise source-qualified discovery, canvas registration/open, loopback serving
 and a neutral snapshot action without an LLM turn or account mutation. Machine
 managed policies still apply. The test removes only its own temporary directory.
 
-Desktop Customize UI, a remote private-repository fetch with another person's
+Desktop Customize UI, a remote marketplace fetch with another person's
 account, desktop icon/sidebar rendering, Windows Narrator and authenticated
 service operations require separate explicitly approved manual checks.
 Do not install/reload the live Radar canvas to turn these into automated checks.
