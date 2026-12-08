@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createSprintReader } from "./sprint.mjs";
 
 const team = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -73,16 +73,22 @@ const responses = new Map<string, unknown>([
         },
     ],
 ]);
-const adapter = (override?: string) =>
+const adapter = (override?: string, fixtures = responses) =>
     vi.fn((organization: string, path: string) => {
         if (organization !== source.organization)
             return Promise.reject(Error("Unexpected organization"));
         const route = path.split("?")[0].split("/").at(-1) ?? "";
         if (route === override) return Promise.reject(Error("Read failed"));
-        if (!responses.has(route))
+        if (!fixtures.has(route))
             return Promise.reject(Error("Unexpected path"));
-        return Promise.resolve(responses.get(route));
+        return Promise.resolve(fixtures.get(route));
     });
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 7, 12));
+});
+afterEach(() => vi.useRealTimers());
 
 test("uses team workdays and holidays, personal time off, and only the signed-in member's sprint work", async () => {
     const read = adapter();
@@ -105,6 +111,68 @@ test("uses team workdays and holidays, personal time off, and only the signed-in
         "/Synthetic%20project/_apis/wit/workitemsbatch?api-version=7.1",
         expect.objectContaining({ ids: [1, 2, 3, 4] }),
     );
+});
+
+test.each([
+    [new Date(2026, 10, 29, 12), 50],
+    [new Date(2026, 10, 30, 12), 50],
+    [new Date(2026, 11, 5, 12), 25],
+    [new Date(2026, 11, 8, 12), 20],
+    [new Date(2026, 11, 11, 12), 5],
+    [new Date(2026, 11, 12, 12), 0],
+])(
+    "counts only remaining working days including today at %s",
+    async (now, total) => {
+        vi.setSystemTime(now);
+        const fixtures = new Map(responses);
+        fixtures.set("iterations", {
+            value: [
+                {
+                    id: iteration,
+                    name: "Synthetic fortnight",
+                    attributes: {
+                        startDate: "2026-11-30",
+                        finishDate: "2026-12-11",
+                    },
+                },
+            ],
+        });
+        fixtures.set("teamsettings", {
+            workingDays: [
+                "monday",
+                "tuesday",
+                "wednesday",
+                "thursday",
+                "friday",
+            ],
+        });
+        fixtures.set("teamdaysoff", { daysOff: [] });
+        fixtures.set(me, {
+            teamMember: { id: me, displayName: "Synthetic contributor" },
+            activities: [{ capacityPerDay: 5 }],
+            daysOff: [],
+        });
+        const errors: string[] = [];
+        const [sprint] = await createSprintReader(adapter(undefined, fixtures))(
+            source,
+            errors,
+        );
+        expect(errors).toEqual([]);
+        expect(sprint.workingDates).toHaveLength(10);
+        expect(sprint.capacity).toMatchObject({ assigned: 36.5, total });
+    },
+);
+
+test("excludes elapsed days as well as overlapping team and personal days off", async () => {
+    vi.setSystemTime(new Date(2026, 11, 8, 12));
+    const errors: string[] = [];
+    const [sprint] = await createSprintReader(adapter())(source, errors);
+    expect(errors).toEqual([]);
+    expect(sprint.capacity).toMatchObject({ assigned: 36.5, total: 10 });
+    vi.setSystemTime(new Date(2026, 11, 11, 12));
+    const [refreshed] = await createSprintReader(adapter())(source, errors);
+    expect(errors).toEqual([]);
+    expect(refreshed.capacity).toMatchObject({ assigned: 36.5, total: 5 });
 });
 
 test("keeps the sprint calendar without presenting a failed work-item read as zero assigned hours", async () => {

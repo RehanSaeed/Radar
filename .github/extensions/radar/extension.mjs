@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/extension";
 import { azureAccessToken, createAvatarCache, createAzureAvatarFetch, readAvatarThreads } from "./avatars.mjs";
+import { createAzureIdentity } from "./identity.mjs";
+import { approvedIdentityRegistration } from "./identity-registration.mjs";
 import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } from "./estimates.mjs";
 import { prepareFixRequest, prepareFreshReviewRequest } from "./fixes.mjs";
 import { prepareSummaryRequest, verifySummaryPrompt } from "./summaries.mjs";
@@ -44,6 +46,16 @@ const idSchema = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
 const inputSchema = { type: "object", properties: { dashboardId: idSchema }, required: ["dashboardId"], additionalProperties: false };
 let session;
 let cachedAvatar;
+let azureIdentity;
+const identity = () => azureIdentity ??= createAzureIdentity(join(session.workspacePath, "radar-dashboards", "microsoft-identity"));
+const acquireAzureToken = () => approvedIdentityRegistration
+    ? identity().acquire()
+    : azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth"));
+const changeIdentity = async action => {
+    if (mutatingDashboards.size || pending.size)
+        throw new Error("Wait for the current refresh or PR update before changing Microsoft sign-in.");
+    return action();
+};
 const organizationBackoff = new Map();
 const { load, save } = createSnapshotStore(filePath, () => join(session.workspacePath, "radar-dashboards"), organizationBackoff);
 const remoteRequests = createRequestScheduler(organizationBackoff);
@@ -51,11 +63,11 @@ const avatarRequest = createAvatarRequest(remoteRequests);
 const recordPresence = createPresenceRecorder(filePath, load, () => new CanvasError("unknown_pr", "This PR is not configured in the dashboard."));
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
-const readPolicies = createReadinessPolicyReader(() => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth")));
+const readPolicies = createReadinessPolicyReader(acquireAzureToken);
 const fetchProject = createProjectFetcher(call, fetchWorkItems, (source, references) => readAvatarThreads(source, fetchAvatarSource, references), readPolicies);
 const fetchReviewProject = createProjectFetcher(call, async () => []);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
-const completion = createCompletionController(load, () => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth")), pending, mutatingDashboards);
+const completion = createCompletionController(load, acquireAzureToken, pending, mutatingDashboards);
 const callGithub = (toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args });
 const listGithub = () => session.rpc.mcp.listTools({ serverName: dependencies.github.serverName });
 const githubMerge = createGithubMergeController(callGithub, listGithub, load, save, pending, mutatingDashboards);
@@ -79,7 +91,7 @@ const createAzureRead = () => {
         const url = `https://dev.azure.com/${organization}${path}`;
         return remoteRequests.run(organization, async () => {
             if (!token || Number(token.expires_on) * 1000 < Date.now() + 60000)
-                token = await azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth"));
+                token = await acquireAzureToken();
             let continuationToken;
             const data = await readAzureJson(async (url, options) => {
                 const response = await fetch(url, options);
@@ -152,7 +164,7 @@ const refresh = async (dashboardId, manual = false) => {
 let fetchAvatar;
 
 function fetchAvatarSource(source, options) {
-    fetchAvatar ??= createAzureAvatarFetch(undefined, undefined, { configDirectory: join(session.workspacePath, "radar-dashboards", "azure-auth") });
+    fetchAvatar ??= createAzureAvatarFetch(acquireAzureToken, undefined, { cacheCredentials: !approvedIdentityRegistration });
     return avatarRequest(source, async organization => {
         const response = await fetchAvatar(source, options);
         if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
@@ -255,6 +267,12 @@ async function startServer(dashboardId) {
         requestEstimates, requestFix, requestSummary, requestGithubReview, requestHumanReview,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
+        identity: {
+            status: () => identity().status(),
+            begin: () => changeIdentity(() => identity().begin()),
+            cancel: () => identity().cancel(),
+            signOut: () => changeIdentity(() => identity().signOut()),
+        },
     });
 }
 
