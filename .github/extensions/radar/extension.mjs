@@ -28,6 +28,7 @@ import { createGithubMergeController } from "./github-actions.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { createSprintReader } from "./sprint.mjs";
+import { createAdoActivityCache, createAdoActivityReader } from "./ado-activity.mjs";
 import { readAzureJson } from "./http.mjs";
 import { startDashboardServer } from "./server.mjs";
 import { createAvatarRequest } from "./avatar-request.mjs";
@@ -70,16 +71,18 @@ const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.m
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
 const fetchGithubProject = createGithubProjectFetcher((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args }));
-const readSprints = (source, errors) => {
+const createAzureRead = () => {
     let token;
-    const read = createSprintReader(async (organization, path, body) => {
+    return async (organization, path, body) => {
         if (!/^[a-z\d][a-z\d-]*$/i.test(organization))
             throw new Error("Invalid Azure DevOps organization.");
         const url = `https://dev.azure.com/${organization}${path}`;
         return remoteRequests.run(organization, async () => {
             token ??= await azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth"));
-            return readAzureJson(async (url, options) => {
+            let continuationToken;
+            const data = await readAzureJson(async (url, options) => {
                 const response = await fetch(url, options);
+                continuationToken = response.headers.get("x-ms-continuationtoken") || undefined;
                 const retryAfter = response.headers.get("retry-after");
                 remoteRequests.observe(organization, {
                     isError: !response.ok,
@@ -91,15 +94,20 @@ const readSprints = (source, errors) => {
                 method: "POST",
                 body: JSON.stringify(body),
             });
+            return { data, continuationToken };
         });
-    });
-    return read(source, errors);
+    };
+};
+const readSprints = (source, errors) => {
+    const read = createAzureRead();
+    return createSprintReader(async (...args) => (await read(...args)).data)(source, errors);
 };
 const refreshController = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
     sessionPrs: (source, items) => discoverGithubPrs(source, items, session.sessionId),
     fetchProject: fetchGithubProject,
 }, discoverProjects.data, inspectConnectors, readSprints);
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
+const adoActivity = createAdoActivityCache(filePath, load, config => createAdoActivityReader(createAzureRead())(config));
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
 const guardReviewRequest = createChatRequestGuard("review");
@@ -240,7 +248,7 @@ async function startServer(dashboardId) {
         dashboardId, html, estimateMessagingAvailable, githubReviewAvailable,
         syntheticPreview: process.env.RADAR_SYNTHETIC_PREVIEW === "true", filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
-        load, refresh, githubActivity, readActivity, setAutocomplete, completion, githubMerge, publish,
+        load, refresh, githubActivity, adoActivity, readActivity, setAutocomplete, completion, githubMerge, publish,
         requestEstimates, requestFix, requestSummary, requestGithubReview, requestHumanReview,
         avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,

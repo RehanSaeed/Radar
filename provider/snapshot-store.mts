@@ -1,6 +1,8 @@
 import { mkdir, readFile } from "node:fs/promises";
 import * as z from "zod/mini";
 import { sprintSchema } from "./sprint.mjs";
+import { adoScopeKey } from "./ado-activity.mjs";
+import { adoActivitySchema } from "./calendar.mjs";
 import {
     columns,
     dashboardGroups,
@@ -88,6 +90,7 @@ const snapshotSchema = z.looseObject({
     nextRefreshAt: z.nullish(z.number()),
     autoRefreshEnabled: z.optional(z.boolean()),
     githubActivity: z.optional(z.unknown()),
+    adoActivity: z.optional(adoActivitySchema),
     githubCooldowns: z.optional(z.record(z.string(), z.number())),
 });
 const backupSchema = z.looseObject({
@@ -353,6 +356,16 @@ export function createSnapshotStore(
                 data.githubActivity = await readJson(
                     filePath(id) + ".github-activity.json",
                 );
+            } catch (error) {
+                if (!missing(error)) throw error;
+            }
+            delete data.adoActivity;
+            try {
+                const activity = adoActivitySchema.parse(
+                    await readJson(filePath(id) + ".ado-activity.json"),
+                );
+                if (activity.scopeKey === adoScopeKey(data.config))
+                    data.adoActivity = activity;
             } catch (error) {
                 if (!missing(error)) throw error;
             }

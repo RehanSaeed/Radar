@@ -63,6 +63,8 @@
           :days="calendar.days"
           :github-activity="state?.githubActivity"
           :github-error="githubError"
+          :ado-activity="state?.adoActivity"
+          :ado-error="adoError"
         />
       </section>
       <p
@@ -105,6 +107,7 @@ const {
   savingPreference,
   errors,
   githubError,
+  adoError,
   activityFreshness,
   timestamp,
   clock,
@@ -152,7 +155,7 @@ const chosenItems = computed(() =>
           ))),
   ),
 );
-const calendar = computed(() => activityCalendar(rows.value));
+const calendar = computed(() => activityCalendar([]));
 const displayedErrors = computed(() => [
   ...errors.value,
   ...(activityFreshness.value.startsWith("Live chat activity unavailable:")

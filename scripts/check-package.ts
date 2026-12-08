@@ -827,6 +827,27 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   hooks = registerHooks({
     resolve(specifier, context, next) {
       if (
+        specifier === "./ado-activity.mjs" &&
+        context.parentURL ===
+          pathToFileURL(join(installed, "extension.mjs")).href
+      )
+        return {
+          url:
+            "data:text/javascript," +
+            encodeURIComponent(`
+              import { createAdoActivityCache, createAdoActivityReader as reader } from ${JSON.stringify(pathToFileURL(join(installed, "ado-activity.mjs")).href)};
+              export { createAdoActivityCache };
+              export const createAdoActivityReader = () => reader(async (_organization, path) => {
+                if (path.includes("/connectionData?")) return {data:{authenticatedUser:{id:"synthetic-self"}}};
+                if (path.includes("/repositories/") && !path.includes("/pullRequests")) return {data:{id:"synthetic-repo"}};
+                if (path.includes("/threads?")) return {data:{value:[]}};
+                if (path.includes("/pullRequests?")) return {data:{value:[{pullRequestId:1,creationDate:new Date().toISOString(),createdBy:{id:"synthetic-self"}}]}};
+                if (path.includes("/builds?")) return {data:{value:[]}};
+                throw new Error("Unexpected synthetic contribution read");
+              });`),
+          shortCircuit: true,
+        };
+      if (
         specifier === "./sprint.mjs" &&
         context.parentURL ===
           pathToFileURL(join(installed, "extension.mjs")).href
@@ -2077,11 +2098,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         return geometry;
       };
       const beforeContributions = await assertActivityGeometry();
+      const githubLoaded = lifecyclePage.waitForResponse("**/github-activity");
       releaseGithub();
-      await lifecyclePage
-        .getByLabel("GitHub contributions calendar", { exact: true })
-        .locator(".activity-calendar")
-        .waitFor();
+      await githubLoaded;
       const afterContributions = await assertActivityGeometry();
       assert.ok(
         Math.abs(
@@ -2089,6 +2108,57 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         ) < 1,
         "Loading Contributions below the chats must not move the chat cards",
       );
+      const contributions = lifecyclePage.locator("#overview");
+      const adoSource = contributions.getByRole("checkbox", {
+        name: "Azure DevOps",
+        exact: true,
+      });
+      const githubSource = contributions.getByRole("checkbox", {
+        name: "GitHub",
+        exact: true,
+      });
+      assert.equal(await adoSource.isChecked(), true);
+      assert.equal(await githubSource.isChecked(), true);
+      const contributionViewport = lifecyclePage.viewportSize();
+      assert.ok(contributionViewport);
+      for (const width of [320, 640, 1136]) {
+        await lifecyclePage.setViewportSize({ width, height: 900 });
+        for (const [ado, github] of [
+          [true, true],
+          [true, false],
+          [false, true],
+          [false, false],
+        ]) {
+          await adoSource.setChecked(ado);
+          await githubSource.setChecked(github);
+          assert.equal(
+            await contributions.locator(".activity-calendar").count(),
+            Number(ado || github),
+          );
+          assert.equal(
+            await contributions.evaluate((element) =>
+              [element, ...element.querySelectorAll("*")].every(
+                (child) =>
+                  child.classList.contains("u-visually-hidden") ||
+                  child.scrollWidth <= child.clientWidth + 1,
+              ),
+            ),
+            true,
+            `Contributions must not scroll horizontally at ${String(width)}px, ADO=${String(ado)}, GitHub=${String(github)}`,
+          );
+        }
+      }
+      await adoSource.check();
+      await githubSource.uncheck();
+      const todayUtc = new Date().toISOString().slice(0, 10);
+      await contributions
+        .getByRole("button", {
+          name: `${todayUtc}: 1 contributions (UTC)`,
+          exact: true,
+        })
+        .waitFor();
+      await githubSource.check();
+      await lifecyclePage.setViewportSize(contributionViewport);
       for (const selector of [
         ".conversation-list__group-link",
         ".chat-card__heading .chat-card__link",
@@ -2459,7 +2529,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       };
       await assertTargetSizes();
       const calendarDays = page.locator(
-        '[aria-label="Recorded PR activity calendar"] button',
+        '[aria-label="Combined contributions calendar"] button',
       );
       assert.ok((await calendarDays.count()) >= 2);
       for (const index of [0, 1]) {
@@ -3328,7 +3398,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
         true,
-        "The mobile page must not overflow horizontally; calendars scroll inside their frames",
+        "The mobile page must not overflow horizontally",
       );
       await page.setViewportSize({ width: 640, height: 450 });
       await page.evaluate(() => {

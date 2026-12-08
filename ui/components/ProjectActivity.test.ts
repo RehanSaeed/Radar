@@ -3,6 +3,15 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
 import ProjectActivity from "./ProjectActivity.vue";
 import "../test/component-test-setup";
+const history = (days: { date: string; count: number }[]) => ({
+  scopeKey: "synthetic",
+  observedAt: "2026-12-08T12:00:00Z",
+  start: days[0].date,
+  end: days.at(-1)?.date || days[0].date,
+  partial: false,
+  errors: [],
+  days: days.map((day) => ({ ...day, events: [] })),
+});
 
 it("activity panels own their day selection without leaking it to another instance or losing it on refresh", async () => {
   const original = [{ date: "2026-01-02", count: 0 }];
@@ -11,22 +20,74 @@ it("activity panels own their day selection without leaking it to another instan
     defineComponent(
       () => () =>
         h("div", [
-          h(ProjectActivity, { days: days.value }),
-          h(ProjectActivity, { days: original }),
+          h(ProjectActivity, {
+            days: days.value,
+            adoActivity: history(days.value),
+          }),
+          h(ProjectActivity, {
+            days: original,
+            adoActivity: history(original),
+          }),
         ]),
     ),
   );
   const [first, second] = host.findAllComponents(ProjectActivity);
+  await first.findAll('input[type="checkbox"]')[1].setValue(false);
   await first.get("button").trigger("click");
   expect(first.get(".project-activity__details").text()).toContain(
-    "2026-01-02 · 0 recorded events",
+    "2026-01-02 · 0 contributions",
   );
   expect(second.get(".project-activity__details").text()).toBe("");
   days.value = [{ date: "2026-01-02", count: 3 }];
   await flushPromises();
   expect(first.get(".project-activity__details").text()).toContain(
-    "3 recorded events",
+    "3 contributions",
   );
   const ids = host.findAll("[id]").map((element) => element.attributes("id"));
   expect(new Set(ids).size).toBe(ids.length);
+});
+
+it("combines both sources initially and supports each source and neither without treating missing history as zero", async () => {
+  const frame = mount(ProjectActivity, {
+    props: {
+      days: [
+        { date: "2025-12-07", count: 2 },
+        { date: "2025-12-08", count: 0 },
+      ],
+      adoActivity: history([
+        { date: "2025-12-07", count: 2 },
+        { date: "2025-12-08", count: 0 },
+      ]),
+      githubActivity: {
+        scope: "account",
+        sources: [
+          {
+            login: "synthetic",
+            url: "https://github.com/synthetic",
+            days: [{ date: "2025-12-07", count: 3 }],
+          },
+        ],
+      },
+    },
+  });
+  const [ado, github] = frame.findAll('input[type="checkbox"]');
+  const labels = () =>
+    frame.findAll("button").map((day) => day.attributes("aria-label"));
+  expect(labels()).toEqual([
+    "2025-12-07: 5 contributions (UTC)",
+    "2025-12-08: not returned (UTC)",
+  ]);
+  await github.setValue(false);
+  expect(labels()[0]).toContain("2 contributions");
+  expect(labels()[1]).toContain("0 contributions");
+  await ado.setValue(false);
+  expect(frame.find("button").exists()).toBe(false);
+  expect(frame.text()).toContain("Select a source");
+  await github.setValue(true);
+  expect(labels()[0]).toContain("3 contributions");
+  expect(labels()[1]).toContain("not returned");
+  await frame.setProps({ githubError: "GitHub unavailable" });
+  expect(frame.text()).toContain("GitHub unavailable");
+  await github.setValue(false);
+  expect(frame.text()).not.toContain("GitHub unavailable");
 });
