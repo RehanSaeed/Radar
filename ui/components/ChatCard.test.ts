@@ -30,7 +30,9 @@ it("does not claim an omitted chat was observed and expires included observation
   });
   expect(frame.get(".freshness-label").text()).toBe("Updated just now");
   await frame.setProps({ now: now + 10_000 });
-  expect(frame.get(".freshness-label").text()).toBe("Stale · Updated just now");
+  expect(frame.get(".freshness-label").text()).toBe(
+    "Stale · Updated 10 secs ago",
+  );
   expect(frame.get(".chat-card__subtitle").text()).toBe("Activity unavailable");
 });
 

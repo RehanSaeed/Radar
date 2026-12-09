@@ -79,6 +79,7 @@ it("uses the oldest observation while explicitly retaining missing aggregate cov
 });
 
 it.each([
+  [10_000, "Updated 10 secs ago"],
   [60_000, "Updated 1 min ago"],
   [3_600_000, "Updated 1 hour ago"],
   [86_400_000, "Updated 1 day ago"],

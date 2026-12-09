@@ -56,7 +56,8 @@ const warning = computed(
 const age = computed(() => {
   if (oldest.value === undefined) return "Not yet observed";
   const seconds = Math.floor((props.now - oldest.value) / 1000);
-  if (seconds < 60) return "Updated just now";
+  if (seconds < 10) return "Updated just now";
+  if (seconds < 60) return `Updated ${String(seconds)} secs ago`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60)
     return `Updated ${String(minutes)} ${minutes === 1 ? "min" : "mins"} ago`;
