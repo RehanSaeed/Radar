@@ -1674,7 +1674,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         await unreadTab.click();
         await recoveryPage
           .getByRole("button", {
-            name: "Pull request: Cached · Not yet observed",
+            name: "Pull request: Not yet observed",
             exact: true,
           })
           .focus();

@@ -4,6 +4,7 @@ import { row, snapshot, chat } from "./test/fixtures";
 import ChatCard from "./components/ChatCard.vue";
 import GroupSelector from "./components/GroupSelector.vue";
 import App from "./App.vue";
+import { tooltip } from "./tooltip";
 import "./test/component-test-setup";
 
 const mockResponse = (path: string, data: unknown) =>
@@ -16,6 +17,34 @@ const mockResponse = (path: string, data: unknown) =>
           : data,
     ),
   );
+
+it("keeps a focused freshness tooltip open when focus scrolls its label into view, but dismisses hover-only tooltips", async () => {
+  const data = snapshot();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) => Promise.resolve(mockResponse(path, data))),
+  );
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(App, { attachTo: target });
+  try {
+    await flushPromises();
+    const label = app.get<HTMLButtonElement>(".freshness-label");
+    label.element.focus();
+    expect(tooltip.value?.anchor).toBe(label.element);
+    window.dispatchEvent(new Event("scroll"));
+    expect(tooltip.value?.anchor).toBe(label.element);
+    await label.trigger("keydown", { key: "Escape" });
+    expect(tooltip.value).toBeUndefined();
+    label.element.blur();
+    await label.trigger("mouseenter");
+    window.dispatchEvent(new Event("scroll"));
+    expect(tooltip.value).toBeUndefined();
+  } finally {
+    app.unmount();
+    target.remove();
+  }
+});
 
 it("keeps Contributions active at the page end when the preceding section intersects", async () => {
   const data = snapshot();
@@ -130,9 +159,7 @@ it("removes a newly completed PR from active tabs without deleting its recorded 
     await flushPromises();
     expect(app.findAll('[role="tab"]')).toHaveLength(2);
     await app.findAll('[role="tab"]')[1].trigger("click");
-    expect(app.get(".pull-request-panel").text()).toContain(
-      "Cached · Not yet observed",
-    );
+    expect(app.get(".pull-request-panel").text()).toContain("Not yet observed");
     data = snapshot({
       rows: [
         active,

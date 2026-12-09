@@ -109,7 +109,7 @@ import {
 import { useDashboard } from "./dashboard";
 import { actionsKey, createActions } from "./actions";
 import { avatarFailures } from "./client";
-import { hideTooltip } from "./tooltip";
+import { hideTooltip, tooltip } from "./tooltip";
 const {
   state,
   activity,
@@ -182,7 +182,7 @@ const atPageEnd = () =>
   Math.ceil(window.scrollY + window.innerHeight) >=
     document.documentElement.scrollHeight;
 const scroll = () => {
-  hideTooltip();
+  if (!tooltip.value?.anchor.contains(document.activeElement)) hideTooltip();
   const height = document.documentElement.scrollHeight - window.innerHeight;
   scrollPercent.value =
     height > 0 ? Math.round((window.scrollY / height) * 100) : 0;

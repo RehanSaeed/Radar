@@ -46,7 +46,9 @@ const observed = computed(() =>
   oldest.value === undefined ? undefined : new Date(oldest.value).toISOString(),
 );
 const incomplete = computed(() => times.value.length < props.records.length);
-const cached = computed(() => props.records.some((record) => record.stale));
+const cached = computed(
+  () => times.value.length > 0 && props.records.some((record) => record.stale),
+);
 const expired = computed(
   () => oldest.value !== undefined && props.now - oldest.value >= props.maxAge,
 );

@@ -55,7 +55,7 @@ it.each([undefined, "invalid", "2026-12-09T12:01:00Z"])(
   "does not fabricate an observation from %s",
   (value) => {
     const label = mount(FreshnessLabel, {
-      props: { ...props, records: [{ observedAt: value }] },
+      props: { ...props, records: [{ observedAt: value, stale: true }] },
     });
     expect(label.text()).toBe("Not yet observed");
     expect(label.find("time").exists()).toBe(false);
