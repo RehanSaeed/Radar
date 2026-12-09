@@ -47,19 +47,22 @@ const inputSchema = { type: "object", properties: { dashboardId: idSchema }, req
 let session;
 let cachedAvatar;
 let azureIdentity;
-const identity = () => azureIdentity ??= createAzureIdentity(join(session.workspacePath, "radar-dashboards", "microsoft-identity"));
+let identityChangedAt = 0;
+const identity = () => azureIdentity ??= createAzureIdentity(join(session.workspacePath, "radar-dashboards", "microsoft-identity"), undefined, undefined, undefined, {
+    onChange: () => {
+        // Refreshes started before this point cannot save or serve cached evidence afterwards.
+        identityChangedAt = Date.now();
+        fetchAvatar = undefined;
+    },
+});
 const azureCliToken = () => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth"));
 const acquireAzureToken = () => approvedIdentityRegistration
     ? identity().acquire(azureCliToken)
     : azureCliToken();
-const changeIdentity = async action => {
+const signOutIdentity = async () => {
     if (mutatingDashboards.size || pending.size)
-        throw new Error("Wait for the current refresh or PR update before changing Microsoft sign-in.");
-    try {
-        return await action();
-    } finally {
-        fetchAvatar = undefined;
-    }
+        throw new Error("Wait for the current refresh or PR update before signing out of Microsoft.");
+    return identity().signOut();
 };
 let identityState;
 const identityStatus = async () => {
@@ -130,7 +133,7 @@ const readSprints = (source, errors) => {
 const refreshController = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
     sessionPrs: (source, items) => discoverGithubPrs(source, items, session.sessionId),
     fetchProject: fetchGithubProject,
-}, discoverProjects.data, inspectConnectors, readSprints);
+}, discoverProjects.data, inspectConnectors, readSprints, () => identityChangedAt);
 const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
 const adoActivity = createAdoActivityCache(filePath, load,
     config => createAdoActivityReader(createAzureRead())(config),
@@ -281,9 +284,9 @@ async function startServer(dashboardId) {
         cachedAvatar, pending,
         identity: {
             status: identityStatus,
-            begin: () => changeIdentity(() => identity().begin()),
+            begin: () => identity().begin(),
             cancel: () => identity().cancel(),
-            signOut: () => changeIdentity(() => identity().signOut()),
+            signOut: signOutIdentity,
         },
     });
 }

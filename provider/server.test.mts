@@ -22,6 +22,7 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             Promise.resolve({
                 authorizationUrl:
                     "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
+                opened: true as const,
             }),
         ),
         cancel: vi.fn(),
@@ -158,6 +159,7 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         ).toEqual({
             authorizationUrl:
                 "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
+            opened: true,
         });
         expect(identity.begin).toHaveBeenCalledOnce();
         await fetch(new URL("identity/cancel", entry.url), {

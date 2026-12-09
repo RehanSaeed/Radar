@@ -44,7 +44,10 @@ const result = (
         "synthetic-signature",
     ].join("."),
 });
-const setup = (registration: { clientId: string } | null = { clientId }) => {
+const setup = (
+    registration: { clientId: string } | null = { clientId },
+    launchResult: () => Promise<void> = () => Promise.resolve(),
+) => {
     let saved: string | null = null;
     const save = vi.fn((value: string) => {
         saved = value;
@@ -102,13 +105,18 @@ const setup = (registration: { clientId: string } | null = { clientId }) => {
         account,
     ]);
     const factory = vi.fn(() => client);
+    const launch = vi.fn<(url: string) => Promise<void>>(() => launchResult());
+    const onChange = vi.fn();
     return {
         identity: createAzureIdentity(
             "unused-synthetic-directory",
             registration,
             storage,
             factory,
+            { launch, onChange },
         ),
+        launch,
+        onChange,
         storageCalls,
         save,
         factory,
@@ -168,10 +176,21 @@ test("disabled activation never reads credentials, opens a listener or calls MSA
 });
 
 test("uses explicit account selection, PKCE, a single-use validated loopback response and pinned silent renewal", async () => {
-    const { identity, authorize, exchange, silent, save, deserialize } =
-        setup();
+    const {
+        identity,
+        authorize,
+        exchange,
+        silent,
+        save,
+        deserialize,
+        launch,
+        onChange,
+    } = setup();
     try {
-        const { authorizationUrl } = await identity.begin();
+        const begun = await identity.begin();
+        const { authorizationUrl } = begun;
+        expect(begun).toMatchObject({ opened: true });
+        expect(launch).toHaveBeenCalledExactlyOnceWith(authorizationUrl);
         const request = authorize.mock.calls[0][0];
         expect(request.prompt).toBe("select_account");
         expect(request.codeChallengeMethod).toBe("S256");
@@ -194,8 +213,10 @@ test("uses explicit account selection, PKCE, a single-use validated loopback res
                 .status,
         ).toBe(400);
         expect(exchange).not.toHaveBeenCalled();
+        expect(onChange).not.toHaveBeenCalled();
         expect((await callback(authorizationUrl)).status).toBe(200);
         expect(exchange).toHaveBeenCalledOnce();
+        expect(onChange).toHaveBeenCalledOnce();
         expect(exchange.mock.calls[0]?.[0].codeVerifier).toMatch(
             /^[A-Za-z\d_-]{43}$/,
         );
@@ -219,6 +240,7 @@ test("uses explicit account selection, PKCE, a single-use validated loopback res
         expect(written).not.toContain("codeVerifier");
         await expect(identity.begin()).rejects.toThrow(/Sign out before/);
         expect(await identity.signOut()).toMatchObject({ state: "signedOut" });
+        expect(onChange).toHaveBeenCalledTimes(2);
         await expect(identity.acquire()).rejects.toThrow(/sign-in is required/);
         expect(await identity.acquire(fallback)).toBe("synthetic-cli-token");
         expect(fallback).toHaveBeenCalledTimes(2);
@@ -346,6 +368,28 @@ test("renewal does not switch accounts or start interactive fallback", async () 
         );
         expect(save).toHaveBeenCalledTimes(2);
         expect(authorize).toHaveBeenCalledTimes(1);
+    } finally {
+        identity.cancel();
+    }
+});
+
+test("keeps the attempt open with an actionable error when the browser cannot open", async () => {
+    const { identity, launch } = setup(undefined, () =>
+        Promise.reject(new Error("spawn xdg-open ENOENT")),
+    );
+    try {
+        const begun = await identity.begin();
+        expect(launch).toHaveBeenCalledExactlyOnceWith(begun.authorizationUrl);
+        expect(begun).toMatchObject({
+            opened: false,
+            openError: expect.stringMatching(
+                /could not open your default browser.*Continue to Microsoft/,
+            ) as unknown,
+        });
+        expect(JSON.stringify(begun)).not.toContain("ENOENT");
+        expect(await identity.status()).toMatchObject({ state: "pending" });
+        expect((await callback(begun.authorizationUrl)).status).toBe(200);
+        expect(await identity.status()).toMatchObject({ state: "signedIn" });
     } finally {
         identity.cancel();
     }

@@ -155,8 +155,15 @@ The installed host SDK exposes Entra acquisition as a host callback, not as an
 extension-callable sign-in/token API. Radar must not call that callback as though
 it were an extension API or reuse the host's private credentials.
 
-**Sign in to Microsoft** checks OS-protected storage before
-offering a Microsoft authorization link. Authorization-code + PKCE uses a
+**Sign in to Microsoft** checks OS-protected storage, then opens the validated
+`login.microsoftonline.com` authorization URL in the default system browser.
+Canvas webviews cannot reliably open windows, so the provider launches the
+platform opener directly without a shell. **Continue to Microsoft** remains as a
+fallback link, and a launch failure is reported in Radar. Sign-in can start
+while a refresh or PR update is running. Refreshes started before the identity
+changes are discarded instead of saved or served from cache, and PR completion
+rechecks the identity before writing. Sign out still waits for running
+refreshes and PR updates. Authorization-code + PKCE uses a
 five-minute, single-use, loopback-only callback with random state.
 The user explicitly selects an account. Renewal is silent and pinned to the
 same tenant and account; cancellation, denied consent and renewal failures

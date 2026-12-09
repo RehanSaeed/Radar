@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { PublicClientApplication } from "@azure/msal-node";
@@ -65,11 +66,48 @@ const authFailure = (error: unknown) => {
     );
 };
 
+const opener = (): [string, string[]] => {
+    if (process.platform === "win32")
+        return ["rundll32.exe", ["url.dll,FileProtocolHandler"]];
+    if (process.platform === "darwin") return ["open", []];
+    return ["xdg-open", []];
+};
+// Canvas webviews cannot reliably open windows, so hand the validated URL to the
+// default system browser. Arguments are passed directly without a shell.
+export const openSystemBrowser = (url: string) =>
+    new Promise<void>((resolve, reject) => {
+        const [command, args] = opener();
+        const child = spawn(command, [...args, url], {
+            stdio: "ignore",
+            windowsHide: true,
+        });
+        const timer = setTimeout(() => {
+            child.unref();
+            resolve();
+        }, 5000);
+        child.once("error", (error) => {
+            clearTimeout(timer);
+            reject(error);
+        });
+        child.once("exit", (code) => {
+            clearTimeout(timer);
+            if (code === 0) resolve();
+            else reject(new Error(`${command} exited with ${String(code)}.`));
+        });
+    });
+
 export const createAzureIdentity = (
     directory: string,
     registration: Registration = approvedIdentityRegistration,
     storage = createIdentityStorage(directory),
     clientFactory = createClient,
+    {
+        launch = openSystemBrowser,
+        onChange = () => undefined,
+    }: {
+        launch?: (url: string) => Promise<void>;
+        onChange?: () => void;
+    } = {},
 ) => {
     let pending:
         | {
@@ -260,6 +298,7 @@ export const createAzureIdentity = (
                         }
                     });
                     lastError = undefined;
+                    onChange();
                 };
                 void complete()
                     .then(() =>
@@ -319,7 +358,17 @@ export const createAzureIdentity = (
             }, 300000);
             timer.unref();
             pending = { server: listener, timer, state };
-            return { authorizationUrl };
+            try {
+                await launch(parsed.href);
+                return { authorizationUrl, opened: true as const };
+            } catch {
+                return {
+                    authorizationUrl,
+                    opened: false as const,
+                    openError:
+                        "Radar could not open your default browser. Use Continue to Microsoft to finish signing in.",
+                };
+            }
         } catch (error) {
             server?.close();
             throw error;
@@ -393,6 +442,7 @@ export const createAzureIdentity = (
             await save(JSON.stringify({ clientId, account: null, cache: "" }));
         });
         lastError = undefined;
+        onChange();
         return status();
     };
     return { status, begin, cancel, acquire, signOut };
