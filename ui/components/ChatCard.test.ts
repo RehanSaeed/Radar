@@ -4,6 +4,36 @@ import { row, snapshot, chat } from "../test/fixtures";
 import ChatCard from "./ChatCard.vue";
 import { provided } from "../test/component-test-setup";
 
+it("does not claim an omitted chat was observed and expires included observations with the page clock", async () => {
+  const data = snapshot();
+  const now = Date.parse("2026-12-09T12:00:00Z");
+  const frame = mount(ChatCard, {
+    props: {
+      card: { groupId: "project", chat, chats: [chat], prs: [] },
+      state: data,
+      now,
+      collapsed: false,
+      activity: {
+        observedAt: new Date(now).toISOString(),
+        scope: "coordinated_sessions",
+        sessions: [],
+      },
+    },
+    ...provided(data),
+  });
+  expect(frame.get(".freshness-label").text()).toBe("Not yet observed");
+  await frame.setProps({
+    activity: {
+      observedAt: new Date(now).toISOString(),
+      sessions: [{ id: chat.id || "", activity: "idle" }],
+    },
+  });
+  expect(frame.get(".freshness-label").text()).toBe("Updated just now");
+  await frame.setProps({ now: now + 10_000 });
+  expect(frame.get(".freshness-label").text()).toBe("Stale · Updated just now");
+  expect(frame.get(".chat-card__subtitle").text()).toBe("Activity unavailable");
+});
+
 it("excludes the current session by ID or URL and distinguishes same-name sessions", () => {
   const data = snapshot();
   const card = mount(ChatCard, {

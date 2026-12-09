@@ -283,6 +283,7 @@ it("group heading counts distinct visible chats rather than PR cards", async () 
   expect(list.get("h3 small").attributes("aria-label")).toBe("2 chats");
   const inventory = mount(WorkInventory, {
     props: {
+      now: Date.now(),
       listId: "hierarchy",
       items: data.workItems,
       rows: data.rows,

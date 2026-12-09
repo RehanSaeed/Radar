@@ -131,7 +131,7 @@ it("removes a newly completed PR from active tabs without deleting its recorded 
     expect(app.findAll('[role="tab"]')).toHaveLength(2);
     await app.findAll('[role="tab"]')[1].trigger("click");
     expect(app.get(".pull-request-panel").text()).toContain(
-      "Never successfully read.",
+      "Cached · Not yet observed",
     );
     data = snapshot({
       rows: [

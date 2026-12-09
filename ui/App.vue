@@ -43,7 +43,16 @@
         <h2 id="workTitle" class="radar__section-title">
           Work Items <small>({{ chosenItems.length }})</small>
         </h2>
-        <SprintMetrics :sprints="state?.sprints" :now="clock" />
+        <FreshnessLabel
+          source="Work items"
+          :records="chosenItems"
+          :now="clock"
+        />
+        <SprintMetrics
+          :sprints="state?.sprints"
+          :observed-at="state?.sprintsObservedAt"
+          :now="clock"
+        />
         <div v-if="state?.sprintErrors?.length" role="status">
           <ul class="radar__sprint-errors">
             <li v-for="error in state.sprintErrors" :key="error">
@@ -56,6 +65,7 @@
           :items="chosenItems"
           :rows="rows"
           :query="query"
+          :now="clock"
         />
       </section>
       <section id="overview" aria-label="Contributions">
@@ -65,6 +75,7 @@
           :github-error="githubError"
           :ado-activity="state?.adoActivity"
           :ado-error="adoError"
+          :now="clock"
         />
       </section>
       <p

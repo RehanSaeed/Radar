@@ -103,6 +103,9 @@ test("loads scoped preferences, presence and cooldown while rejecting invalid st
             rows: [{ url, checks: {} }],
             workItems: [],
             errors: [],
+            discoveryObservedAt: "2026-01-01T12:00:00Z",
+            discoveryStale: true,
+            sprintsObservedAt: "2026-01-01T11:00:00Z",
         });
 
         await writeJsonAtomically(path + ".cooldown.json", { until });
@@ -117,6 +120,11 @@ test("loads scoped preferences, presence and cooldown while rejecting invalid st
             },
         });
         const loaded = await store.load("dashboard");
+        expect(loaded).toMatchObject({
+            discoveryObservedAt: "2026-01-01T12:00:00Z",
+            discoveryStale: true,
+            sprintsObservedAt: "2026-01-01T11:00:00Z",
+        });
         expect(backoff.get("example")).toBe(until);
         expect(loaded.autoRefreshEnabled).toBe(false);
         expect(loaded.rows).toMatchObject([

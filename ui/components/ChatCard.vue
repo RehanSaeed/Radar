@@ -18,6 +18,13 @@
         <p class="chat-card__subtitle" :title="activityDetail">
           {{ activityLabel }}
         </p>
+        <FreshnessLabel
+          source="Chat activity"
+          :records="activityRecords"
+          :now="now"
+          :max-age="10_000"
+          :detail="activityDetail"
+        />
         <div v-if="relatedChats.length" class="chat-card__related-chats">
           <span>Other linked chats:</span
           ><SafeLink
@@ -67,6 +74,7 @@
           :row="active"
           :chat="card.chat"
           :state="state"
+          :now="now"
         />
       </template>
       <p v-else class="chat-card__empty u-muted">
@@ -188,6 +196,17 @@ const activityEntry = computed(() =>
       )
     : undefined,
 );
+const activityRecords = computed(() => [
+  {
+    observedAt: props.activity?.sessions.some(
+      (item) =>
+        item.id ===
+        (props.card.chat.id || props.card.chat.url.split("/").at(-1)),
+    )
+      ? props.activity.observedAt
+      : undefined,
+  },
+]);
 const omittedFromScopedActivity = computed(
   () =>
     activityFresh.value &&

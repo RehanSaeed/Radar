@@ -3,6 +3,11 @@
     <h2 :id="headingId" class="conversation-list__title">
       Projects &amp; Sessions
     </h2>
+    <FreshnessLabel
+      source="Project and session discovery"
+      :records="discoveryRecords"
+      :now="now"
+    />
     <slot />
     <div class="conversation-list__toolbar">
       <input
@@ -164,6 +169,12 @@ const props = defineProps<{
   /** Explicit provider or mutation failures to announce without losing cards. */
   errors: string[];
 }>();
+const discoveryRecords = computed(() => [
+  {
+    observedAt: props.state?.discoveryObservedAt,
+    stale: props.state?.discoveryStale,
+  },
+]);
 /** Shared text filter also used by the work-item inventory. */
 const query = defineModel<string>("query", { required: true });
 const emit = defineEmits<{
