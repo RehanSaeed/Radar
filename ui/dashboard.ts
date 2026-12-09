@@ -135,6 +135,7 @@ export const useDashboard = () => {
     try {
       const next = await request("/activity", activitySchema);
       if (isDisposed()) return;
+      clock.value = Date.now();
       activity.value = next;
       activityFailures = 0;
       activityFreshness.value =
@@ -172,6 +173,7 @@ export const useDashboard = () => {
     try {
       const next = await request("/ado-activity", adoActivitySchema, "POST");
       if (!isDisposed()) {
+        clock.value = Date.now();
         state.value.adoActivity = next;
         adoError.value = "";
       }
@@ -203,6 +205,7 @@ export const useDashboard = () => {
         "POST",
       );
       if (!isDisposed()) {
+        clock.value = Date.now();
         state.value.githubActivity = next;
         githubError.value = "";
       }
@@ -224,6 +227,7 @@ export const useDashboard = () => {
     try {
       const next = await request("/state", snapshotSchema);
       if (isDisposed()) return;
+      clock.value = Date.now();
       state.value = next;
       autoRefreshEnabled.value = next.autoRefreshEnabled !== false;
       if (autoRefreshEnabled.value) {
@@ -273,6 +277,7 @@ export const useDashboard = () => {
         "POST",
       );
       if (isDisposed()) return;
+      clock.value = Date.now();
       // A parallel contribution read must not be overwritten by an older PR snapshot.
       if (
         state.value.githubActivity &&
