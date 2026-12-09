@@ -41,6 +41,7 @@ test("requires explicit activation and offers only a validated Microsoft link", 
       Response.json({
         authorizationUrl:
           "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?state=synthetic",
+        opened: true,
       }),
     )
     .mockResolvedValueOnce(
@@ -63,10 +64,44 @@ test("requires explicit activation and offers only a validated Microsoft link", 
   expect(wrapper.get("a").attributes("href")).toMatch(
     /^https:\/\/login.microsoftonline.com\//,
   );
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  await wrapper.get("a").trigger("focusin");
+  expect(tooltip.value?.content.title).toBe(
+    "Didn't open? Continue to Microsoft",
+  );
   await wrapper.get("button").trigger("click");
   await flushPromises();
   expect(fetcher.mock.calls[3][0]).toBe("/identity/cancel");
   expect(wrapper.find("a").exists()).toBe(false);
+  wrapper.unmount();
+});
+
+test("keeps the fallback link and explains when the browser cannot open", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ state: "signedOut", message: "Sign in." }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        authorizationUrl:
+          "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?state=synthetic",
+        opened: false,
+        openError: "Radar could not open your default browser.",
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ state: "pending", message: "Finish in your browser." }),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  const wrapper = mount(MicrosoftSignIn);
+  await flushPromises();
+  await wrapper.get("button").trigger("click");
+  await flushPromises();
+  expect(wrapper.get("a").text()).toContain("Continue to Microsoft");
+  expect(wrapper.get('[role="alert"]').text()).toBe(
+    "Radar could not open your default browser.",
+  );
   wrapper.unmount();
 });
 
@@ -77,7 +112,10 @@ test("rejects untrusted sign-in destinations and surfaces failure", async () => 
       Response.json({ state: "signedOut", message: "Sign in." }),
     )
     .mockResolvedValueOnce(
-      Response.json({ authorizationUrl: "https://attacker.invalid/" }),
+      Response.json({
+        authorizationUrl: "https://attacker.invalid/",
+        opened: true,
+      }),
     );
   vi.stubGlobal("fetch", fetcher);
   const wrapper = mount(MicrosoftSignIn);

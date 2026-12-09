@@ -88,6 +88,7 @@ const snapshotSchema = z.looseObject({
     groups: z.optional(z.array(groupSchema)),
     errors: z.nullish(z.array(z.string())),
     updatedAt: text,
+    startedAt: text,
     workItemsAttemptedAt: text,
     nextRefreshAt: z.nullish(z.number()),
     autoRefreshEnabled: z.optional(z.boolean()),
@@ -214,13 +215,23 @@ export function createRefreshController(
         source: { organization: string; project: string },
         errors: string[],
     ) => Promise<Sprint[]>,
+    identityChangedAt: () => number = () => 0,
 ) {
+    const pendingIdentity = new Map<string, number>();
     return async function refresh(
         id: string,
         manual = false,
     ): Promise<unknown> {
-        if (pending.has(id)) return pending.get(id);
+        const current = pending.get(id);
+        if (current) {
+            if (pendingIdentity.get(id) === identityChangedAt()) return current;
+            // Results started under a previous identity are discarded; wait and refresh again.
+            await current.catch(() => undefined);
+            const next = pending.get(id);
+            if (next) return next;
+        }
         if (mutatingDashboards.has(id)) return load(id);
+        const identity = identityChangedAt();
         const job = (async () => {
             const old = z.parse(snapshotSchema, await load(id));
             const config = validateConfig(
@@ -255,7 +266,8 @@ export function createRefreshController(
             const cacheInterval = manual ? 60000 : refreshInterval;
             if (
                 old.updatedAt &&
-                Date.now() - Date.parse(old.updatedAt) < cacheInterval
+                Date.now() - Date.parse(old.updatedAt) < cacheInterval &&
+                Date.parse(old.startedAt || old.updatedAt) >= identity
             )
                 return old;
             const startedAt = new Date().toISOString();
@@ -555,14 +567,19 @@ export function createRefreshController(
                 githubCooldowns: cooldowns,
                 workItemsAttemptedAt,
             };
+            if (identityChangedAt() !== identity) return load(id);
             await save(id, data);
             return load(id);
         })();
         pending.set(id, job);
+        pendingIdentity.set(id, identity);
         try {
             return await job;
         } finally {
-            pending.delete(id);
+            if (pending.get(id) === job) {
+                pending.delete(id);
+                pendingIdentity.delete(id);
+            }
         }
     };
 }

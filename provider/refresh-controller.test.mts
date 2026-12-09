@@ -335,6 +335,93 @@ test("coalesces concurrent refreshes and retains discovery errors", async () => 
     expect(pending.size).toBe(0);
 });
 
+test("discards a refresh started before an identity change and refreshes again", async () => {
+    let release: () => void = () => {
+        throw new Error("Missing test release.");
+    };
+    let started: () => void = () => {
+        throw new Error("Missing test notification.");
+    };
+    const gate = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    const began = new Promise<void>((resolve) => {
+        started = resolve;
+    });
+    let state: unknown = {
+        config: {
+            title: "Synthetic",
+            organization: "example",
+            project: "project",
+            repository: "repo",
+            prs: [{ id: 1 }],
+            workItemIds: [],
+        },
+        rows: [],
+        errors: [],
+        updatedAt: null,
+    };
+    const saved: unknown[] = [];
+    let identity = "cli";
+    let identityChangedAt = 0;
+    const fetchProject = vi.fn(async () => {
+        const reader = identity;
+        if (reader === "cli") {
+            started();
+            await gate;
+        }
+        return {
+            rows: [
+                {
+                    url: "https://example.test/pr/1",
+                    sessions: [],
+                    status: reader,
+                },
+            ],
+            workItems: [],
+            errors: [],
+        };
+    });
+    const pending = new Map<string, Promise<unknown>>();
+    const refresh = createRefreshController(
+        () => Promise.resolve(state),
+        (_id, data) => {
+            saved.push(data);
+            state = data;
+            return Promise.resolve();
+        },
+        fetchProject,
+        () => Promise.resolve([]),
+        pending,
+        new Set(),
+        new Map(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        () => identityChangedAt,
+    );
+    const old = refresh("dashboard", true);
+    await began;
+    identity = "microsoft";
+    identityChangedAt = Date.now();
+    const current = refresh("dashboard", true);
+    release();
+    expect(await old).toMatchObject({ rows: [] });
+    expect(await current).toMatchObject({
+        rows: [{ status: "microsoft" }],
+    });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ rows: [{ status: "microsoft" }] });
+    expect(fetchProject).toHaveBeenCalledTimes(2);
+    expect(pending.size).toBe(0);
+    identity = "signed-out";
+    identityChangedAt = Date.now() + 1;
+    expect(await refresh("dashboard", true)).toMatchObject({
+        rows: [{ status: "signed-out" }],
+    });
+});
+
 test("respects disabled auto-refresh and cooldown without contacting providers", async () => {
     let current: Record<string, unknown> = {
         config: { title: "Synthetic", prs: [], workItemIds: [] },

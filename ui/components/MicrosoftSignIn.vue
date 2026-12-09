@@ -13,7 +13,7 @@
     </button>
     <a
       v-if="authorizationUrl"
-      v-tooltip="pendingTip"
+      v-tooltip="continueTip"
       class="microsoft-sign-in__primary"
       :href="authorizationUrl"
       target="_blank"
@@ -88,6 +88,8 @@ const authorizationSchema = z.object({
       url.protocol === "https:" && url.hostname === "login.microsoftonline.com"
     );
   }),
+  opened: z.boolean(),
+  openError: z.string().optional(),
 });
 const status = ref<z.infer<typeof statusSchema>>({
   state: "disabled",
@@ -96,6 +98,7 @@ const status = ref<z.infer<typeof statusSchema>>({
 const error = ref("");
 const busy = ref(false);
 const authorizationUrl = ref("");
+const opened = ref(false);
 const pending = computed(() => status.value.state === "pending");
 const signedIn = computed(() => status.value.state === "signedIn");
 const showSignIn = computed(() => !pending.value && !signedIn.value);
@@ -136,10 +139,16 @@ const pendingTip = computed<Tooltip>(() => ({
     ["Status", status.value.message],
     [
       "Next",
-      "Complete sign-in and MFA in the Microsoft tab, then return to Radar.",
+      "Microsoft sign-in opens in your default browser. Complete sign-in and MFA there, then return to Radar. If no browser window appeared, use Continue to Microsoft.",
     ],
   ],
   note: "Cancel sign-in closes this attempt without changing any saved account.",
+}));
+const continueTip = computed<Tooltip>(() => ({
+  ...pendingTip.value,
+  title: opened.value
+    ? "Didn't open? Continue to Microsoft"
+    : "Continue to Microsoft",
 }));
 const accountTip = computed<Tooltip>(() => ({
   role: "tooltip",
@@ -211,7 +220,9 @@ const begin = () => {
       "POST",
     );
     authorizationUrl.value = result.authorizationUrl;
+    opened.value = result.opened;
     await update();
+    if (result.openError) error.value = result.openError;
   });
 };
 const cancel = () =>
