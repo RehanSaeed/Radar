@@ -18,13 +18,6 @@
         <p class="chat-card__subtitle" :title="activityDetail">
           {{ activityLabel }}
         </p>
-        <FreshnessLabel
-          source="Chat activity"
-          :records="activityRecords"
-          :now="now"
-          :max-age="10_000"
-          :detail="activityDetail"
-        />
         <div v-if="relatedChats.length" class="chat-card__related-chats">
           <span>Other linked chats:</span
           ><SafeLink
@@ -36,6 +29,13 @@
             >{{ other.label }}</SafeLink
           >
         </div>
+        <FreshnessLabel
+          source="Chat activity"
+          :records="activityRecords"
+          :now="now"
+          :max-age="10_000"
+          :detail="activityDetail"
+        />
         <p v-if="summaryMessage" class="chat-card__summary-text">
           {{ summaryMessage }}
         </p>

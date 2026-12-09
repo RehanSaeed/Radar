@@ -1609,9 +1609,13 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         });
         await discovery.waitFor();
         await discovery.focus();
+        const absoluteTime = await freshnessPage.evaluate(
+          (value) => new Date(value).toLocaleString(),
+          observedAt,
+        );
         await freshnessPage
           .getByRole("tooltip")
-          .getByText(new Date(observedAt).toLocaleString(), { exact: true })
+          .getByText(absoluteTime, { exact: true })
           .waitFor();
         await freshnessPage.keyboard.press("Escape");
         await freshnessPage.clock.fastForward(300_000);
