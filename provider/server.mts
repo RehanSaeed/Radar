@@ -11,7 +11,6 @@ import { readJsonBody } from "./http.mjs";
 import { columns } from "./model.mjs";
 import { writeJsonAtomically } from "./persistence.mjs";
 import { expansionSchema } from "./expansion.mjs";
-import type { createAzureIdentity } from "./identity.mjs";
 import { sprintSchema } from "./sprint.mjs";
 
 const text = z.nullish(z.string());
@@ -54,10 +53,6 @@ type Dependencies = {
     adoActivity: (id: string) => Promise<unknown>;
     readActivity: () => Promise<unknown>;
     setAutocomplete: (id: string, input: unknown) => Promise<unknown>;
-    completion: {
-        prepare: (id: string, input: unknown) => Promise<unknown>;
-        complete: (id: string, input: unknown) => Promise<unknown>;
-    };
     githubMerge: {
         prepare: (id: string, input: unknown) => Promise<unknown>;
         complete: (id: string, input: unknown) => Promise<unknown>;
@@ -68,13 +63,8 @@ type Dependencies = {
     requestHumanReview: (id: string, input: unknown) => Promise<unknown>;
     requestGithubReview: (id: string, input: unknown) => Promise<unknown>;
     requestSummary: (id: string, input: unknown) => Promise<unknown>;
-    avatarRequest: (source: string) => Promise<unknown>;
     cachedAvatar: AvatarCache;
     pending: Map<string, Promise<unknown>>;
-    identity?: Pick<
-        ReturnType<typeof createAzureIdentity>,
-        "status" | "begin" | "cancel" | "signOut"
-    >;
 };
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
@@ -93,7 +83,6 @@ export async function startDashboardServer({
     adoActivity,
     readActivity,
     setAutocomplete,
-    completion,
     githubMerge,
     publish,
     requestEstimates,
@@ -101,10 +90,8 @@ export async function startDashboardServer({
     requestHumanReview,
     requestGithubReview,
     requestSummary,
-    avatarRequest,
     cachedAvatar,
     pending,
-    identity,
 }: Dependencies) {
     const token = randomBytes(24).toString("hex");
     const server = createServer((req, res) => {
@@ -120,7 +107,7 @@ export async function startDashboardServer({
         res.setHeader("Referrer-Policy", "no-referrer");
         res.setHeader(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://dev.azure.com https://*.visualstudio.com https://avatars.githubusercontent.com; base-uri 'none'; form-action 'none'",
+            "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://dev.azure.com https://*.visualstudio.com https://www.gravatar.com; base-uri 'none'; form-action 'none'",
         );
         const path = req.url?.split("?")[0];
         const address = server.address();
@@ -160,42 +147,7 @@ export async function startDashboardServer({
         }
         try {
             let data: unknown;
-            if (req.method === "GET" && path === "/identity") {
-                data = identity
-                    ? await identity.status()
-                    : {
-                          state: "disabled",
-                          message:
-                              "Microsoft sign-in is unavailable in this provider.",
-                      };
-                res.setHeader(
-                    "Content-Type",
-                    "application/json; charset=utf-8",
-                );
-                res.end(JSON.stringify(data));
-                return;
-            } else if (
-                req.method === "POST" &&
-                path?.startsWith("/identity/")
-            ) {
-                if (!identity)
-                    throw new Error(
-                        "Microsoft sign-in is unavailable in this provider.",
-                    );
-                if (path === "/identity/begin") data = await identity.begin();
-                else if (path === "/identity/sign-out")
-                    data = await identity.signOut();
-                else if (path === "/identity/cancel") {
-                    identity.cancel();
-                    data = await identity.status();
-                } else throw new Error("Unknown Microsoft sign-in operation.");
-                res.setHeader(
-                    "Content-Type",
-                    "application/json; charset=utf-8",
-                );
-                res.end(JSON.stringify(data));
-                return;
-            } else if (req.method === "GET" && path === "/state")
+            if (req.method === "GET" && path === "/state")
                 data = await load(dashboardId);
             else if (req.method === "GET" && path === "/expansion") {
                 let contents: string;
@@ -272,7 +224,7 @@ export async function startDashboardServer({
                 );
                 data = parsed.data;
             } else if (
-                ["GET", "DELETE", "POST"].includes(req.method || "") &&
+                ["GET", "DELETE"].includes(req.method || "") &&
                 path === "/avatar"
             ) {
                 const requestUrl = new URL(req.url || "", "http://127.0.0.1");
@@ -300,17 +252,6 @@ export async function startDashboardServer({
                 ];
                 if (!sources.includes(source))
                     throw new Error("Avatar is not part of this dashboard.");
-                if (req.method === "POST") {
-                    if (requestUrl.searchParams.get("browser") !== "true")
-                        throw new Error("Unsupported avatar operation.");
-                    await avatarRequest(source);
-                    res.setHeader(
-                        "Content-Type",
-                        "application/json; charset=utf-8",
-                    );
-                    res.end(JSON.stringify({ permitted: true }));
-                    return;
-                }
                 if (req.method === "DELETE") {
                     await cachedAvatar.invalidate(source);
                     res.setHeader(
@@ -386,14 +327,10 @@ export async function startDashboardServer({
                 return;
             } else if (
                 req.method === "POST" &&
-                (path === "/completion/prepare" ||
-                    path === "/completion/complete" ||
-                    path === "/github-merge/prepare" ||
+                (path === "/github-merge/prepare" ||
                     path === "/github-merge/complete")
             ) {
-                const controller = path.startsWith("/github-merge/")
-                    ? githubMerge
-                    : completion;
+                const controller = githubMerge;
                 data = await (
                     path.endsWith("/prepare")
                         ? controller.prepare

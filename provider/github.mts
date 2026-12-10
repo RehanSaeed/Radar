@@ -1,114 +1,84 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { z } from "zod";
+import { activityCalendar } from "./calendar.mjs";
+import { parseResult } from "./discovery.mjs";
 
-const execute = promisify(execFile);
-const graphResponseSchema = z.object({
-    errors: z.array(z.object({ message: z.string() })).optional(),
-    data: z.unknown(),
+export type GithubCall = (
+    tool: string,
+    args: Record<string, unknown>,
+) => Promise<unknown>;
+
+const meSchema = z.looseObject({
+    login: z.string().min(1),
+    profile_url: z.optional(z.string()),
+    html_url: z.optional(z.string()),
 });
-const viewerSchema = z.object({
-    viewer: z.looseObject({ login: z.string().min(1), url: z.string() }),
+const searchSchema = z.looseObject({
+    total_count: z.number().int().nonnegative(),
+    incomplete_results: z.optional(z.boolean()),
+    items: z.array(z.looseObject({ created_at: z.string() })),
 });
-const contributionSchema = z.object({
-    restrictedContributionsCount: z.number(),
-    contributionCalendar: z.object({
-        weeks: z.array(
-            z.object({
-                contributionDays: z.array(
-                    z.object({
-                        date: z.string(),
-                        contributionCount: z.number(),
+const perPage = 100;
+// GitHub search returns at most 1,000 results for a query.
+const maximumPages = 10;
+
+/**
+ * Counts PRs the signed-in GitHub MCP account opened per day. The MCP does not
+ * expose GitHub's contribution calendar, so other contribution types are omitted.
+ */
+export const createGithubActivityReader =
+    (call: GithubCall) =>
+    async (now = new Date()) => {
+        const dates = activityCalendar([], now).days.map(({ date }) => date);
+        const start = dates[0];
+        const end = dates.at(-1);
+        if (!end) throw new Error("Contribution date range is empty.");
+        const me = meSchema.parse(parseResult(await call("get_me", {})));
+        const counts = new Map(dates.map((date) => [date, 0]));
+        const errors: string[] = [];
+        for (let page = 1; page <= maximumPages; page++) {
+            const result = searchSchema.parse(
+                parseResult(
+                    await call("search_pull_requests", {
+                        query: `author:${me.login} created:${start}..${end}`,
+                        sort: "created",
+                        order: "desc",
+                        perPage,
+                        page,
                     }),
                 ),
-            }),
-        ),
-    }),
-});
-async function graphql(
-    query: string,
-    env: NodeJS.ProcessEnv,
-): Promise<unknown> {
-    const { stdout } = await execute(
-        "gh",
-        ["api", "graphql", "-f", "query=" + query],
-        {
-            env: { ...env, GH_HOST: "github.com" },
-            timeout: 45000,
-            maxBuffer: 4194304,
-            windowsHide: true,
-        },
-    );
-    const result = graphResponseSchema.parse(JSON.parse(stdout) as unknown);
-    if (result.errors?.length)
-        throw new Error(result.errors.map((error) => error.message).join("; "));
-    return result.data;
-}
-
-export async function readGithubActivity(
-    env: NodeJS.ProcessEnv = process.env,
-    query: (
-        query: string,
-        env: NodeJS.ProcessEnv,
-    ) => Promise<unknown> = graphql,
-) {
-    const accounts = [
-        env,
-        ...Object.entries(env)
-            .filter(
-                ([key, value]) =>
-                    /^COPILOT_GH_ACCOUNT_github_2E_com_/i.test(key) && value,
-            )
-            .map(([, token]) => ({ ...env, GH_TOKEN: token })),
-    ];
-    const sources: {
-        login: string;
-        url: string;
-        restricted: number;
-        days: { date: string; count: number }[];
-    }[] = [];
-    const errors: string[] = [];
-    const seen = new Set<string>();
-    for (const account of accounts) {
-        try {
-            const { viewer } = viewerSchema.parse(
-                await query(
-                    "query{viewer{login url contributionsCollection{restrictedContributionsCount contributionCalendar{weeks{contributionDays{date contributionCount}}}}}}",
-                    account,
-                ),
             );
-            if (seen.has(viewer.login.toLowerCase())) continue;
-            const contribution = contributionSchema.parse(
-                viewer.contributionsCollection,
-            );
-            seen.add(viewer.login.toLowerCase());
-            sources.push({
-                login: viewer.login,
-                url: viewer.url,
-                restricted: contribution.restrictedContributionsCount,
-                days: contribution.contributionCalendar.weeks
-                    .flatMap((week) => week.contributionDays)
-                    .map((day) => ({
-                        date: day.date,
-                        count: day.contributionCount,
-                    })),
-            });
-        } catch (error) {
-            errors.push(
-                "GitHub account activity: " +
-                    (error instanceof Error ? error.message : String(error)),
-            );
+            if (result.incomplete_results)
+                errors.push("GitHub returned incomplete PR search results.");
+            for (const item of result.items) {
+                const timestamp = Date.parse(item.created_at);
+                if (!Number.isFinite(timestamp))
+                    throw new Error("GitHub returned an invalid PR date.");
+                const date = new Date(timestamp).toISOString().slice(0, 10);
+                const count = counts.get(date);
+                if (count !== undefined) counts.set(date, count + 1);
+            }
+            if (result.items.length < perPage) break;
+            if (page === maximumPages && result.total_count > page * perPage)
+                errors.push(
+                    `GitHub search returned only the newest ${String(page * perPage)} of ${String(result.total_count)} PRs.`,
+                );
         }
-    }
-    if (!sources.length)
-        throw new Error(
-            errors.join("\n") ||
-                "No GitHub contribution calendars were returned.",
-        );
-    return {
-        scope: "account" as const,
-        sources,
-        errors,
-        observedAt: new Date().toISOString(),
+        return {
+            scope: "account" as const,
+            sources: [
+                {
+                    login: me.login,
+                    url:
+                        me.html_url ??
+                        me.profile_url ??
+                        `https://github.com/${encodeURIComponent(me.login)}`,
+                    days: dates.map((date) => ({
+                        date,
+                        count: counts.get(date) ?? 0,
+                    })),
+                },
+            ],
+            errors,
+            observedAt: new Date().toISOString(),
+        };
     };
-}

@@ -7,7 +7,6 @@ import {
     adoIdentityKey,
     createAdoActivityCache,
     createAdoActivityReader,
-    type AzurePage,
 } from "./ado-activity.mjs";
 import { adoActivitySchema } from "./calendar.mjs";
 
@@ -17,93 +16,56 @@ const config = {
     ],
 };
 const now = new Date("2026-12-08T12:00:00Z");
-const own = { id: "self" };
-const other = { id: "other" };
-const pr = (id: number) => ({
+const own = { uniqueName: "self@example.test", displayName: "Self" };
+const other = { uniqueName: "other@example.test", displayName: "Other" };
+const pr = (id: number, creationDate = "2025-12-07T01:00:00Z") => ({
     pullRequestId: id,
-    creationDate: "2025-12-07T01:00:00Z",
+    creationDate,
     createdBy: id === 101 ? own : other,
 });
-const comment = (id: number, author = own) => ({
+const comment = (id: number, author: unknown = own) => ({
     id,
     author,
     content: "Synthetic comment",
     publishedDate: "2025-12-07T02:00:00Z",
 });
-const response = (path: string): AzurePage => {
-    const url = new URL(path, "https://example.test");
-    const query = url.searchParams;
-    if (url.pathname.endsWith("/connectionData"))
-        return { data: { authenticatedUser: own } };
-    if (url.pathname.endsWith("/repositories/repo"))
-        return { data: { id: "repo-id" } };
-    if (url.pathname.endsWith("/pullRequests")) {
-        expect(query.get("searchCriteria.status")).toBe("all");
-        expect(query.get("searchCriteria.minTime")).toBe(
-            "2025-12-07T00:00:00Z",
-        );
-        if (query.get("searchCriteria.reviewerId") === "self")
-            return { data: { value: [pr(1)] } };
-        expect(query.get("searchCriteria.creatorId")).toBe("self");
-        return {
-            data: {
-                value:
-                    query.get("$skip") === "0"
-                        ? Array.from({ length: 100 }, (_, index) =>
-                              pr(index + 1),
-                          )
-                        : [pr(101)],
-            },
-        };
+const response = (tool: string, args: Record<string, unknown>): unknown => {
+    expect(args.orgName).toBe("synthetic");
+    if (tool === "repo_repository") return { id: "repo-id" };
+    if (tool === "repo_pull_request" && args.top === 1) return [pr(101)];
+    if (tool === "repo_pull_request") {
+        expect(args).toMatchObject({
+            action: "list",
+            status: "All",
+            repositoryId: "repo-id",
+        });
+        if (args.iAmReviewer) return [pr(1), pr(500, "2025-01-01T00:00:00Z")];
+        expect(args.createdByMe).toBe(true);
+        return args.skip === 0
+            ? Array.from({ length: 100 }, (_, index) => pr(index + 1))
+            : [pr(101)];
     }
-    if (url.pathname.endsWith("/threads"))
-        return {
-            data: {
-                value: [
-                    {
-                        id: 1,
-                        comments: [
-                            comment(1),
-                            comment(2, other),
-                            { ...comment(3), commentType: 3 },
-                            { ...comment(4), isDeleted: true },
-                        ],
-                    },
+    if (tool === "repo_pull_request_thread") {
+        expect(args.pullRequestId).not.toBe(500);
+        return [
+            {
+                id: 1,
+                comments: [
+                    comment(1),
+                    comment(2, other),
+                    comment(5, `Self <${own.uniqueName.toUpperCase()}>`),
+                    { ...comment(3), commentType: "system" },
+                    { ...comment(4), isDeleted: true },
                 ],
             },
-        };
-    if (url.pathname.endsWith("/builds")) {
-        expect(query.get("requestedFor")).toBe("self");
-        expect(query.get("minTime")).toBe("2025-12-07T00:00:00Z");
-        expect(query.get("queryOrder")).toBe("queueTimeAscending");
-        expect(query.has("repositoryId")).toBe(false);
-        const build = {
-            id: 1,
-            queueTime: "2025-12-07T03:00:00Z",
-            requestedFor: own,
-            repository: { id: "repo-id" },
-        };
-        return query.has("continuationToken")
-            ? {
-                  data: {
-                      value: [
-                          { ...build, id: 2 },
-                          {
-                              ...build,
-                              id: 3,
-                              repository: { id: "different-repo" },
-                          },
-                      ],
-                  },
-              }
-            : { data: { value: [build] }, continuationToken: "page 2" };
+        ];
     }
-    throw new Error("Unexpected synthetic request: " + path);
+    throw new Error(`Unexpected synthetic request: ${tool}`);
 };
-const read = (_organization: string, path: string) =>
-    Promise.resolve(response(path));
+const read = (tool: string, args: Record<string, unknown>) =>
+    Promise.resolve(response(tool, args));
 
-test("reads own activity across the full displayed year, including paginated created and reviewed PRs, builds and comments on others' PRs", async () => {
+test("reads own PR and comment activity through the MCP across the displayed year", async () => {
     const activity = await createAdoActivityReader(read)(
         {
             projects: [
@@ -121,37 +83,32 @@ test("reads own activity across the full displayed year, including paginated cre
     expect(activity.errors).toEqual([]);
     expect(activity.start).toBe("2025-12-07");
     expect(activity.end).toBe("2026-12-08");
-    expect(activity.days[0].count).toBe(104);
+    expect(activity.days[0].count).toBe(203);
     expect(
         activity.days[0].events.filter((event) => event.kind === "PR opened"),
     ).toHaveLength(1);
     expect(
         activity.days[0].events.filter((event) => event.kind === "Comment"),
-    ).toHaveLength(101);
+    ).toHaveLength(202);
     expect(activity.days.at(-1)?.count).toBe(0);
     expect(adoActivitySchema.parse(activity)).toEqual(activity);
 });
 
-test.each(["comment", "continuation", "offset"])(
+test.each(["comment", "identity"])(
     "failed %s coverage leaves unknown totals, not zeroes",
     async (failure) => {
-        const activity = await createAdoActivityReader(
-            async (organization, path) => {
-                if (failure === "offset" && path.includes("/pullRequests?"))
-                    return response(path.replace(/\$skip=\d+/, "$skip=0"));
-                if (failure === "comment" && path.includes("/1/threads"))
-                    throw new Error("Synthetic access failure");
-                if (failure === "continuation" && path.includes("/builds"))
-                    return {
-                        data: { value: [] },
-                        continuationToken: "repeated",
-                    };
-                return read(organization, path);
-            },
-        )(config, now);
+        const activity = await createAdoActivityReader((tool, args) => {
+            if (failure === "comment" && tool === "repo_pull_request_thread")
+                return Promise.reject(new Error("Synthetic access failure"));
+            if (failure === "identity" && args.top === 1)
+                return Promise.resolve([]);
+            return read(tool, args);
+        })(config, now);
         expect(activity.partial).toBe(true);
         expect(activity.errors.join(" ")).toContain(
-            failure === "comment" ? "Synthetic access failure" : "repeated",
+            failure === "comment"
+                ? "Synthetic access failure"
+                : "does not expose the signed-in user",
         );
         expect(activity.days.every((day) => day.count === null)).toBe(true);
     },

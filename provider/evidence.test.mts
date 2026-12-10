@@ -1,9 +1,9 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "vitest";
 import assert from "node:assert/strict";
 import {
     classify,
     commentAuthors,
-    missingCommentAvatarReferences,
     evidenceDetails,
     reviewParticipants,
 } from "./evidence.mjs";
@@ -201,23 +201,23 @@ test("non-UI work and missing policies are not inferred green", () => {
     assert.equal(result.autocomplete.text, "On");
 });
 
-test("comment avatars use returned identity metadata and counts exclude inactive content", () => {
-    const metadata = {
-        reviewers: [
-            {
-                displayName: "Reviewer",
-                uniqueName: "r@example.test",
-                imageUrl: "https://dev.azure.com/example/avatar",
-            },
-        ],
-    };
+test("comment authors count active content and pass through MCP avatar links", () => {
+    const avatar = "https://dev.azure.com/example/avatar";
     const comments = [
         {
-            author: { displayName: "Reviewer", uniqueName: "r@example.test" },
+            author: {
+                displayName: "Reviewer",
+                uniqueName: "r@example.test",
+                imageUrl: avatar,
+            },
             content: "One",
         },
         {
-            author: { displayName: "Reviewer", uniqueName: "R@example.test" },
+            author: {
+                displayName: "Reviewer",
+                uniqueName: "R@example.test",
+                _links: { avatar: { href: avatar } },
+            },
             content: "Two",
         },
         {
@@ -227,7 +227,7 @@ test("comment avatars use returned identity metadata and counts exclude inactive
         },
     ];
     assert.deepEqual(
-        commentAuthors(metadata, [
+        commentAuthors({}, [
             { status: "Active", comments },
             { status: "Fixed", comments },
         ]),
@@ -235,14 +235,15 @@ test("comment avatars use returned identity metadata and counts exclude inactive
             {
                 name: "Reviewer",
                 count: 2,
-                avatarUrl: "https://dev.azure.com/example/avatar",
+                avatarUrl: avatar,
+                avatarFallbackUrl: `https://www.gravatar.com/avatar/${createHash("sha256").update("r@example.test").digest("hex")}?d=404&s=80`,
             },
         ],
     );
-    assert.equal(commentAuthors(metadata, null), null);
+    assert.equal(commentAuthors({}, null), null);
 });
 
-test("reviewer portraits only represent recorded non-owner votes", () => {
+test("reviewer portraits only represent recorded non-owner votes and keep only Azure DevOps avatar links", () => {
     const participants = reviewParticipants({
         createdBy: { id: "owner" },
         reviewers: [
@@ -254,228 +255,21 @@ test("reviewer portraits only represent recorded non-owner votes", () => {
                 displayName: "Reviewer",
                 imageUrl: "https://dev.azure.com/avatar",
             },
-            { id: "group", vote: -5, displayName: "Team", isContainer: true },
+            {
+                id: "group",
+                vote: -5,
+                displayName: "Team",
+                isContainer: true,
+                imageUrl: "https://www.gravatar.com/avatar/1",
+            },
         ],
     });
     assert.equal(participants.length, 2);
     assert.equal(participants[0].verdict, "Approved");
     assert.equal(participants[0].avatarUrl, "https://dev.azure.com/avatar");
+    assert.equal(participants[1].avatarUrl, null);
+    assert.equal(participants[1].avatarFallbackUrl, null);
     assert.equal(participants[1].isGroup, true);
-});
-
-test("comment and reviewer portraits retain linked Azure DevOps avatar metadata", () => {
-    const avatar =
-        "https://dev.azure.com/example/_apis/GraphProfile/MemberAvatars/synthetic";
-    const reviewer = {
-        id: "reviewer",
-        displayName: "Synthetic reviewer",
-        vote: 10,
-        _links: { avatar: { href: avatar } },
-    };
-    const metadata = { reviewers: [reviewer] };
-    const comments = [
-        {
-            author: { id: "reviewer", displayName: reviewer.displayName },
-            content: "One",
-        },
-        {
-            author: {
-                id: "other",
-                displayName: "Synthetic author",
-                _links: reviewer._links,
-            },
-            content: "Two",
-        },
-    ];
-    assert.deepEqual(
-        commentAuthors(metadata, [{ status: "Active", comments }])?.map(
-            (author) => author.avatarUrl,
-        ),
-        [avatar, avatar],
-    );
-    assert.equal(reviewParticipants(metadata)[0].avatarUrl, avatar);
-    assert.equal(
-        evidenceDetails(
-            metadata,
-            [],
-            null,
-            { organization: "o", project: "p", repository: "r" },
-            url,
-        ).reviewers[0].avatarUrl,
-        avatar,
-    );
-    assert.equal(
-        reviewParticipants({
-            reviewers: [{ ...reviewer, imageUrl: avatar + "?direct" }],
-        })[0].avatarUrl,
-        avatar + "?direct",
-    );
-    expect(() =>
-        commentAuthors({}, [
-            {
-                status: "Active",
-                comments: [
-                    {
-                        content: "One",
-                        author: { _links: { avatar: { href: 42 } } },
-                    },
-                ],
-            },
-        ]),
-    ).toThrow();
-});
-
-test("later comment metadata fills a missing author portrait without losing counts", () => {
-    const author = { id: "reviewer", displayName: "Synthetic reviewer" };
-    const avatar = "https://dev.azure.com/example/avatar";
-    assert.deepEqual(
-        commentAuthors({}, [
-            {
-                status: "Active",
-                comments: [
-                    { author, content: "One" },
-                    {
-                        author: {
-                            ...author,
-                            _links: { avatar: { href: avatar } },
-                        },
-                        content: "Two",
-                    },
-                ],
-            },
-        ]),
-        [{ name: author.displayName, count: 2, avatarUrl: avatar }],
-    );
-});
-
-test("trimmed connector authors receive photo metadata only from matching thread and comment IDs", () => {
-    const avatar = "https://dev.azure.com/example/avatar/one";
-    const existing = "https://dev.azure.com/example/avatar/existing";
-    const authors = commentAuthors(
-        {
-            createdBy: {
-                displayName: "Existing author",
-                imageUrl: existing,
-            },
-        },
-        [
-            {
-                id: 1,
-                status: "Active",
-                comments: [
-                    {
-                        id: 1,
-                        author: {
-                            displayName: "Synthetic author",
-                            uniqueName: "synthetic-author",
-                        },
-                        content: "One",
-                    },
-                    {
-                        id: 2,
-                        author: {
-                            displayName: "Synthetic author",
-                            uniqueName: "synthetic-author",
-                        },
-                        content: "Two",
-                    },
-                    {
-                        id: 3,
-                        author: {
-                            displayName: "Existing author",
-                        },
-                        content: "Three",
-                    },
-                ],
-            },
-            {
-                id: 2,
-                status: "Active",
-                comments: [
-                    {
-                        id: 1,
-                        author: { displayName: "Unmatched author" },
-                        content: "Four",
-                    },
-                ],
-            },
-        ],
-        [
-            {
-                id: 1,
-                comments: [
-                    {
-                        id: 2,
-                        author: { _links: { avatar: { href: avatar } } },
-                    },
-                    { id: 3, author: { imageUrl: avatar } },
-                ],
-            },
-            {
-                id: 3,
-                comments: [{ id: 1, author: { imageUrl: avatar } }],
-            },
-        ],
-    );
-    assert.deepEqual(authors, [
-        { name: "Synthetic author", count: 2, avatarUrl: avatar },
-        { name: "Existing author", count: 1, avatarUrl: existing },
-        { name: "Unmatched author", count: 1, avatarUrl: null },
-    ]);
-    expect(() => commentAuthors({}, [], [{ comments: "invalid" }])).toThrow();
-});
-
-test("targeted avatar references include one identifiable comment per missing author", () => {
-    const author = { displayName: "Shared name", uniqueName: "first" };
-    const other = { displayName: author.displayName, uniqueName: "second" };
-    const known = {
-        id: "known",
-        displayName: "Known",
-        imageUrl: "https://dev.azure.com/example/avatar",
-    };
-    assert.deepEqual(
-        missingCommentAvatarReferences({ reviewers: [known] }, [
-            {
-                id: 7,
-                status: "Active",
-                comments: [
-                    { author, content: "Comment without an ID" },
-                    { id: 2, author, content: "Representative" },
-                    { id: 3, author, content: "Same author" },
-                    { id: 4, author: other, content: "Distinct author" },
-                    {
-                        id: 5,
-                        author: {
-                            id: known.id,
-                            displayName: known.displayName,
-                        },
-                        content: "Existing portrait",
-                    },
-                    {
-                        id: 6,
-                        author: { displayName: "Deleted" },
-                        content: "Deleted",
-                        isDeleted: true,
-                    },
-                    {
-                        id: 7,
-                        author: { displayName: "System" },
-                        content: "System",
-                        commentType: "System",
-                    },
-                ],
-            },
-            {
-                id: 8,
-                status: "Closed",
-                comments: [{ id: 1, author: other, content: "Inactive" }],
-            },
-        ]),
-        [
-            { threadId: "7", commentId: "2" },
-            { threadId: "7", commentId: "4" },
-        ],
-    );
 });
 
 test("reviewer details are summarized without raw votes or long group names", () => {

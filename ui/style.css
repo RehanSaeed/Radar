@@ -23,6 +23,12 @@
   --github-action-background: #1f883d;
   --github-action-hover: #1a7f37;
   --github-action-text: #fff;
+  --avatar-tone-0: var(--true-color-blue, #0969da);
+  --avatar-tone-1: var(--true-color-purple, #8250df);
+  --avatar-tone-2: var(--true-color-pink, #bf3989);
+  --avatar-tone-3: var(--true-color-orange, #bc4c00);
+  --avatar-tone-4: var(--true-color-teal, #1b7c83);
+  --avatar-tone-5: var(--true-color-gray, #6e7781);
 }
 @media (prefers-color-scheme: dark) {
   :root {

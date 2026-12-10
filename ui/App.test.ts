@@ -8,13 +8,7 @@ import "./test/component-test-setup";
 
 const mockResponse = (path: string, data: unknown) =>
   new Response(
-    JSON.stringify(
-      path === "/expansion"
-        ? { chats: [], projects: [] }
-        : path === "/identity"
-          ? { state: "disabled", message: "Synthetic registration pending." }
-          : data,
-    ),
+    JSON.stringify(path === "/expansion" ? { chats: [], projects: [] } : data),
   );
 
 it("keeps Contributions active at the page end when the preceding section intersects", async () => {

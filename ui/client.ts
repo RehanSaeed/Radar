@@ -4,7 +4,6 @@ import {
   avatarSchema,
   fetchedAvatarSchema,
   invalidationSchema,
-  browserAvatarSchema,
 } from "./schemas";
 export const errorMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
@@ -97,29 +96,7 @@ export const createAvatarLoader = (read = request, decode = decodeAvatar) => {
           await read(path, invalidationSchema, "DELETE");
         }
       }
-      let fetched: {
-        image: string;
-      };
-      try {
-        fetched = await read(path, fetchedAvatarSchema);
-      } catch (error) {
-        if (
-          !/Azure CLI|sign.in|signed.in image connection|credentials/i.test(
-            errorMessage(error),
-          )
-        )
-          throw error;
-        await read(path + "&browser=true", browserAvatarSchema, "POST");
-        try {
-          return await decode(source);
-        } catch (browserError) {
-          throw Error(
-            errorMessage(error) +
-              " Browser photo also unavailable: " +
-              errorMessage(browserError),
-          );
-        }
-      }
+      const fetched = await read(path, fetchedAvatarSchema);
       try {
         return await decode(fetched.image);
       } catch {
@@ -145,6 +122,39 @@ export const createAvatarLoader = (read = request, decode = decodeAvatar) => {
   };
   return load;
 };
+/** Only GitHub portraits are public; Azure DevOps photos require authenticated REST. */
+export const loadableAvatar = (source?: string | null): source is string => {
+  if (!source) return false;
+  try {
+    const url = new URL(source);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "avatars.githubusercontent.com"
+    );
+  } catch {
+    return false;
+  }
+};
+/**
+ * Azure DevOps avatar links from MCP payloads and Gravatar hash links are
+ * shown directly by the browser as a best effort; Radar never fetches them.
+ */
+export const directAvatar = (source?: string | null): source is string => {
+  if (!source) return false;
+  try {
+    const url = new URL(source);
+    return (
+      url.protocol === "https:" &&
+      (url.hostname === "dev.azure.com" ||
+        url.hostname === "www.gravatar.com" ||
+        url.hostname.endsWith(".visualstudio.com"))
+    );
+  } catch {
+    return false;
+  }
+};
+/** Direct avatar links that failed to load fall back to initials until reload. */
+export const directAvatarFailures = new Set<string>();
 export const avatarImage = createAvatarLoader();
 export const avatarFailures = reactive(new Map<string, string>());
 export const avatarRetry = ref(0);

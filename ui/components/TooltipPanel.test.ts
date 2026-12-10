@@ -67,12 +67,12 @@ it("groups reviewer evidence by requirement without changing statuses or counts"
   ]);
   const lists = panel.findAll(".evidence-tooltip__people");
   expect(lists[0].findAll("li").map((item) => item.text())).toEqual([
-    "Required approvedRequired · Approved",
-    "Required pendingRequired · Pending",
+    "RARequired approvedRequired · Approved",
+    "RPRequired pendingRequired · Pending",
   ]);
   expect(lists[1].findAll("li").map((item) => item.text())).toEqual([
-    "Optional pendingOptional · Pending",
-    "Optional approvedOptional · Approved",
+    "OPOptional pendingOptional · Pending",
+    "OAOptional approvedOptional · Approved",
   ]);
   expect(evidence.tip.fields).toContainEqual(["Assigned", 4]);
   expect(evidence.tip.fields).toContainEqual(["Required", 2]);

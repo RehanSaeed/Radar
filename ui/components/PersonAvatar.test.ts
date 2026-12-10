@@ -20,7 +20,7 @@ it("avatar warnings clear after failed sources subsequently load", async () => {
     props: {
       person: {
         name: "Synthetic reviewer",
-        avatarUrl: "https://dev.azure.com/example/avatar",
+        avatarUrl: "https://avatars.githubusercontent.com/example/avatar",
       },
     },
   });
@@ -33,7 +33,8 @@ it("avatar warnings clear after failed sources subsequently load", async () => {
 });
 
 it("clears a broken rendered avatar from both caches and recovers on refresh", async () => {
-  const source = "https://dev.azure.com/example/broken-render-avatar";
+  const source =
+    "https://avatars.githubusercontent.com/example/broken-render-avatar";
   const fetcher = vi.fn((_path: string, options: RequestInit) =>
     Promise.resolve(
       new Response(
@@ -84,16 +85,48 @@ it("keeps successfully loaded portraits when another avatar needs a retry", asyn
     props: {
       person: {
         name: "Synthetic reviewer",
-        avatarUrl: "https://dev.azure.com/example/healthy-avatar",
+        avatarUrl:
+          "https://avatars.githubusercontent.com/example/healthy-avatar",
       },
     },
   });
   await flushPromises();
   const image = avatar.get("img").element;
   const count = fetcher.mock.calls.length;
-  avatarFailures.set("https://dev.azure.com/example/other", "Unavailable");
+  avatarFailures.set(
+    "https://avatars.githubusercontent.com/example/other",
+    "Unavailable",
+  );
   retryFailedAvatars();
   await flushPromises();
   expect(fetcher.mock.calls).toHaveLength(count);
   expect(avatar.get("img").element).toBe(image);
+});
+
+it("tries the MCP avatar, then Gravatar, then shows deterministic initials", async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  const primary = "https://dev.azure.com/example/fallback-order-avatar";
+  const gravatar = "https://www.gravatar.com/avatar/fallback-order?d=404&s=80";
+  const avatar = mount(PersonAvatar, {
+    props: {
+      person: {
+        name: "Synthetic Fallback Reviewer",
+        avatarUrl: primary,
+        avatarFallbackUrl: gravatar,
+      },
+    },
+  });
+  await flushPromises();
+  expect(avatar.get("img").attributes("src")).toBe(primary);
+  await avatar.get("img").trigger("error");
+  await flushPromises();
+  expect(avatar.get("img").attributes("src")).toBe(gravatar);
+  await avatar.get("img").trigger("error");
+  await flushPromises();
+  expect(avatar.find("img").exists()).toBe(false);
+  expect(avatar.get(".person-avatar__initials").text()).toBe("SR");
+  expect(avatar.classes().some((name) => /--tone-\d$/.test(name))).toBe(true);
+  expect(avatar.attributes("title")).toBe("Synthetic Fallback Reviewer");
+  expect(fetcher).not.toHaveBeenCalled();
 });

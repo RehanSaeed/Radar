@@ -4,6 +4,7 @@ import {
     reviewApprovalColor,
     reviewApprovalText,
 } from "./pr-status.mjs";
+import { adoAvatar } from "./ado-user.mjs";
 
 const text = z.nullish(z.string());
 const flag = z.nullish(z.boolean());
@@ -47,19 +48,6 @@ const threadSchema = z.looseObject({
     status: text,
     comments: z.nullish(z.array(commentSchema)),
 });
-const avatarThreadsSchema = z.array(
-    z.object({
-        id: identifier,
-        comments: z.nullish(
-            z.array(
-                z.object({
-                    id: identifier,
-                    author: z.nullish(identitySchema),
-                }),
-            ),
-        ),
-    }),
-);
 const buildSchema = z.looseObject({
     id: identifier,
     definitionId: identifier,
@@ -82,9 +70,6 @@ const scopeSchema = z.looseObject({
 });
 const optionsSchema = z.looseObject({ ui: z.optional(z.boolean()) });
 type Build = z.infer<typeof buildSchema>;
-const identityAvatar = (
-    identity: z.infer<typeof identitySchema> | null | undefined,
-) => identity?.imageUrl || identity?._links?.avatar?.href || null;
 type Color = "gray" | "green" | "amber" | "red";
 type Check = {
     color: Color;
@@ -107,39 +92,18 @@ export function light(
     return { color, text, detail, ...(url ? { url } : {}) };
 }
 
-export type CommentAvatarReference = {
-    /** Thread containing the representative comment for an author. */
-    threadId: string;
-    /** Comment identifier within that thread. */
-    commentId: string;
-};
-
-function collectCommentAuthors(
-    prInput: unknown,
-    threadInput: unknown,
-    avatarInput: unknown = [],
-) {
+/** Azure DevOps avatars are best-effort links from MCP identity payloads. */
+export function commentAuthors(prInput: unknown, threadInput: unknown) {
     if (!threadInput) return null;
-    const pr = z.parse(prSchema, prInput);
+    z.parse(prSchema, prInput);
     const threads = z.parse(z.array(threadSchema), threadInput);
-    const avatars = new Map<string, z.infer<typeof identitySchema>>();
-    for (const thread of z.parse(avatarThreadsSchema, avatarInput))
-        for (const comment of thread.comments || [])
-            if (thread.id != null && comment.id != null && comment.author)
-                avatars.set(
-                    JSON.stringify([String(thread.id), String(comment.id)]),
-                    comment.author,
-                );
-    const identities = [...(pr.reviewers || []), pr.createdBy].filter(
-        (identity) => identity != null,
-    );
     const authors = new Map<
         string,
         {
             name: string;
             count: number;
             avatarUrl: string | null;
-            reference: CommentAvatarReference | null;
+            avatarFallbackUrl: string | null;
         }
     >();
     for (const thread of threads) {
@@ -154,81 +118,18 @@ function collectCommentAuthors(
             const author = comment.author || {};
             const name = author.displayName || "Unknown author";
             const key = author.id || author.uniqueName?.toLowerCase() || name;
-            const identity = identities.find(
-                (item) =>
-                    (author.id && item.id === author.id) ||
-                    (author.uniqueName &&
-                        item.uniqueName?.toLowerCase() ===
-                            author.uniqueName.toLowerCase()) ||
-                    item.displayName === name,
-            );
-            const avatar =
-                identityAvatar(author) ||
-                identityAvatar(identity) ||
-                identityAvatar(
-                    avatars.get(
-                        JSON.stringify([String(thread.id), String(comment.id)]),
-                    ),
-                );
-            if (!authors.has(key)) {
-                authors.set(key, {
-                    name,
-                    count: 0,
-                    avatarUrl: avatar,
-                    reference: null,
-                });
-            }
-            const entry = authors.get(key);
-            if (!entry) throw new Error("Unable to record comment author.");
-            entry.avatarUrl ||= avatar;
-            if (!entry.reference && thread.id != null && comment.id != null)
-                entry.reference = {
-                    threadId: String(thread.id),
-                    commentId: String(comment.id),
-                };
+            const entry = authors.get(key) ?? {
+                name,
+                count: 0,
+                ...adoAvatar(author),
+            };
             entry.count++;
+            authors.set(key, entry);
         }
     }
     return [...authors.values()].sort(
         (a, b) => b.count - a.count || a.name.localeCompare(b.name),
     );
-}
-
-export function commentAuthors(
-    prInput: unknown,
-    threadInput: unknown,
-    avatarInput: unknown = [],
-) {
-    return (
-        collectCommentAuthors(prInput, threadInput, avatarInput)?.map(
-            ({ name, count, avatarUrl }) => ({ name, count, avatarUrl }),
-        ) || null
-    );
-}
-
-export function missingCommentAvatarReferences(
-    prInput: unknown,
-    threadInput: unknown,
-) {
-    return (collectCommentAuthors(prInput, threadInput) || []).flatMap(
-        ({ avatarUrl, reference }) =>
-            !avatarUrl && reference ? [reference] : [],
-    );
-}
-
-export function commentAvatarThread(
-    reference: CommentAvatarReference,
-    input: unknown,
-) {
-    const comment = z.parse(commentSchema, input);
-    if (comment.id == null || String(comment.id) !== reference.commentId)
-        throw new Error(
-            "Comment photo metadata returned an unexpected comment.",
-        );
-    return {
-        id: reference.threadId,
-        comments: [{ id: comment.id, author: comment.author }],
-    };
 }
 
 export function reviewParticipants(prInput: unknown) {
@@ -243,7 +144,7 @@ export function reviewParticipants(prInput: unknown) {
         )
         .map((item) => ({
             name: item.displayName || "Unnamed reviewer",
-            avatarUrl: identityAvatar(item),
+            ...adoAvatar(item),
             isGroup: !!item.isContainer,
             color:
                 (item.vote ?? 0) >= 5
@@ -553,7 +454,7 @@ export function evidenceDetails(
             .filter((item) => item.id !== pr.createdBy?.id)
             .map((item) => ({
                 name: item.displayName || "Unnamed reviewer",
-                avatarUrl: identityAvatar(item),
+                ...adoAvatar(item),
                 isGroup: !!item.isContainer,
                 required: !!item.isRequired,
                 vote:

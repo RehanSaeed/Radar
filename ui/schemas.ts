@@ -46,6 +46,7 @@ export const scopeSchema = z.object({
 export const personSchema = z.object({
   name: z.string(),
   avatarUrl: z.string().nullish(),
+  avatarFallbackUrl: z.string().nullish(),
   color: colorSchema.optional(),
   required: z.boolean().optional(),
   verdict: z.string().optional(),
@@ -97,12 +98,6 @@ export const rowSchema = z.object({
       reviewers: z.array(personSchema).optional(),
       /** Whether GitHub returned the outstanding user-reviewer list. */
       reviewRequestsKnown: z.boolean().optional(),
-      /** Whether blocking Azure DevOps policies passed for this revision. */
-      requiredPoliciesPassed: z.boolean().optional(),
-      /** Time the blocking-policy result was verified for this revision. */
-      requiredPoliciesObservedAt: z.string().optional(),
-      /** Source revision associated with the blocking-policy result. */
-      requiredPoliciesHead: z.string().optional(),
       events: z.array(eventSchema).optional(),
       activityPartial: z.boolean().optional(),
       threads: z.object({ active: z.number(), other: z.number() }).nullish(),
@@ -123,6 +118,7 @@ export const workItemSchema = z.object({
   scope: scopeSchema.optional(),
   assignedTo: z.string().optional(),
   assignedAvatar: z.string().nullish(),
+  assignedFallbackAvatar: z.string().nullish(),
   originalEstimate: z.number().nonnegative().nullish(),
   remainingWork: z.number().nonnegative().nullish(),
   completedWork: z.number().nonnegative().nullish(),
@@ -183,7 +179,6 @@ export const activitySchema = z.object({
 export const avatarSchema = z.object({ image: z.string().nullable() });
 export const fetchedAvatarSchema = z.object({ image: z.string() });
 export const invalidationSchema = z.object({ invalidated: z.literal(true) });
-export const browserAvatarSchema = z.object({ permitted: z.literal(true) });
 export const preferencesSchema = z.object({ autoRefreshEnabled: z.boolean() });
 export const autocompleteSchema = z.object({
   enabled: z.boolean(),

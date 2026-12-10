@@ -11,14 +11,7 @@ import {
 } from "../provider/github-review.mjs";
 import { prepareSummaryRequest } from "../provider/summaries.mjs";
 import { errorMessage, request } from "./client";
-import type {
-  Chat,
-  Column,
-  FixKind,
-  Row,
-  Snapshot,
-  WorkItem,
-} from "./contracts";
+import type { Chat, FixKind, Row, Snapshot, WorkItem } from "./contracts";
 import { completionReason } from "./presentation";
 import { githubMergeMethodSchema } from "./github-pr-schema";
 import { hideTooltip } from "./tooltip";
@@ -274,21 +267,17 @@ export const createActions = (
         },
       });
     },
-    async complete(
-      row: Row,
-      button: HTMLButtonElement,
-      definitions?: Column[],
-    ) {
+    async complete(row: Row, button: HTMLButtonElement) {
       if (actions.busy || actions.dialog) return;
-      const reason = completionReason(row, definitions);
+      const reason = completionReason(row);
       if (reason) {
         actions.error = reason;
         return;
       }
       actions.busy = true;
       try {
-        const github = row.scope?.provider === "github";
-        const path = github ? "/github-merge" : "/completion";
+        // Azure DevOps rows are rejected above: its MCP cannot guard completion.
+        const path = "/github-merge";
         const plan = await request(
           path + "/prepare",
           completionPlanSchema,
@@ -298,18 +287,12 @@ export const createActions = (
         actions.busy = false;
         open({
           kind: "completion",
-          provider: github ? "github" : "azure-devops",
-          mergeMethod: github
-            ? githubMergeMethodSchema.parse(plan.strategy)
-            : undefined,
-          title: `${github ? "Merge pull request" : "Complete PR"} #${String(plan.id)}?`,
-          description: github
-            ? `${plan.organization}/${plan.repository}#${String(plan.id)} — ${plan.title}. Merge ${plan.source} into ${plan.target} at ${plan.head}, signed in to GitHub as ${plan.identity}. Review the merge method below. GitHub will enforce allowed merge methods, repository rules and required reviews/checks without bypass. Radar sends the expected head SHA with the merge request. The source branch will not be deleted; GitHub may close linked issues according to repository settings.`
-            : `${plan.organization} / ${plan.project} / ${plan.repository}: ${plan.title}. Complete ${plan.source} into ${plan.target} at ${plan.head} using merge strategy ${plan.strategy} and the separate Azure DevOps sign-in: ${plan.identity}. ` +
-              "Azure DevOps will enforce required policies without bypass. The source branch and linked work items will not be changed. " +
-              "Radar sends the reviewed commit to Azure DevOps, but stale-head enforcement has not been independently verified. The selected identity may silently renew its sign-in cache.",
+          provider: "github",
+          mergeMethod: githubMergeMethodSchema.parse(plan.strategy),
+          title: `Merge pull request #${String(plan.id)}?`,
+          description: `${plan.organization}/${plan.repository}#${String(plan.id)} — ${plan.title}. Merge ${plan.source} into ${plan.target} at ${plan.head}, signed in to GitHub as ${plan.identity}. Review the merge method below. GitHub will enforce allowed merge methods, repository rules and required reviews/checks without bypass. Radar sends the expected head SHA with the merge request. The source branch will not be deleted; GitHub may close linked issues according to repository settings.`,
           result: "",
-          confirmLabel: github ? "Merge pull request" : "Complete PR",
+          confirmLabel: "Merge pull request",
           finished: false,
           returnId: button.id,
           path: path + "/complete",

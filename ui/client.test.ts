@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createAvatarLoader, decodeAvatar, request } from "./client";
+import {
+  createAvatarLoader,
+  decodeAvatar,
+  loadableAvatar,
+  request,
+} from "./client";
 import { receiptSchema, snapshotSchema, activitySchema } from "./schemas";
 import { row, snapshot } from "./test/fixtures";
 afterEach(() => {
@@ -106,42 +111,28 @@ it("persistent cache hits decode without making a remote fetch", async () => {
   ).toContain("cached");
   expect(calls).toHaveLength(1);
 });
-it("failed server and browser avatar loads are retryable, not negative-cached", async () => {
+it("failed avatar loads are retryable, not negative-cached", async () => {
   let unavailable = true;
   avatarRequests((path) => {
     if (path.includes("cacheOnly=true")) return { image: null };
-    if (path.includes("browser=true")) return { permitted: true };
-    if (unavailable) throw Error("Sign-in required");
+    if (unavailable) throw Error("Avatar source unavailable");
     return { image: "data:image/png;base64,test" };
   });
-  const load = createAvatarLoader(request, (value) => {
-    if (value.startsWith("https:"))
-      return Promise.reject(Error("Browser image unavailable"));
-    return Promise.resolve(value);
-  });
-  await expect(load("https://dev.azure.com/example/avatar")).rejects.toThrow(
-    "Browser image unavailable",
-  );
-  unavailable = false;
-  expect(await load("https://dev.azure.com/example/avatar")).toContain(
-    "base64,test",
-  );
-});
-it("browser authentication is optional and cannot bypass a server cooldown", async () => {
-  let error = "Azure CLI sign-in is unavailable";
-  const calls = avatarRequests((path) => {
-    if (path.includes("cacheOnly=true")) return { image: null };
-    if (path.includes("browser=true")) return { permitted: true };
-    throw Error(error);
-  });
   const load = createAvatarLoader(request, (value) => Promise.resolve(value));
-  expect(await load("https://dev.azure.com/example/avatar")).toMatch(/^https:/);
-  expect(calls.at(-1)?.method).toBe("POST");
-  error = "Azure DevOps requested a cooldown. Retry after 300 seconds.";
-  await expect(
-    load("https://dev.azure.com/example/avatar?next"),
-  ).rejects.toThrow("cooldown");
-  expect(calls.at(-1)?.path).not.toContain("browser=true");
+  const source = "https://avatars.githubusercontent.com/u/1";
+  await expect(load(source)).rejects.toThrow("Avatar source unavailable");
+  unavailable = false;
+  expect(await load(source)).toContain("base64,test");
+});
+it("only public GitHub portraits are loaded; Azure DevOps photos use initials", () => {
+  expect(loadableAvatar("https://avatars.githubusercontent.com/u/1")).toBe(
+    true,
+  );
+  expect(loadableAvatar("https://dev.azure.com/example/avatar")).toBe(false);
+  expect(loadableAvatar("http://avatars.githubusercontent.com/u/1")).toBe(
+    false,
+  );
+  expect(loadableAvatar(null)).toBe(false);
 });
 it("undecodable cached photos are invalidated before retrying and fetched failures are surfaced", async () => {
   const calls = avatarRequests((_, method) =>

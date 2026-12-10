@@ -38,20 +38,16 @@ collaboration and plugin installation. Do not bypass those policies.
 
 ### Installation dependencies
 
-| Dependency                                                                 | Needed for                                                                                   | If unavailable                                                                                                |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| A canvas-capable GitHub Copilot app and access to the public Radar package | Installing and opening Radar; the host supplies the Copilot SDK                              | Radar cannot be installed or opened.                                                                          |
-| `azure-devops` MCP server and an authorized Azure DevOps account           | Azure DevOps PRs, work items, builds, comments and supported PR actions                      | Azure DevOps data cannot refresh.                                                                             |
-| `github` MCP server and an authorized GitHub account                       | GitHub PRs, issues and supported PR actions                                                  | GitHub data cannot refresh.                                                                                   |
-| Azure CLI (`az`) and a separately signed-in Radar Azure CLI profile        | Azure DevOps policy verification, PR completion and authenticated avatar metadata and images | Policy evidence is unavailable and Complete stays hidden; some avatars may use the signed-in browser instead. |
-| GitHub CLI (`gh`) and an authorized GitHub account                         | Optional contribution calendars                                                              | Contribution calendars are unavailable.                                                                       |
-| Copilot host session-discovery and messaging capabilities                  | Automatic coordination groups and chat-based actions                                         | Those features are unavailable; explicitly configured Azure DevOps sources can still refresh.                 |
+| Dependency                                                                 | Needed for                                                              | If unavailable                                                                                |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| A canvas-capable GitHub Copilot app and access to the public Radar package | Installing and opening Radar; the host supplies the Copilot SDK         | Radar cannot be installed or opened.                                                          |
+| `azure-devops` MCP server and an authorized Azure DevOps account           | Azure DevOps PRs, work items, builds, comments and supported PR actions | Azure DevOps data cannot refresh.                                                             |
+| `github` MCP server and an authorized GitHub account                       | GitHub PRs, issues and supported PR actions                             | GitHub data cannot refresh.                                                                   |
+| Copilot host session-discovery and messaging capabilities                  | Automatic coordination groups and chat-based actions                    | Those features are unavailable; explicitly configured Azure DevOps sources can still refresh. |
 
-Install and connect MCP servers separately for the providers you use. Azure
-CLI is not installed or signed in by Radar. Its isolated profile is separate
-from both the Azure DevOps MCP account and the default Azure CLI profile.
-Radar currently provides no built-in sign-in flow for that isolated profile.
-Use Azure DevOps itself to review and complete PRs if the profile is unavailable.
+Install and connect MCP servers separately for the providers you use. Radar
+reads and writes provider data only through these MCP servers; it has no
+Microsoft sign-in, Azure CLI, GitHub CLI, PAT or direct REST path.
 Access remains subject to your organization's permissions and policies.
 
 ## First use
@@ -80,11 +76,8 @@ transferred between users or artifact workspaces.
 2. Ask Copilot to open the `radar` canvas with `dashboardId` set
    to `default`, discover your coordination groups, and configure the
    sources you want to monitor.
-3. Optional GitHub contribution history uses your own GitHub CLI accounts and
-   include accessible contributions across all organizations and repositories,
-   not only selected projects.
-   Microsoft sign-in for Azure DevOps policies, PR completion and portraits
-   uses the separate connection described below.
+3. GitHub contribution history uses the GitHub MCP account and counts PRs that
+   account opened (MCP has no contribution-calendar read).
 
 Contributions combines two independently selectable sources, both enabled on
 opening Radar. Azure DevOps counts Radar's signed-in Azure DevOps identity's PR
@@ -95,30 +88,23 @@ Dates use UTC and the existing rolling year, aligned to the preceding Sunday.
 Month panels wrap rather than making the year horizontally scrollable, preserving
 24 CSS pixel day controls.
 
-Azure DevOps history is read separately from PR readiness through the existing
-Radar Azure DevOps sign-in. Scanning every PR thread is infeasible in large
-repositories, so it reads PRs of any status that the signed-in user created or
-reviews, created since the calendar start, and counts their own comments there;
-the UI discloses this comment scope. PR lists use offset pagination; thread and
-build lists follow continuation headers. A per-dashboard sidecar caches successful
-history for one hour (partial reads for five minutes), invalidated when configured
-sources, the authenticated account, or the displayed date range change. Cached
-history is served only after confirming the current account, not from an unchecked
-dashboard snapshot. Concurrent requests share the same
-read. Unreadable records and non-advancing pagination produce
+Azure DevOps history is read through the Azure DevOps MCP. The signed-in
+identity is taken from the user's own PRs (the MCP has no current-user read).
+It reads PRs that user created or reviews since the calendar start and counts
+PR openings and their own non-system comments there; build events are omitted
+because the MCP cannot filter builds by requester. Unreadable records produce
 explicit incomplete-history notices and unknown totals, not zero contribution
-days. Previously recorded events remain available after a failed read.
-Counts describe available service records, not a complete measure of work:
-permissions, deleted records and Azure DevOps build retention can limit history.
+days. Counts describe available service records, not a complete measure of work.
 
 For configured Azure DevOps projects, Work Items shows current sprints for
-the teams of Radar's signed-in Azure DevOps identity. It uses the team calendar
-and holidays for the working-days headline (including today when it is a
-working day), and subtracts personal days off from the sprint capacity.
+the teams of Radar's Azure DevOps identity. It uses the team's working days
+for the working-days headline (including today when it is a working day), and
+subtracts personal days off from the sprint capacity. Team holidays are not
+exposed by the MCP, so they are not subtracted and the panel says so.
 The capacity bar compares the sprint's assigned remaining work with personal
 capacity for the remaining working days, including today in the local calendar.
-Elapsed days never contribute capacity; team holidays and personal days off are
-excluded. Capacity is recalculated on refresh. The `h` label assumes the team
+Elapsed days and personal days off never contribute capacity. Capacity is
+recalculated on refresh. The `h` label assumes the team
 estimates in hours.
 These are team-sprint totals, independent of Radar's conversation filters.
 Active conversation cards omit PRs last confirmed completed/merged or
@@ -132,89 +118,17 @@ cooldowns and visibility preferences. Unread/stale PRs whose last attempt is at
 least five minutes old take priority in the one-PR rotation; recent failed
 attempts return to the ordinary rotation so healthy PRs are not starved.
 
-### Microsoft sign-in
+### Provider actions and MCP gaps
 
-Radar's Microsoft connection uses one shared multi-tenant **public-client**
-registration (client ID `b050689c-ad00-4d7d-b81e-2a2f2ac10f19`), configured in
-`provider/identity-registration.mts` and enabled by default. Users do not need
-their own app registration. Until a user signs in, Azure DevOps policy reads,
-PR completion and portraits keep using the existing isolated Azure CLI profile.
-After sign-in, they use only the pinned Microsoft account and fail closed rather
-than falling back to the CLI. Signing out restores the CLI fallback. The
-registration is a mobile/desktop app with a `http://localhost/radar/oauth`
-redirect (with dynamic loopback ports) and delegated Azure DevOps
-`user_impersonation` permission. No client secret is used or accepted.
-Synthetic tests do not establish tenant consent, Conditional Access or
-publisher approval.
-
-The organizational authority supports Microsoft work/school accounts across
-tenants, not personal Microsoft accounts, sovereign clouds or on-premises Azure
-DevOps Server. Each organization can deny consent or require administrator
-approval; "multi-tenant" does not guarantee access for every user worldwide.
-The installed host SDK exposes Entra acquisition as a host callback, not as an
-extension-callable sign-in/token API. Radar must not call that callback as though
-it were an extension API or reuse the host's private credentials.
-
-**Sign in to Microsoft** checks OS-protected storage, then opens the validated
-`login.microsoftonline.com` authorization URL in the default system browser.
-Canvas webviews cannot reliably open windows, so the provider launches the
-platform opener directly without a shell. **Continue to Microsoft** remains as a
-fallback link, and a launch failure is reported in Radar. Sign-in can start
-while a refresh or PR update is running. Refreshes started before the identity
-changes are discarded instead of saved or served from cache, and PR completion
-rechecks the identity before writing. Sign out still waits for running
-refreshes and PR updates. Authorization-code + PKCE uses a
-five-minute, single-use, loopback-only callback with random state.
-The user explicitly selects an account. Renewal is silent and pinned to the
-same tenant and account; cancellation, denied consent and renewal failures
-never switch accounts or fall back to Azure CLI. Sign out clears Radar's
-encrypted token cache, not the operating system account or other apps.
-While signed out (including during a sign-in attempt), existing Azure CLI
-authentication continues to use the isolated `radar-dashboards/azure-auth`
-profile. The two profiles are never migrated or silently mixed. While signed in,
-CLI authentication is not used.
-
-MSAL's cache and selected identity are encrypted with AES-256-GCM in the local
-artifact workspace under `radar-dashboards/microsoft-identity`. A per-workspace
-encryption key is protected by Windows DPAPI CurrentUser, macOS Keychain, or
-Linux Secret Service (`secret-tool` must already be available and unlocked).
-OS helpers are invoked by the provider; users never run authentication commands.
-Keys and caches are not sent to the canvas or model, and secrets are passed to
-OS helpers through stdin, not command arguments. There is no plaintext fallback.
-Cache access is serialized and cross-process locked. An interrupted writer may
-leave `cache.lock`; remove only that file with all Radar providers stopped.
-Do not copy this directory into source, previews or another installation.
-
-Azure DevOps MCP remains a **separate connection** and must be connected using
-the MCP server's own sign-in controls. Signing in to Radar does not reconnect
-MCP. Main PR/work-item refresh errors saying `azure-devops` is not connected are
-MCP connection failures, not evidence that Azure CLI caused the refresh failure.
-The inspected MCP write supports auto-complete, not guarded expected-head
-completion, and has no required-policy evaluation read, so Radar does not
-silently replace its guarded REST completion with that tool.
-
-While signed in, the image proxy uses Radar's Microsoft connection. If it is unavailable,
-the existing browser image fallback can still try a dashboard-authorized source;
-a sign-in redirect is not an image decoding failure. The new connection never
-adopts a CLI profile, host token cache, PAT or environment credential.
-
-Azure DevOps PR completion uses Radar's separate Azure DevOps identity, not the MCP
-identity. The confirmation identifies the account, PR, branches and reviewed
-commit. MSAL may silently renew the pinned account's token. Radar
-rechecks the PR and required policies, sends the reviewed source commit without
-policy bypass, and never retries an uncertain completion. Azure DevOps' atomic
-stale-head behavior has not been independently verified by this project.
-Until Microsoft sign-in, completion uses its existing isolated CLI profile. After
-sign-in, if OS-protected storage or Microsoft sign-in is unavailable,
-completion fails closed rather than using the CLI.
-Before showing Complete, refresh also verifies blocking policies using that
-connection against the current source and merge revisions. A failed or unavailable
-policy read keeps the button hidden and appears in refresh errors; the existing
-completion confirmation still rechecks policies before writing. Policy evidence
-expires after ten minutes, even when automatic refresh is off.
+Azure DevOps required-policy evaluations and commit-guarded PR completion are
+not available through the Azure DevOps MCP
+([microsoft/azure-devops-mcp#1821](https://github.com/microsoft/azure-devops-mcp/issues/1821)).
+Radar therefore shows the policy state as unavailable rather than inferring it
+from builds, and replaces Complete with an **Open in Azure DevOps** link. It never
+substitutes MCP auto-complete, policy bypass or unguarded completion.
 
 GitHub drafts use **Ready for review**; open GitHub PRs use **Merge pull request**.
-Both actions use the selected GitHub MCP account, not the Azure CLI sign-in.
+Both actions use the selected GitHub MCP account.
 Ready for review requires an advertised `update_pull_request` draft write and
 rechecks the draft/head before writing and the open state afterward. It can notify
 reviewers or activate an existing auto-merge setting; the confirmation discloses
@@ -224,7 +138,8 @@ GitHub merging requires an advertised `merge_pull_request` with
 `expectedHeadSha`, current recorded evidence without known failing/pending core
 checks or feedback, and a fresh GitHub clean/mergeable verdict. GitHub enforces
 repository rules; the observed signals are not treated as a branch-policy
-attestation. A two-minute, one-shot confirmation names the account, source,
+attestation, and the MCP cannot read branch-protection or ruleset requirements,
+so required checks are shown as unknown. A two-minute, one-shot confirmation names the account, source,
 target and head, and offers GitHub's merge, squash and rebase methods. Confirmation rechecks these values, including the
 target revision, then sends the expected head SHA without bypass or branch
 deletion. The action verifies merged readback and invalidates saved evidence.
@@ -236,24 +151,18 @@ confirmation; GitHub rejects methods disabled by repository settings.
 Multiple PR tabs wrap into visible rows rather than a horizontally scrolling
 strip. Arrow keys, Home and End retain tab selection and focus behavior.
 
-After a temporary avatar failure, **Refresh now** retries failed portraits even
-when the PR refresh is in cooldown or automatic refresh is off. Successfully
-loaded portraits are retained. Undisplayable portraits are removed from the
-image caches and their failures stay visible until a later load succeeds.
-Comment and reviewer portraits use Azure DevOps identity `imageUrl` or
-`_links.avatar.href` metadata, including matching PR identities when a comment
-omits its photo. A later comment can supply a missing author portrait. Identities
-still missing a photo trigger an authenticated, paced Azure DevOps thread-metadata
-read using the same isolated Azure connection. Photos are associated by exact
-thread and comment IDs, not inferred from names. Metadata failures appear in
-refresh errors without discarding connector comment evidence. Downloads advertise
-all supported image formats, including Azure DevOps SVG portraits. Identities
-without a supplied source retain the generic person icon; no photo URL is guessed.
-Metadata responses remain limited to 2 MiB. If a PR's complete thread history
-exceeds that limit, Radar cancels it and reads one representative comment per
-missing author instead, using exact thread/comment IDs and the same authenticated
-request pacing. Each targeted response retains the same limit and validation;
-authentication, rate-limit and malformed-response failures are not bypassed.
+GitHub portraits use the MCP-supplied `avatar_url`. Azure DevOps portraits are
+best effort, in this order:
+
+1. The identity's `_links.avatar.href` or `imageUrl` from the MCP payload, when it
+   is an `https` Azure DevOps URL.
+2. Gravatar (`https://www.gravatar.com/avatar/<sha256>?d=404`), only when the
+   identity has a real email address. Only the SHA-256 hash of the trimmed,
+   lowercased address is sent; the address itself never leaves Radar.
+3. Deterministic coloured initials when no image loads.
+
+Images are loaded by the browser without a referrer; Radar never fetches them
+with credentials, and a failed source is not retried endlessly.
 
 The comments signal's **Ask agent to address review feedback** action is limited
 to active Azure DevOps feedback and a directly linked, currently discoverable chat.

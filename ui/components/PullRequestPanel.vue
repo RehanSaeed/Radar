@@ -48,8 +48,9 @@
         class="pull-request-panel__publish"
         :row="row"
       />
-      <CompletionButton v-if="!canPublish" :row="row" :columns="columns" />
+      <CompletionButton v-if="!canPublish && github" :row="row" />
     </div>
+    <CompletionButton v-if="!canPublish && !github" :row="row" />
     <p class="pull-request-panel__freshness">{{ readFreshness }}</p>
     <p v-if="row.refreshError" class="pull-request-panel__freshness">
       {{ row.refreshError }}
