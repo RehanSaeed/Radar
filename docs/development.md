@@ -80,10 +80,10 @@ transferred between users or artifact workspaces.
    account opened (MCP has no contribution-calendar read).
 
 Contributions combines two independently selectable sources, both enabled on
-opening Radar. Azure DevOps counts Radar's signed-in Azure DevOps identity's PR
-openings, non-system comments (including on other authors' PRs), and builds
-requested for that user in configured repositories. GitHub retains its account-wide
-contribution semantics. Neither source is restricted to active conversations.
+opening Radar. Azure DevOps counts the identified user's PR openings and
+non-system comments on PRs they created or review in configured repositories.
+GitHub counts PRs opened by the selected account across accessible repositories.
+Neither source is restricted to active conversations.
 Dates use UTC and the existing rolling year, aligned to the preceding Sunday.
 Month panels wrap rather than making the year horizontally scrollable, preserving
 24 CSS pixel day controls.
