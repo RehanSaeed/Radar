@@ -1,6 +1,28 @@
 <template>
   <figure class="project-activity" :aria-labelledby="titleId">
     <h2 :id="titleId" class="project-activity__heading">Contributions</h2>
+    <div class="project-activity__freshness">
+      <div v-if="adoEnabled">
+        <span>Azure DevOps </span>
+        <FreshnessLabel
+          source="Azure DevOps contributions"
+          :records="adoObservations"
+          :now="now"
+          :max-age="3_600_000"
+          :detail="adoError"
+        />
+      </div>
+      <div v-if="githubEnabled">
+        <span>GitHub </span>
+        <FreshnessLabel
+          source="GitHub contributions"
+          :records="githubObservations"
+          :now="now"
+          :max-age="3_600_000"
+          :detail="githubError"
+        />
+      </div>
+    </div>
     <fieldset class="project-activity__sources">
       <legend class="u-visually-hidden">Contribution sources</legend>
       <label :for="id + '-ado'" class="project-activity__source">
@@ -63,7 +85,11 @@ const props = defineProps<{
   githubActivity?: GithubActivity;
   /** Explicit failure from loading GitHub activity, if any. */
   githubError?: string;
+  /** Shared dashboard clock used to age each independent contribution source. */
+  now: number;
 }>();
+const adoObservations = computed(() => [props.adoActivity || {}]);
+const githubObservations = computed(() => [props.githubActivity || {}]);
 const id = useId();
 const titleId = id + "-title";
 const adoEnabled = ref(true);
@@ -169,6 +195,13 @@ const notice = computed(() => {
   border: 0;
   padding: 0;
   margin: 0 0 var(--space-3);
+}
+.project-activity__freshness {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-block-end: var(--space-3);
+  font-size: 0.75rem;
 }
 .project-activity__source {
   display: flex;

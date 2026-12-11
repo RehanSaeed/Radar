@@ -22,10 +22,12 @@ it("activity panels own their day selection without leaking it to another instan
       () => () =>
         h("div", [
           h(ProjectActivity, {
+            now: Date.now(),
             days: days.value,
             adoActivity: history(days.value),
           }),
           h(ProjectActivity, {
+            now: Date.now(),
             days: original,
             adoActivity: history(original),
           }),
@@ -34,7 +36,7 @@ it("activity panels own their day selection without leaking it to another instan
   );
   const [first, second] = host.findAllComponents(ProjectActivity);
   await first.findAll('input[type="checkbox"]')[1].setValue(false);
-  await first.get("button").trigger("click");
+  await first.get(".activity-calendar button").trigger("click");
   expect(first.get(".project-activity__details").text()).toContain(
     "2026-01-02 · 0 contributions",
   );
@@ -51,6 +53,7 @@ it("activity panels own their day selection without leaking it to another instan
 it("combines both sources initially and supports each source and neither without treating missing history as zero", async () => {
   const frame = mount(ProjectActivity, {
     props: {
+      now: Date.now(),
       days: [
         { date: "2025-12-07", count: 2 },
         { date: "2025-12-08", count: 0 },
@@ -73,7 +76,9 @@ it("combines both sources initially and supports each source and neither without
   });
   const [ado, github] = frame.findAll('input[type="checkbox"]');
   const labels = () =>
-    frame.findAll("button").map((day) => day.attributes("aria-label"));
+    frame
+      .findAll(".activity-calendar button")
+      .map((day) => day.attributes("aria-label"));
   expect(labels()).toEqual([
     "2025-12-07: 5 contributions (UTC)",
     "2025-12-08: not returned (UTC)",
@@ -91,4 +96,28 @@ it("combines both sources initially and supports each source and neither without
   expect(frame.text()).toContain("GitHub unavailable");
   await github.setValue(false);
   expect(frame.text()).not.toContain("GitHub unavailable");
+});
+
+it("ages contribution sources independently without using dashboard refresh time", async () => {
+  const now = Date.parse("2026-12-09T12:00:00Z");
+  const frame = mount(ProjectActivity, {
+    props: {
+      now,
+      days: [{ date: "2026-12-09", count: 0 }],
+      adoActivity: {
+        ...history([{ date: "2026-12-09", count: 0 }]),
+        observedAt: "2026-12-09T10:00:00Z",
+        stale: true,
+      },
+      githubActivity: {
+        observedAt: "2026-12-09T11:55:00Z",
+        sources: [],
+      },
+    },
+  });
+  const [ado, github] = frame.findAll(".freshness-label");
+  expect(ado.text()).toBe("Cached · Updated 2 hours ago");
+  expect(github.text()).toBe("Updated 5 mins ago");
+  await frame.setProps({ now: now + 3_300_000 });
+  expect(github.text()).toBe("Stale · Updated 1 hour ago");
 });

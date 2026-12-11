@@ -24,6 +24,7 @@ declare module 'vue' {
     DisclosureToggle: typeof import('./components/DisclosureToggle.vue')['default']
     EstimateButton: typeof import('./components/EstimateButton.vue')['default']
     FixButton: typeof import('./components/FixButton.vue')['default']
+    FreshnessLabel: typeof import('./components/FreshnessLabel.vue')['default']
     GithubReviewButton: typeof import('./components/GithubReviewButton.vue')['default']
     GroupSelector: typeof import('./components/GroupSelector.vue')['default']
     LinkedWorkSummary: typeof import('./components/LinkedWorkSummary.vue')['default']

@@ -14,6 +14,7 @@ it("only shows PR associations in the issue's own GitHub repository", () => {
   };
   const inventory = mount(WorkInventory, {
     props: {
+      now: Date.now(),
       items: [{ id: 1, title: "Issue", scope }],
       rows: [
         row({ id: 2, scope, workItemIds: [1] }),
@@ -33,7 +34,12 @@ it("only shows PR associations in the issue's own GitHub repository", () => {
 it("work-type sections remain collapsed through refreshed records and new types default open", async () => {
   const data = snapshot();
   const inventory = mount(WorkInventory, {
-    props: { items: data.workItems, rows: data.rows, query: "" },
+    props: {
+      now: Date.now(),
+      items: data.workItems,
+      rows: data.rows,
+      query: "",
+    },
   });
   const details = inventory.get("details");
   expect(details.element.open).toBe(true);
@@ -59,6 +65,7 @@ it("work-type sections remain collapsed through refreshed records and new types 
 it("state chips show scope counts and toggle independently of work-item search", async () => {
   const inventory = mount(WorkInventory, {
     props: {
+      now: Date.now(),
       listId: "filtered-items",
       items: [
         { id: 1, title: "First task", type: "Task", state: "Active" },
@@ -113,6 +120,7 @@ it("state chips show scope counts and toggle independently of work-item search",
 it("state chips retain unknown states without inventing filters for empty records", async () => {
   const inventory = mount(WorkInventory, {
     props: {
+      now: Date.now(),
       items: [
         { id: 1, title: "Missing state" },
         { id: 2, title: "Empty state", state: "" },

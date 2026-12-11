@@ -9,6 +9,71 @@ import { createSnapshotStore } from "./snapshot-store.mjs";
 import { groupChatPrs } from "./groups.mjs";
 import { prUrl } from "./requests.mjs";
 
+test("records successful discovery and sprint observations without advancing them on cache hits or failed reads", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    try {
+        let current: unknown = {
+            config: {
+                title: "Synthetic",
+                organization: "synthetic",
+                project: "project",
+                repository: "repo",
+                prs: [],
+                workItemIds: [],
+            },
+            rows: [],
+            workItems: [],
+        };
+        let fail = false;
+        const refresh = createRefreshController(
+            () => Promise.resolve(current),
+            (_id, data) => {
+                current = data;
+                return Promise.resolve();
+            },
+            () => Promise.resolve({ rows: [], workItems: [], errors: [] }),
+            () =>
+                fail
+                    ? Promise.reject(new Error("Discovery unavailable"))
+                    : Promise.resolve([]),
+            new Map(),
+            new Set(),
+            new Map(),
+            undefined,
+            undefined,
+            undefined,
+            (_source, errors) => {
+                if (fail) errors.push("Sprint unavailable");
+                return Promise.resolve([]);
+            },
+        );
+        const observation = new Date().toISOString();
+        expect(await refresh("test", true)).toMatchObject({
+            discoveryObservedAt: observation,
+            discoveryStale: false,
+            sprintsObservedAt: observation,
+        });
+        vi.setSystemTime(Date.now() + 120_000);
+        fail = true;
+        expect(await refresh("test")).toMatchObject({
+            discoveryObservedAt: observation,
+            discoveryStale: true,
+            sprintsObservedAt: observation,
+        });
+        vi.setSystemTime(Date.now() + 600_000);
+        const failed = await refresh("test", true);
+        expect(failed).toMatchObject({
+            discoveryObservedAt: observation,
+            discoveryStale: true,
+            sprintErrors: ["Sprint unavailable"],
+        });
+        expect(failed).toMatchObject({ sprintsObservedAt: undefined });
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
 test("keeps sprint permission failures separate from the regular refresh across work-item refresh intervals", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));

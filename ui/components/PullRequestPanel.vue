@@ -50,7 +50,14 @@
       />
       <CompletionButton v-if="!canPublish" :row="row" :columns="columns" />
     </div>
-    <p class="pull-request-panel__freshness">{{ readFreshness }}</p>
+    <div class="pull-request-panel__freshness">
+      <FreshnessLabel
+        source="Pull request"
+        :records="observations"
+        :now="now"
+        :detail="readFreshness"
+      />
+    </div>
     <p v-if="row.refreshError" class="pull-request-panel__freshness">
       {{ row.refreshError }}
     </p>
@@ -103,8 +110,16 @@ const props = defineProps<{
   chat: Chat;
   /** Latest validated snapshot supplying signal order, scope and ownership. */
   state: Snapshot;
+  /** Shared dashboard clock used to age the successful PR observation. */
+  now: number;
 }>();
 const id = useId();
+const observations = computed(() => [
+  props.row,
+  ...Object.values(props.row.checks).filter(
+    (check) => check.observedAt || check.stale,
+  ),
+]);
 const presentation = computed(() =>
   prPresentation(props.row.status, props.row.mergeStatus),
 );
