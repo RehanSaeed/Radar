@@ -191,11 +191,13 @@ try {
   assert.ok(!(await readdir(installed)).includes("node_modules"));
   const github = z
     .object({
-      readGithubActivity: z.custom<
+      createGithubActivityReader: z.custom<
         (
-          env: Record<string, string>,
-          query: (text: string) => Promise<unknown>,
-        ) => unknown
+          call: (
+            tool: string,
+            args: Record<string, unknown>,
+          ) => Promise<unknown>,
+        ) => () => Promise<unknown>
       >((value) => typeof value === "function"),
     })
     .parse(
@@ -208,29 +210,23 @@ try {
       sources: z.array(z.object({ login: z.string() })),
     })
     .parse(
-      await github.readGithubActivity({}, (text) =>
+      await github.createGithubActivityReader((tool) =>
         Promise.resolve(
-          text.includes("contributionsCollection")
-            ? {
-                viewer: {
-                  login: "synthetic",
-                  url: "https://example.test/user",
-                  contributionsCollection: {
-                    restrictedContributionsCount: 0,
-                    contributionCalendar: { weeks: [] },
-                  },
+          tool === "get_me"
+            ? { structuredContent: { login: "synthetic" } }
+            : {
+                structuredContent: {
+                  total_count: 0,
+                  incomplete_results: false,
+                  items: [],
                 },
-              }
-            : {},
+              },
         ),
-      ),
+      )(),
     );
   assert.equal(activity.sources[0]?.login, "synthetic");
   const avatars = z
     .object({
-      readAvatarThreads: z.custom<
-        typeof import("../provider/avatars.mjs").readAvatarThreads
-      >((value) => typeof value === "function"),
       createAvatarCache: z.custom<
         (
           directory: string,
@@ -343,7 +339,7 @@ try {
   if (preview) {
     const previewHtml = html.replace(
       /(<body(?:\s[^>]*)?>)/i,
-      '$1<style>.radar-synthetic-preview{margin:0;padding:.75rem 1rem;border-block-end:2px solid #9a6700;background:#fff3cd;color:#24292f;text-align:center;font:600 .875rem/1.4 "Segoe UI",sans-serif}@media(forced-colors:active){.radar-synthetic-preview{border-block-end-color:CanvasText;background:Canvas;color:Canvas}}</style><aside class="radar-synthetic-preview" role="note">Synthetic preview: Radar data and provider actions are simulated. Microsoft sign-in contacts Microsoft; do not approve any admin-consent request. No synthetic dashboard data is sent.</aside>',
+      '$1<style>.radar-synthetic-preview{margin:0;padding:.75rem 1rem;border-block-end:2px solid #9a6700;background:#fff3cd;color:#24292f;text-align:center;font:600 .875rem/1.4 "Segoe UI",sans-serif}@media(forced-colors:active){.radar-synthetic-preview{border-block-end-color:CanvasText;background:Canvas;color:Canvas}}</style><aside class="radar-synthetic-preview" role="note">Synthetic preview: Radar data and provider actions are simulated. No synthetic dashboard data is sent.</aside>',
     );
     if (previewHtml === html)
       throw new Error("Unable to add the synthetic preview notice.");
@@ -383,25 +379,6 @@ try {
     displayName: "Synthetic reviewer",
     _links: { avatar: { href: azureAvatarSource } },
   };
-  const syntheticThreadSource =
-    "https://dev.azure.com/synthetic/project/_apis/git/repositories/repo/pullRequests/1/threads?api-version=7.1";
-  const syntheticThreadMetadata = await avatars.readAvatarThreads(
-    syntheticThreadSource,
-    (source) => {
-      if (source === syntheticThreadSource)
-        return Promise.resolve(
-          new Response(new Uint8Array(2097153), {
-            headers: { "content-type": "application/json" },
-          }),
-        );
-      assert.equal(
-        source,
-        syntheticThreadSource.replace("/threads?", "/threads/1/comments/1?"),
-      );
-      return Promise.resolve(Response.json({ id: 1, author: syntheticAuthor }));
-    },
-    [{ threadId: "1", commentId: "1" }],
-  );
   const previewReviewers = [
     {
       name: "Optional reviewer",
@@ -479,24 +456,20 @@ try {
         },
         sessions: [chat, recreatedChat],
         workItemIds: preview ? [1, 2, 3] : [1],
-        commentAuthors: commentAuthors(
-          {},
-          [
-            {
-              id: 1,
-              status: "Active",
-              comments: [1, 2].map((id) => ({
-                id,
-                author: {
-                  displayName: syntheticAuthor.displayName,
-                  uniqueName: "synthetic-author",
-                },
-                content: "Synthetic finding",
-              })),
-            },
-          ],
-          syntheticThreadMetadata,
-        ),
+        commentAuthors: commentAuthors({}, [
+          {
+            id: 1,
+            status: "Active",
+            comments: [1, 2].map((id) => ({
+              id,
+              author: {
+                displayName: syntheticAuthor.displayName,
+                uniqueName: "synthetic-author",
+              },
+              content: "Synthetic finding",
+            })),
+          },
+        ]),
         evidence: { threads: { active: 1, other: 0 } },
         checks: Object.fromEntries(
           columns.map(([key]) => [
@@ -740,25 +713,12 @@ try {
   );
   const installedAvatars = avatars.createAvatarCache(
     join(workspace, "radar-dashboards", "avatar-cache"),
-    (source, options) =>
+    () =>
       Promise.resolve(
-        source === azureAvatarSource &&
-          !new Headers(options?.headers)
-            .get("Accept")
-            ?.includes("image/svg+xml")
-          ? new Response(null, { status: 406 })
-          : source === azureAvatarSource
-            ? new Response(
-                '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#287d36" d="M0 0h32v32H0z"/><circle fill="#fff" cx="16" cy="11" r="6"/><path fill="#fff" d="M5 32v-4a11 11 0 0 1 22 0v4z"/></svg>',
-                { headers: { "content-type": "image/svg+xml" } },
-              )
-            : new Response(image, {
-                headers: { "content-type": "image/png" },
-              }),
+        new Response(image, { headers: { "content-type": "image/png" } }),
       ),
   );
   await installedAvatars("https://avatars.githubusercontent.com/u/123");
-  await installedAvatars(azureAvatarSource);
   const sdk = `export const createCanvas = value => value;
 export class CanvasError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const denied = async () => { throw new Error("Synthetic package: account operations are disabled."); };
@@ -837,12 +797,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             encodeURIComponent(`
               import { adoIdentityKey as identify, createAdoActivityCache, createAdoActivityReader as reader } from ${JSON.stringify(pathToFileURL(join(installed, "ado-activity.mjs")).href)};
               export { createAdoActivityCache };
-              const read = async (_organization, path) => {
-                if (path.includes("/connectionData?")) return {data:{authenticatedUser:{id:"synthetic-self"}}};
-                if (path.includes("/repositories/") && !path.includes("/pullRequests")) return {data:{id:"synthetic-repo"}};
-                if (path.includes("/threads?")) return {data:{value:[]}};
-                if (path.includes("/pullRequests?")) return {data:{value:[{pullRequestId:1,creationDate:new Date().toISOString(),createdBy:{id:"synthetic-self"}}]}};
-                if (path.includes("/builds?")) return {data:{value:[]}};
+              const read = async (tool, args) => {
+                if (tool === "repo_pull_request" && args.action === "list" && args.top === 1) return [{createdBy:{uniqueName:"synthetic-self"}}];
+                if (tool === "repo_repository") return {id:"synthetic-repo"};
+                if (tool === "repo_pull_request_thread") return [];
+                if (tool === "repo_pull_request" && args.action === "list") return args.createdByMe ? [{pullRequestId:1,creationDate:new Date().toISOString(),createdBy:{uniqueName:"synthetic-self"}}] : [];
                 throw new Error("Unexpected synthetic contribution read");
               };
               export const createAdoActivityReader = () => reader(read);
@@ -1162,6 +1121,9 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       const browser = await chromium.launch();
       try {
         const page = await browser.newPage();
+        await page.route(azureAvatarSource, (route) =>
+          route.fulfill({ body: image, contentType: "image/png" }),
+        );
         await page.goto(freshPanel.url);
         await page.getByText("Synthetic configured PR").first().waitFor();
         const commentPortrait = page.locator(
@@ -1172,13 +1134,13 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           if (!(element instanceof HTMLImageElement))
             throw new Error("The linked comment portrait must be an image.");
           await element.decode();
-          if (element.naturalWidth !== 32 || element.naturalHeight !== 32)
+          if (element.naturalWidth !== 1 || element.naturalHeight !== 1)
             throw new Error("The linked comment portrait did not decode.");
         });
-        assert.match(
-          (await commentPortrait.getAttribute("src")) || "",
-          /^data:image\/svg\+xml;base64,/,
-          "The compiled provider must authorize and serve the linked avatar cache",
+        assert.equal(
+          await commentPortrait.getAttribute("src"),
+          azureAvatarSource,
+          "Radar tries the MCP-supplied Azure DevOps avatar link directly",
         );
         const reviewerPortrait = page.locator(
           ".signal-breakdown__reviewed-person .person-avatar__image",
@@ -1256,16 +1218,17 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         },
       },
     });
+    const githubBaseline = globalThis.__radarGithubMock.calls;
     const githubInitial = providerResultSchema.parse(
       await refresh.handler({ instanceId: "github-test" }),
     );
     assert.deepEqual(githubInitial.errors, []);
     assert.equal(githubInitial.rows[0]?.title, "Synthetic GitHub PR");
-    assert.equal(globalThis.__radarGithubMock.calls, 1);
+    assert.equal(globalThis.__radarGithubMock.calls, githubBaseline + 1);
     await refresh.handler({ instanceId: "github-test" });
     assert.equal(
       globalThis.__radarGithubMock.calls,
-      1,
+      githubBaseline + 1,
       "Cached refresh avoids another account read",
     );
     const githubSnapshotPath = join(
@@ -2420,25 +2383,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(opened.url);
       assert.equal(await page.title(), "GitHub Copilot Radar");
-      const microsoftSignIn = page
-        .getByRole("navigation", { name: "Page navigation" })
-        .getByRole("group", { name: "Microsoft sign-in" });
-      const signInButton = microsoftSignIn.getByRole("button", {
-        name: "Sign in to Microsoft",
-      });
-      await signInButton.waitFor();
       assert.equal(
-        await signInButton.isDisabled(),
-        false,
-        "Sign-in must be available with the shared registration enabled",
+        await page.getByRole("group", { name: "Microsoft sign-in" }).count(),
+        0,
+        "Radar no longer signs in to Microsoft directly",
       );
-      await signInButton.focus();
-      await page.locator("#workTooltip").waitFor();
-      assert.match(
-        await page.locator("#workTooltip").innerText(),
-        /does not reconnect a disconnected MCP server/,
-      );
-      await signInButton.blur();
       await page
         .getByRole("navigation", { name: "Page navigation" })
         .getByRole("link", { name: "Radar", exact: true })
@@ -3301,105 +3250,33 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
       });
       try {
         const writes: string[] = [];
-        await completionPage.route("**/completion/prepare", (route) => {
-          writes.push("prepare");
-          return route.fulfill({
-            json: {
-              requestId: "11111111-1111-4111-8111-111111111111",
-              identity: "Synthetic user",
-              organization: "synthetic",
-              project: "project",
-              repository: "repo",
-              strategy: "squash",
-              title: "Synthetic change",
-              id: 1,
-              source: "refs/heads/source",
-              target: "refs/heads/target",
-              head: "a".repeat(40),
-            },
-          });
+        await completionPage.route("**/completion/**", (route) => {
+          writes.push(route.request().url());
+          return route.abort();
         });
-        await completionPage.route("**/completion/complete", (route) => {
-          writes.push("complete");
-          return route.fulfill({ json: { status: "completed" } });
-        });
-        await completionPage.route("**/state", (route) =>
-          route.fulfill({
-            json: {
-              ...syntheticSnapshot,
-              rows: syntheticSnapshot.rows.map((row) => ({
-                ...row,
-                mergeStatus: "succeeded",
-                evidence: {
-                  ...row.evidence,
-                  requiredPoliciesPassed: true,
-                  requiredPoliciesObservedAt: new Date().toISOString(),
-                  requiredPoliciesHead: row.head,
-                },
-                checks: Object.fromEntries(
-                  Object.entries(row.checks).map(([key, check]) => [
-                    key,
-                    { ...check, color: "green", text: "Verified" },
-                  ]),
-                ),
-              })),
-            },
-          }),
-        );
         await completionPage.goto(opened.url);
-        const completion = completionPage.getByRole("button", {
-          name: "Complete PR #1",
+        assert.equal(
+          await completionPage
+            .getByRole("button", { name: "Complete PR #1" })
+            .count(),
+          0,
+        );
+        const completion = completionPage.getByRole("link", {
+          name: "Complete in Azure DevOps",
         });
         await completion.waitFor();
-        assert.equal(await completion.isEnabled(), true);
-        const title = completionPage.locator(".pull-request-panel__title");
-        const titleBounds = await title.boundingBox();
-        const buttonBounds = await completion.boundingBox();
-        assert.ok(titleBounds && buttonBounds);
-        assert.ok(
-          buttonBounds.height >= 24 && buttonBounds.height < 44,
-          "Complete is compact without losing its accessible target",
+        assert.equal(
+          await completion.getAttribute("href"),
+          syntheticSnapshot.rows[0].url,
         );
-        for (const selector of [
-          ".pull-request-panel__provider-icon",
-          ".pull-request-panel__badge",
-          ".pull-request-panel__link",
-          ".copy-pr-link",
-        ]) {
-          const bounds = await title.locator(selector).boundingBox();
-          assert.ok(bounds);
-          assert.ok(
-            Math.abs(bounds.y - buttonBounds.y) <= 1,
-            `${selector} is top-aligned with Complete`,
-          );
-        }
-        assert.ok(
-          Math.abs(
-            titleBounds.x +
-              titleBounds.width -
-              buttonBounds.x -
-              buttonBounds.width,
-          ) < 24,
-          "Completion is right-aligned with the PR title",
-        );
-        await completion.click();
         assert.match(
-          await completionPage.getByRole("dialog").innerText(),
-          /Synthetic user/,
+          await completionPage
+            .locator(".completion-button__note")
+            .first()
+            .innerText(),
+          /cannot guard completion with the reviewed commit/,
         );
-        assert.deepEqual(writes, ["prepare"]);
-        await completionPage
-          .getByRole("button", { name: "Complete PR", exact: true })
-          .click();
-        await completionPage
-          .getByText("Azure DevOps now reports this PR completed.", {
-            exact: true,
-          })
-          .waitFor();
-        assert.deepEqual(writes, ["prepare", "complete"]);
-        await completionPage
-          .getByRole("button", { name: "Close", exact: true })
-          .click();
+        assert.deepEqual(writes, []);
         await completionPage.setViewportSize({ width: 320, height: 900 });
         assert.equal(
           await completionPage.evaluate(
@@ -4015,24 +3892,11 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
         route.fulfill({ json: portraitSnapshot }),
       );
       let avatarUnavailable = true;
-      let browserAuthentication = false;
       await avatarPage.route("**/avatar?**", async (route) => {
         if (avatarUnavailable)
           await route.fulfill({
             status: 503,
             json: { error: "Synthetic temporary avatar failure" },
-          });
-        else if (
-          browserAuthentication &&
-          !new URL(route.request().url()).searchParams.has("cacheOnly") &&
-          route.request().method() === "GET"
-        )
-          await route.fulfill({
-            status: 500,
-            json: {
-              error:
-                "Azure CLI token acquisition failed (exit 1). Please run 'az login'. Existing sign-in was not changed; no failed photo is cached.",
-            },
           });
         else await route.continue();
       });
@@ -4061,39 +3925,42 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           .count(),
         0,
       );
-      browserAuthentication = true;
-      const browserSource =
+      const azureSource =
         "https://dev.azure.com/example/_api/_common/identityImage?id=synthetic";
       for (const row of portraitSnapshot.rows)
-        row.reviewers[0].avatarUrl = browserSource;
+        row.reviewers[0].avatarUrl = azureSource;
       await writeFile(
         join(workspace, "radar-dashboards", "synthetic-avatar.json"),
         JSON.stringify(portraitSnapshot),
       );
-      await avatarPage.route(browserSource, (route) =>
-        route.fulfill({ contentType: "image/png", body: image }),
-      );
-      const authorization = avatarPage.waitForResponse(
-        (response) =>
-          response.url().includes("browser=true") &&
-          response.request().method() === "POST",
-      );
-      await avatarPage.reload();
-      assert.equal((await authorization).status(), 200);
-      const browserAvatar = avatarPage
-        .locator('.person-avatar[title="Synthetic reviewer"] img')
-        .first();
-      await browserAvatar.waitFor();
-      await browserAvatar.evaluate(async (element) => {
-        if (!(element instanceof HTMLImageElement))
-          throw new Error(
-            "The browser-authenticated portrait must be an image.",
-          );
-        await element.decode();
-        if (element.naturalWidth !== 1 || element.naturalHeight !== 1)
-          throw new Error("The browser-authenticated portrait did not decode.");
+      const azureRequests: string[] = [];
+      await avatarPage.route("https://dev.azure.com/**", async (route) => {
+        azureRequests.push(route.request().url());
+        await route.fulfill({ status: 404, body: "" });
       });
-      assert.equal(await browserAvatar.getAttribute("src"), browserSource);
+      await avatarPage.reload();
+      const azurePortrait = avatarPage.locator(
+        '.person-avatar--review[title="Synthetic reviewer"]',
+      );
+      await azurePortrait.locator(".person-avatar__initials").waitFor();
+      assert.equal(
+        await azurePortrait.locator(".person-avatar__image").count(),
+        0,
+        "Failed Azure DevOps portraits fall back to initials",
+      );
+      assert.equal(
+        (
+          await azurePortrait.locator(".person-avatar__initials").textContent()
+        )?.trim(),
+        "SR",
+      );
+      assert.ok(
+        azureRequests.includes(azureSource) &&
+          azureRequests.every((url) =>
+            [azureSource, azureAvatarSource].includes(url),
+          ),
+        "Radar only tries the MCP-supplied Azure DevOps avatar link",
+      );
       assert.deepEqual(avatarErrors, []);
       await avatarPage.close();
     } finally {
@@ -4107,7 +3974,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
   );
   if (preview) {
     process.stdout.write(
-      `Synthetic compiled-provider preview: ${opened.url}\nRadar data and provider actions are simulated. Microsoft sign-in contacts Microsoft; do not approve any admin-consent request. No synthetic dashboard data is sent. Press Ctrl+C to stop.\n`,
+      `Synthetic compiled-provider preview: ${opened.url}\nRadar data and provider actions are simulated. No synthetic dashboard data is sent. Press Ctrl+C to stop.\n`,
     );
     await new Promise<void>((resolve) => {
       // The mock SDK has no host RPC connection to keep this preview alive.

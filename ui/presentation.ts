@@ -5,7 +5,6 @@ import {
 } from "../provider/model.mjs";
 import type {
   Color,
-  Column,
   Day,
   GithubSource,
   Row,
@@ -63,10 +62,7 @@ export const distribution = (row: Row): Record<Color, number> => {
     counts[row.checks[key].color]++;
   return counts;
 };
-export const completionReason = (
-  row: Row,
-  definitions?: Column[],
-): string | undefined => {
+export const completionReason = (row: Row): string | undefined => {
   if (row.scope?.provider === "github") {
     if (row.status.toLowerCase() !== "active")
       return "Only open, non-draft GitHub pull requests can be merged.";
@@ -85,22 +81,7 @@ export const completionReason = (
       return "GitHub has not reported a clean merge state. Check its required reviews and checks.";
     return undefined;
   }
-  if (row.status.toLowerCase() !== "active")
-    return "Only active pull requests can be completed.";
-  if (row.stale) return "Refresh the dashboard to verify current PR status.";
-  if (!row.head) return "Refresh the dashboard to identify the PR revision.";
-  const checks = visibleColumns(row.checks, definitions).map(
-    ([key]) => row.checks[key],
-  );
-  if (!checks.length)
-    return "No current status checks are available for this pull request.";
-  if (checks.some((check) => check.stale))
-    return "Refresh the dashboard to verify current status checks.";
-  if (checks.some((check) => check.color !== "green"))
-    return "All displayed status checks must be green and current.";
-  if (row.mergeStatus?.toLowerCase() !== "succeeded")
-    return "A successful merge-status check is required.";
-  return undefined;
+  return "Radar cannot guard Azure DevOps completion with the reviewed commit through the Azure DevOps MCP. Complete this PR in Azure DevOps.";
 };
 export const evidenceSource = (row: Row, key: string, state: Snapshot) => {
   const scope = row.scope || state.config;
@@ -207,7 +188,11 @@ export const workTooltip = (item: WorkItem): Tooltip => {
         ? [
             {
               label: item.assignedTo,
-              person: { name: item.assignedTo, avatarUrl: item.assignedAvatar },
+              person: {
+                name: item.assignedTo,
+                avatarUrl: item.assignedAvatar,
+                avatarFallbackUrl: item.assignedFallbackAvatar,
+              },
             },
           ]
         : [],
@@ -272,7 +257,7 @@ export const calendarTooltip = (
     ],
     entries,
     note: sources
-      ? "GitHub contributions include all accessible organizations and repositories for each account, not just selected projects. Azure DevOps entries are recorded PR events. Missing or restricted history does not mean no activity."
-      : "Recorded PR events only, not a complete measure of work.",
+      ? "GitHub contributions are pull requests you opened, found through GitHub MCP search across accessible repositories, not just selected projects. Azure DevOps entries are PRs you opened and comments on PRs you created or review, read through the Azure DevOps MCP; builds are not included. Missing history does not mean no activity."
+      : "PRs opened and comments read through the Azure DevOps MCP only; builds are not included. Not a complete measure of work.",
   };
 };

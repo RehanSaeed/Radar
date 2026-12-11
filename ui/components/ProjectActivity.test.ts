@@ -75,6 +75,11 @@ it("combines both sources initially and supports each source and neither without
     },
   });
   const [ado, github] = frame.findAll('input[type="checkbox"]');
+  expect(frame.text()).toContain(
+    "Your Azure DevOps PRs and comments on PRs you created or review",
+  );
+  expect(frame.text()).toContain("GitHub PRs opened by your account");
+  expect(frame.text()).not.toContain("requested builds");
   const labels = () =>
     frame
       .findAll(".activity-calendar button")

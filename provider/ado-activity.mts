@@ -8,6 +8,12 @@ import {
     type AdoActivity,
 } from "./calendar.mjs";
 import { writeJsonAtomically } from "./persistence.mjs";
+import {
+    missingAdoUser,
+    readAdoUser,
+    sameAdoUser,
+    type AdoCall,
+} from "./ado-user.mjs";
 
 const sourceSchema = z.object({
     organization: z.string(),
@@ -25,27 +31,20 @@ const configSchema = z.extend(configuredSourceSchema, {
 });
 type Source = z.infer<typeof sourceSchema>;
 type Event = z.infer<typeof adoEventSchema>;
-export type AzurePage = {
-    /** Validated by the endpoint-specific reader before use. */
-    data: unknown;
-    /** Continuation header returned by Azure DevOps, if present. */
-    continuationToken?: string;
-};
-type Read = (organization: string, path: string) => Promise<AzurePage>;
-const identitySchema = z.object({ id: z.string() });
-const prSchema = z.object({
+const personSchema = z.looseObject({ uniqueName: z.string() });
+const prSchema = z.looseObject({
     pullRequestId: z.int(),
     creationDate: z.string(),
-    createdBy: identitySchema,
+    createdBy: personSchema,
 });
-const threadSchema = z.object({
+const threadSchema = z.looseObject({
     id: z.int(),
     isDeleted: z.optional(z.boolean()),
     comments: z.optional(
         z.array(
-            z.object({
+            z.looseObject({
                 id: z.int(),
-                author: z.optional(identitySchema),
+                author: z.optional(z.unknown()),
                 commentType: z.optional(z.union([z.string(), z.number()])),
                 isDeleted: z.optional(z.boolean()),
                 content: z.optional(z.string()),
@@ -55,16 +54,8 @@ const threadSchema = z.object({
         ),
     ),
 });
-const buildSchema = z.object({
-    id: z.int(),
-    queueTime: z.string(),
-    requestedFor: identitySchema,
-    repository: z.object({ id: z.string() }),
-});
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
-const same = (left: string, right: string) =>
-    left.toLowerCase() === right.toLowerCase();
 export const adoSources = (input: unknown): Source[] => {
     if (input === null || input === undefined) return [];
     const config = configSchema.parse(input);
@@ -106,31 +97,40 @@ const identityKey = (identities: Map<string, string>) =>
     JSON.stringify(
         [...identities].sort(([left], [right]) => left.localeCompare(right)),
     );
-const readIdentity = async (read: Read, organization: string) =>
-    z
-        .object({ authenticatedUser: identitySchema })
-        .parse(
-            (
-                await read(
-                    organization,
-                    "/_apis/connectionData?connectOptions=0&lastChangeId=-1&lastChangeId64=-1",
-                )
-            ).data,
-        ).authenticatedUser;
-export const adoIdentityKey = async (read: Read, config: unknown) => {
+const projectsOf = (config: unknown) => {
+    const projects = new Map<string, Source[]>();
+    for (const source of adoSources(config)) {
+        const key = JSON.stringify([
+            source.organization.toLowerCase(),
+            source.project.toLowerCase(),
+        ]);
+        projects.set(key, [...(projects.get(key) || []), source]);
+    }
+    return [...projects.values()];
+};
+export const adoIdentityKey = async (call: AdoCall, config: unknown) => {
     const identities = new Map<string, string>();
-    for (const { organization } of adoSources(config)) {
+    for (const [{ organization, project }] of projectsOf(config)) {
         const key = organization.toLowerCase();
         if (!identities.has(key))
             identities.set(
                 key,
-                (await readIdentity(read, organization)).id.toLowerCase(),
+                (
+                    await readAdoUser(call, organization, project)
+                )?.uniqueName.toLowerCase() ?? "",
             );
     }
     return identityKey(identities);
 };
 
-export const createAdoActivityReader = (read: Read) => {
+const pageSize = 100;
+const maximumPages = 20;
+
+/**
+ * Reads PR and comment contributions through the Azure DevOps MCP. Build
+ * history is omitted because MCP build results do not identify repositories.
+ */
+export const createAdoActivityReader = (call: AdoCall) => {
     return async (config: unknown, now = new Date()): Promise<AdoActivity> => {
         const dates = activityCalendar([], now).days;
         const start = dates[0].date;
@@ -154,176 +154,133 @@ export const createAdoActivityReader = (read: Read) => {
             if (utcDate >= start && utcDate <= end)
                 events.set(id, { id, date: utcDate, kind, source });
         };
-        const pages = async <T extends z.ZodMiniType>(
-            organization: string,
-            path: string,
-            schema: T,
-            offset = false,
+        const listPrs = async (
+            scope: Record<string, unknown>,
+            filter: Record<string, unknown>,
         ) => {
-            const items: z.infer<T>[] = [];
-            const tokens = new Set<string>();
-            let token: string | undefined;
-            let priorPage: string | undefined;
-            for (let page = 0; ; page++) {
-                const suffix = offset
-                    ? `&$skip=${String(page * 100)}`
-                    : token
-                      ? `&continuationToken=${encodeURIComponent(token)}`
-                      : "";
-                const response = await read(organization, path + suffix);
-                const value = z
-                    .object({ value: z.array(schema) })
-                    .parse(response.data).value;
-                items.push(...value);
-                if (offset) {
-                    if (value.length < 100) return items;
-                    const signature = JSON.stringify(value);
-                    if (signature === priorPage)
-                        throw new Error(
-                            "Azure DevOps repeated a contribution page instead of advancing the offset.",
-                        );
-                    priorPage = signature;
-                } else {
-                    token = response.continuationToken;
-                    if (!token) return items;
-                    if (tokens.has(token))
-                        throw new Error(
-                            "Azure DevOps repeated a contribution continuation token.",
-                        );
-                    tokens.add(token);
-                }
+            const prs: z.infer<typeof prSchema>[] = [];
+            for (let page = 0; page < maximumPages; page++) {
+                const value = z.parse(
+                    z.array(prSchema),
+                    await call("repo_pull_request", {
+                        ...scope,
+                        ...filter,
+                        action: "list",
+                        status: "All",
+                        top: pageSize,
+                        skip: page * pageSize,
+                    }),
+                );
+                prs.push(...value);
+                // PRs are returned newest first and the MCP has no date filter.
+                if (
+                    value.length < pageSize ||
+                    value.some((pr) => pr.creationDate.slice(0, 10) < start)
+                )
+                    return prs;
             }
+            throw new Error(
+                `more than ${String(maximumPages * pageSize)} PRs in the contribution period`,
+            );
         };
-        const projects = new Map<string, Source[]>();
-        for (const source of adoSources(config)) {
-            const key = JSON.stringify([
-                source.organization.toLowerCase(),
-                source.project.toLowerCase(),
-            ]);
-            const sources = projects.get(key) || [];
-            sources.push(source);
-            projects.set(key, sources);
-        }
-        for (const sources of projects.values()) {
+        const projects = projectsOf(config);
+        for (const sources of projects) {
             const { organization, project } = sources[0];
             const prefix = `${organization.toLowerCase()}/${project.toLowerCase()}`;
             try {
-                const authenticatedUser = await readIdentity(
-                    read,
-                    organization,
-                );
+                const user = await readAdoUser(call, organization, project);
                 identities.set(
                     organization.toLowerCase(),
-                    authenticatedUser.id.toLowerCase(),
+                    user?.uniqueName.toLowerCase() ?? "",
                 );
-                const projectPath = `/${encodeURIComponent(project)}`;
-                const repositories = new Set<string>();
+                if (!user) throw new Error(missingAdoUser);
                 for (const source of sources) {
-                    const repository = z
-                        .object({ id: z.string() })
-                        .parse(
-                            (
-                                await read(
-                                    organization,
-                                    `${projectPath}/_apis/git/repositories/${encodeURIComponent(source.repository)}?api-version=7.1`,
-                                )
-                            ).data,
-                        );
-                    repositories.add(repository.id.toLowerCase());
-                    const path = `${projectPath}/_apis/git/repositories/${encodeURIComponent(repository.id)}/pullRequests`;
+                    const repository = z.parse(
+                        z.looseObject({ id: z.string() }),
+                        await call("repo_repository", {
+                            orgName: organization,
+                            project,
+                            action: "get",
+                            repositoryNameOrId: source.repository,
+                        }),
+                    );
+                    const scope = {
+                        orgName: organization,
+                        project,
+                        repositoryId: repository.id,
+                    };
                     // Scanning every PR is infeasible in large repositories, so
                     // comments are read from PRs the user created or reviews.
                     const prs = [
                         ...new Map(
-                            (
-                                await Promise.all(
-                                    ["creatorId", "reviewerId"].map((role) =>
-                                        pages(
-                                            organization,
-                                            `${path}?searchCriteria.status=all&searchCriteria.${role}=${encodeURIComponent(authenticatedUser.id)}&searchCriteria.queryTimeRangeType=created&searchCriteria.minTime=${start}T00%3A00%3A00Z&$top=100&api-version=7.1`,
-                                            prSchema,
-                                            true,
-                                        ),
-                                    ),
-                                )
-                            )
-                                .flat()
-                                .map((pr) => [pr.pullRequestId, pr]),
+                            [
+                                ...(await listPrs(scope, {
+                                    createdByMe: true,
+                                })),
+                                ...(await listPrs(scope, {
+                                    iAmReviewer: true,
+                                })),
+                            ].map((pr) => [pr.pullRequestId, pr]),
                         ).values(),
                     ];
-                    for (let offset = 0; offset < prs.length; offset += 3)
-                        await Promise.all(
-                            prs.slice(offset, offset + 3).map(async (pr) => {
-                                const id = `${prefix}/${repository.id}/pr/${String(pr.pullRequestId)}`;
-                                const url = `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(project)}/_git/${encodeURIComponent(repository.id)}/pullrequest/${String(pr.pullRequestId)}`;
-                                if (same(pr.createdBy.id, authenticatedUser.id))
-                                    add(id, pr.creationDate, "PR opened", url);
-                                try {
-                                    const threads = await pages(
-                                        organization,
-                                        `${path}/${String(pr.pullRequestId)}/threads?api-version=7.1`,
-                                        threadSchema,
-                                    );
-                                    for (const thread of threads) {
-                                        if (thread.isDeleted) continue;
-                                        for (const comment of thread.comments ||
-                                            []) {
-                                            if (
-                                                comment.isDeleted ||
-                                                comment.commentType ===
-                                                    "system" ||
-                                                comment.commentType ===
-                                                    "System" ||
-                                                comment.commentType === 3 ||
-                                                !comment.content?.trim() ||
-                                                !comment.author ||
-                                                !same(
-                                                    comment.author.id,
-                                                    authenticatedUser.id,
-                                                )
+                    for (const pr of prs) {
+                        const id = `${prefix}/${repository.id}/pr/${String(pr.pullRequestId)}`;
+                        const url = `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(project)}/_git/${encodeURIComponent(repository.id)}/pullrequest/${String(pr.pullRequestId)}`;
+                        if (sameAdoUser(pr.createdBy, user.uniqueName))
+                            add(id, pr.creationDate, "PR opened", url);
+                        if (pr.creationDate.slice(0, 10) < start) continue;
+                        try {
+                            for (let skip = 0; ; skip += pageSize) {
+                                const threads = z.parse(
+                                    z.array(threadSchema),
+                                    await call("repo_pull_request_thread", {
+                                        ...scope,
+                                        action: "list",
+                                        pullRequestId: pr.pullRequestId,
+                                        skip,
+                                        top: pageSize,
+                                    }),
+                                );
+                                for (const thread of threads) {
+                                    if (thread.isDeleted) continue;
+                                    for (const comment of thread.comments ||
+                                        []) {
+                                        if (
+                                            comment.isDeleted ||
+                                            comment.commentType === "system" ||
+                                            comment.commentType === "System" ||
+                                            comment.commentType === 3 ||
+                                            !comment.content?.trim() ||
+                                            !sameAdoUser(
+                                                comment.author,
+                                                user.uniqueName,
                                             )
-                                                continue;
-                                            const date =
-                                                comment.publishedDate ||
-                                                comment.firstPublishedDate;
-                                            if (!date)
-                                                throw new Error(
-                                                    "Azure DevOps returned a comment without its publication date.",
-                                                );
-                                            add(
-                                                `${id}/thread/${String(thread.id)}/comment/${String(comment.id)}`,
-                                                date,
-                                                "Comment",
-                                                url,
+                                        )
+                                            continue;
+                                        const date =
+                                            comment.publishedDate ||
+                                            comment.firstPublishedDate;
+                                        if (!date)
+                                            throw new Error(
+                                                "Azure DevOps returned a comment without its publication date.",
                                             );
-                                        }
+                                        add(
+                                            `${id}/thread/${String(thread.id)}/comment/${String(comment.id)}`,
+                                            date,
+                                            "Comment",
+                                            url,
+                                        );
                                     }
-                                } catch (error) {
-                                    throw new Error(
-                                        `Azure DevOps PR #${String(pr.pullRequestId)} comment history: ${errorMessage(error)}`,
-                                        { cause: error },
-                                    );
                                 }
-                            }),
-                        );
-                }
-                const builds = await pages(
-                    organization,
-                    `${projectPath}/_apis/build/builds?requestedFor=${encodeURIComponent(authenticatedUser.id)}&minTime=${start}T00%3A00%3A00Z&maxTime=${end}T23%3A59%3A59.999Z&queryOrder=queueTimeAscending&$top=100&api-version=7.1`,
-                    buildSchema,
-                );
-                for (const build of builds) {
-                    if (!same(build.requestedFor.id, authenticatedUser.id))
-                        throw new Error(
-                            "Azure DevOps build history returned a different requested-for identity.",
-                        );
-                    if (repositories.has(build.repository.id.toLowerCase()))
-                        add(
-                            `${prefix}/build/${String(build.id)}`,
-                            build.queueTime,
-                            "Build queued",
-                            `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(project)}/_build/results?buildId=${String(build.id)}`,
-                        );
+                                if (threads.length < pageSize) break;
+                            }
+                        } catch (error) {
+                            throw new Error(
+                                `Azure DevOps PR #${String(pr.pullRequestId)} comment history: ${errorMessage(error)}`,
+                                { cause: error },
+                            );
+                        }
+                    }
                 }
             } catch (error) {
                 errors.push(
@@ -331,7 +288,7 @@ export const createAdoActivityReader = (read: Read) => {
                 );
             }
         }
-        if (!projects.size)
+        if (!projects.length)
             errors.push(
                 "No Azure DevOps repositories are configured for contribution history.",
             );
@@ -357,7 +314,6 @@ export const createAdoActivityReader = (read: Read) => {
         };
     };
 };
-
 export const createAdoActivityCache = (
     filePath: (id: string) => string,
     load: (id: string) => Promise<unknown>,

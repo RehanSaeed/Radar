@@ -11,29 +11,6 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
     const humanReviewRequests: unknown[] = [];
     const githubReviewRequests: unknown[] = [];
     const publish = vi.fn(() => Promise.resolve({ verified: true }));
-    const identity = {
-        status: vi.fn(() =>
-            Promise.resolve({
-                state: "disabled" as const,
-                message: "Synthetic registration awaiting approval.",
-            }),
-        ),
-        begin: vi.fn(() =>
-            Promise.resolve({
-                authorizationUrl:
-                    "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
-                opened: true as const,
-            }),
-        ),
-        cancel: vi.fn(),
-        signOut: vi.fn(() =>
-            Promise.resolve({
-                state: "signedOut" as const,
-                message: "Synthetic sign-out.",
-                account: null,
-            }),
-        ),
-    };
     const cachedAvatar = Object.assign(
         () => Promise.resolve({ type: "image/png", content: "YWJj" }),
         {
@@ -59,10 +36,6 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         adoActivity: () => Promise.resolve({}),
         readActivity: () => Promise.resolve({}),
         setAutocomplete: () => Promise.resolve({}),
-        completion: {
-            prepare: () => Promise.resolve({}),
-            complete: () => Promise.resolve({}),
-        },
         githubMerge: {
             prepare: () => Promise.resolve({}),
             complete: () => Promise.resolve({}),
@@ -80,10 +53,8 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
         },
         requestSummary: (id, input) =>
             Promise.resolve({ id, request: input, status: "submitted" }),
-        avatarRequest: () => Promise.resolve(),
         cachedAvatar,
         pending: new Map(),
-        identity,
     });
     try {
         const page = await fetch(entry.url);
@@ -132,46 +103,27 @@ test("protects the loopback API and restricts avatar sources to the dashboard", 
             ).status,
         ).toBe(403);
         expect(publish).not.toHaveBeenCalled();
-        expect((await fetch(new URL("identity", entry.url))).status).toBe(403);
+        expect(
+            (await fetch(new URL("identity", entry.url), { headers })).status,
+        ).toBe(404);
         expect(
             (
-                await fetch(new URL("identity/begin", entry.url), {
-                    method: "POST",
-                })
-            ).status,
-        ).toBe(403);
-        expect(identity.begin).not.toHaveBeenCalled();
-        expect(
-            await (
-                await fetch(new URL("identity", entry.url), { headers })
-            ).json(),
-        ).toEqual({
-            state: "disabled",
-            message: "Synthetic registration awaiting approval.",
-        });
-        expect(
-            await (
-                await fetch(new URL("identity/begin", entry.url), {
+                await fetch(new URL("completion/prepare", entry.url), {
                     method: "POST",
                     headers,
+                    body: "{}",
                 })
-            ).json(),
-        ).toEqual({
-            authorizationUrl:
-                "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
-            opened: true,
-        });
-        expect(identity.begin).toHaveBeenCalledOnce();
-        await fetch(new URL("identity/cancel", entry.url), {
-            method: "POST",
-            headers,
-        });
-        expect(identity.cancel).toHaveBeenCalledOnce();
-        await fetch(new URL("identity/sign-out", entry.url), {
-            method: "POST",
-            headers,
-        });
-        expect(identity.signOut).toHaveBeenCalledOnce();
+            ).status,
+        ).toBe(404);
+        expect(
+            (
+                await fetch(new URL("avatar", entry.url), {
+                    method: "POST",
+                    headers,
+                    body: "{}",
+                })
+            ).status,
+        ).toBe(404);
         const publishResponse = await fetch(new URL("publish", entry.url), {
             method: "POST",
             headers,

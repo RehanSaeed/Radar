@@ -2,7 +2,6 @@ import * as z from "zod/mini";
 import {
     classify,
     commentAuthors,
-    missingCommentAvatarReferences,
     evidenceDetails,
     light,
     reviewParticipants,
@@ -10,7 +9,6 @@ import {
     prUrl,
     retainChecks,
 } from "./model.mjs";
-import type { CommentAvatarReference } from "./evidence.mjs";
 
 const text = z.nullish(z.string());
 const scopeSchema = z.looseObject({
@@ -55,7 +53,6 @@ const buildSchema = z.looseObject({
     url: z.string(),
 });
 const evidenceSchema = z.looseObject({
-    requiredPoliciesPassed: z.optional(z.boolean()),
     events: z.nullish(z.array(eventSchema)),
     threads: z.nullish(
         z.looseObject({ active: z.number(), other: z.number() }),
@@ -118,20 +115,7 @@ type WorkItems = (
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
 
-export function createProjectFetcher(
-    call: Call,
-    fetchWorkItems: WorkItems,
-    fetchAvatarThreads?: (
-        source: string,
-        references: CommentAvatarReference[],
-    ) => Promise<unknown>,
-    readPolicies?: (input: {
-        id: number;
-        scope: { organization: string; project: string; repository: string };
-        head: string;
-        merge: string;
-    }) => Promise<boolean>,
-) {
+export function createProjectFetcher(call: Call, fetchWorkItems: WorkItems) {
     return async function fetchProject(
         configInput: unknown,
         previousInput: unknown,
@@ -315,30 +299,7 @@ export function createProjectFetcher(
                             threadResult.status === "fulfilled"
                                 ? threadResult.value
                                 : null;
-                        let authors = commentAuthors(pr, threads);
-                        if (
-                            fetchAvatarThreads &&
-                            authors?.some((author) => !author.avatarUrl)
-                        ) {
-                            try {
-                                const source = `https://dev.azure.com/${encodeURIComponent(repository.orgName)}/${encodeURIComponent(repository.project)}/_apis/git/repositories/${encodeURIComponent(repository.repositoryId)}/pullRequests/${String(options.id)}/threads?api-version=7.1`;
-                                authors = commentAuthors(
-                                    pr,
-                                    threads,
-                                    await fetchAvatarThreads(
-                                        source,
-                                        missingCommentAvatarReferences(
-                                            pr,
-                                            threads,
-                                        ),
-                                    ),
-                                );
-                            } catch (error) {
-                                errors.push(
-                                    `PR #${String(options.id)} avatar metadata: ${errorMessage(error)}`,
-                                );
-                            }
-                        }
+                        const authors = commentAuthors(pr, threads);
                         const builds =
                             buildResult.status === "fulfilled"
                                 ? buildResult.value
@@ -366,41 +327,8 @@ export function createProjectFetcher(
                             config,
                             url,
                         );
-                        let requiredPoliciesPassed = false;
-                        if (
-                            readPolicies &&
-                            pr.lastMergeSourceCommit?.commitId &&
-                            pr.lastMergeCommit?.commitId &&
-                            ["build", "reviewers", "comments"].every(
-                                (key) =>
-                                    checks[key]?.color === "green" &&
-                                    !checks[key].stale,
-                            )
-                        ) {
-                            try {
-                                requiredPoliciesPassed = await readPolicies({
-                                    id: options.id,
-                                    scope: config,
-                                    head: pr.lastMergeSourceCommit.commitId,
-                                    merge: pr.lastMergeCommit.commitId,
-                                });
-                            } catch (error) {
-                                errors.push(
-                                    `PR #${String(options.id)} policies: ${errorMessage(error)}`,
-                                );
-                            }
-                        }
                         const evidence = {
                             ...freshEvidence,
-                            requiredPoliciesPassed,
-                            ...(requiredPoliciesPassed
-                                ? {
-                                      requiredPoliciesObservedAt:
-                                          new Date().toISOString(),
-                                      requiredPoliciesHead:
-                                          pr.lastMergeSourceCommit?.commitId,
-                                  }
-                                : {}),
                             events: [
                                 ...new Map(
                                     [

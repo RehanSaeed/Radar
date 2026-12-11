@@ -1,14 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/extension";
-import { azureAccessToken, createAvatarCache, createAzureAvatarFetch, readAvatarThreads } from "./avatars.mjs";
-import { createAzureIdentity } from "./identity.mjs";
-import { approvedIdentityRegistration } from "./identity-registration.mjs";
+import { createAvatarCache } from "./avatars.mjs";
 import { deliverChatRequest, deliverEstimateRequest, prepareEstimateRequest } from "./estimates.mjs";
 import { prepareFixRequest, prepareFreshReviewRequest } from "./fixes.mjs";
 import { prepareSummaryRequest, verifySummaryPrompt } from "./summaries.mjs";
 import { createRequestScheduler } from "./requests.mjs";
-import { readGithubActivity } from "./github.mjs";
+import { createGithubActivityReader } from "./github.mjs";
 import { dependencies } from "./dependencies.mjs";
 import { createGithubProjectFetcher, discoverGithubPrs } from "./github-fetch.mjs";
 import { createWorkItemFetcher } from "./work-fetch.mjs";
@@ -24,16 +22,13 @@ import {
 import { createProjectFetcher } from "./project-fetch.mjs";
 import { createAutocompleteController } from "./autocomplete-controller.mjs";
 import { prepareHumanReviewRequest } from "./review-request.mjs";
-import { createCompletionController, createReadinessPolicyReader } from "./completion.mjs";
 import { createPublishController } from "./publish-controller.mjs";
 import { createGithubMergeController } from "./github-actions.mjs";
 import { createSnapshotStore } from "./snapshot-store.mjs";
 import { createRefreshController } from "./refresh-controller.mjs";
 import { createSprintReader } from "./sprint.mjs";
 import { adoIdentityKey, createAdoActivityCache, createAdoActivityReader } from "./ado-activity.mjs";
-import { readAzureJson } from "./http.mjs";
 import { startDashboardServer } from "./server.mjs";
-import { createAvatarRequest } from "./avatar-request.mjs";
 import { createPresenceRecorder } from "./presence.mjs";
 import { validateConfig } from "./model.mjs";
 
@@ -46,43 +41,15 @@ const idSchema = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
 const inputSchema = { type: "object", properties: { dashboardId: idSchema }, required: ["dashboardId"], additionalProperties: false };
 let session;
 let cachedAvatar;
-let azureIdentity;
-let identityChangedAt = 0;
-const identity = () => azureIdentity ??= createAzureIdentity(join(session.workspacePath, "radar-dashboards", "microsoft-identity"), undefined, undefined, undefined, {
-    onChange: () => {
-        // Refreshes started before this point cannot save or serve cached evidence afterwards.
-        identityChangedAt = Date.now();
-        fetchAvatar = undefined;
-    },
-});
-const azureCliToken = () => azureAccessToken(join(session.workspacePath, "radar-dashboards", "azure-auth"));
-const acquireAzureToken = () => approvedIdentityRegistration
-    ? identity().acquire(azureCliToken)
-    : azureCliToken();
-const signOutIdentity = async () => {
-    if (mutatingDashboards.size || pending.size)
-        throw new Error("Wait for the current refresh or PR update before signing out of Microsoft.");
-    return identity().signOut();
-};
-let identityState;
-const identityStatus = async () => {
-    const status = await identity().status();
-    if (identityState !== undefined && identityState !== status.state) fetchAvatar = undefined;
-    identityState = status.state;
-    return status;
-};
 const organizationBackoff = new Map();
 const { load, save } = createSnapshotStore(filePath, () => join(session.workspacePath, "radar-dashboards"), organizationBackoff);
 const remoteRequests = createRequestScheduler(organizationBackoff);
-const avatarRequest = createAvatarRequest(remoteRequests);
 const recordPresence = createPresenceRecorder(filePath, load, () => new CanvasError("unknown_pr", "This PR is not configured in the dashboard."));
 const call = createConnectorCall((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.azureDevops.serverName, toolName, arguments: args }), remoteRequests, message => session.log(message, { level: "warning" }));
 const fetchWorkItems = createWorkItemFetcher(call, typeIcons);
-const readPolicies = createReadinessPolicyReader(acquireAzureToken);
-const fetchProject = createProjectFetcher(call, fetchWorkItems, (source, references) => readAvatarThreads(source, fetchAvatarSource, references), readPolicies);
+const fetchProject = createProjectFetcher(call, fetchWorkItems);
 const fetchReviewProject = createProjectFetcher(call, async () => []);
 const setAutocomplete = createAutocompleteController(call, load, save, pending, mutatingDashboards);
-const completion = createCompletionController(load, acquireAzureToken, pending, mutatingDashboards);
 const callGithub = (toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args });
 const listGithub = () => session.rpc.mcp.listTools({ serverName: dependencies.github.serverName });
 const githubMerge = createGithubMergeController(callGithub, listGithub, load, save, pending, mutatingDashboards);
@@ -98,46 +65,12 @@ const inspectConnectors = createConnectorDiagnostics(serverName => session.rpc.m
 const readActivity = createActivityReader(executeNative, () => session.sessionId);
 const discoverProjects = createProjectDiscoverer(() => session.rpc.tools.getCurrentMetadata(), executeNative, () => session.sessionId, readActivity);
 const fetchGithubProject = createGithubProjectFetcher((toolName, args) => session.rpc.mcp.callTool({ serverName: dependencies.github.serverName, toolName, arguments: args }));
-const createAzureRead = () => {
-    let token;
-    return async (organization, path, body) => {
-        if (!/^[a-z\d][a-z\d-]*$/i.test(organization))
-            throw new Error("Invalid Azure DevOps organization.");
-        const url = `https://dev.azure.com/${organization}${path}`;
-        return remoteRequests.run(organization, async () => {
-            if (!token || Number(token.expires_on) * 1000 < Date.now() + 60000)
-                token = await acquireAzureToken();
-            let continuationToken;
-            const data = await readAzureJson(async (url, options) => {
-                const response = await fetch(url, options);
-                continuationToken = response.headers.get("x-ms-continuationtoken") || undefined;
-                const retryAfter = response.headers.get("retry-after");
-                remoteRequests.observe(organization, {
-                    isError: !response.ok,
-                    ...(retryAfter && { headers: { "retry-after": retryAfter } }),
-                    ...(response.status === 429 && { content: [{ type: "text", text: "HTTP 429" }] }),
-                });
-                return response;
-            }, token.accessToken, url, body === undefined ? {} : {
-                method: "POST",
-                body: JSON.stringify(body),
-            });
-            return { data, continuationToken };
-        });
-    };
-};
-const readSprints = (source, errors) => {
-    const read = createAzureRead();
-    return createSprintReader(async (...args) => (await read(...args)).data)(source, errors);
-};
 const refreshController = createRefreshController(load, save, fetchProject, discoverProjects, pending, mutatingDashboards, organizationBackoff, {
     sessionPrs: (source, items) => discoverGithubPrs(source, items, session.sessionId),
     fetchProject: fetchGithubProject,
-}, discoverProjects.data, inspectConnectors, readSprints, () => identityChangedAt);
-const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, readGithubActivity);
-const adoActivity = createAdoActivityCache(filePath, load,
-    config => createAdoActivityReader(createAzureRead())(config),
-    config => adoIdentityKey(createAzureRead(), config));
+}, discoverProjects.data, inspectConnectors, createSprintReader(call));
+const githubActivity = createGithubActivityCache(filePath, () => session.workspacePath, load, createGithubActivityReader(callGithub));
+const adoActivity = createAdoActivityCache(filePath, load, createAdoActivityReader(call), config => adoIdentityKey(call, config));
 const guardEstimateRequest = createChatRequestGuard("estimate");
 const guardFixRequest = createChatRequestGuard("fix");
 const guardReviewRequest = createChatRequestGuard("review");
@@ -176,17 +109,6 @@ const refresh = async (dashboardId, manual = false) => {
     }
     return data;
 };
-let fetchAvatar;
-
-function fetchAvatarSource(source, options) {
-    fetchAvatar ??= createAzureAvatarFetch(acquireAzureToken);
-    return avatarRequest(source, async organization => {
-        const response = await fetchAvatar(source, options);
-        if (organization) remoteRequests.observe(organization, { headers: Object.fromEntries(response.headers), content: response.status === 429 ? [{ type: "text", text: "Avatar source rate limited (429)." }] : [] });
-        return response;
-    });
-}
-
 function filePath(id) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) throw new CanvasError("invalid_dashboard_id", "Invalid dashboard ID.");
     if (!session.workspacePath) throw new CanvasError("workspace_unavailable", "The runtime did not provide an artifact workspace.");
@@ -260,7 +182,7 @@ async function requestHumanReview(dashboardId, input) {
 }
 
 async function startServer(dashboardId) {
-    cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"), fetchAvatarSource);
+    cachedAvatar ??= createAvatarCache(join(session.workspacePath, "radar-dashboards", "avatar-cache"));
     const html = await readFile(new URL("./web/index.html", import.meta.url), "utf8");
     const metadata = await session.rpc.tools.getCurrentMetadata();
     const estimateMessagingAvailable = metadata.tools?.some(tool => tool.name === "send_session_message") === true;
@@ -278,16 +200,10 @@ async function startServer(dashboardId) {
         dashboardId, html, estimateMessagingAvailable, githubReviewAvailable,
         syntheticPreview: process.env.RADAR_SYNTHETIC_PREVIEW === "true", filePath,
         directory: () => join(session.workspacePath, "radar-dashboards"),
-        load, refresh, githubActivity, adoActivity, readActivity, setAutocomplete, completion, githubMerge, publish,
+        load, refresh, githubActivity, adoActivity, readActivity, setAutocomplete, githubMerge, publish,
         requestEstimates, requestFix, requestSummary, requestGithubReview, requestHumanReview,
-        avatarRequest: source => avatarRequest(source, () => undefined),
         cachedAvatar, pending,
-        identity: {
-            status: identityStatus,
-            begin: () => identity().begin(),
-            cancel: () => identity().cancel(),
-            signOut: signOutIdentity,
-        },
+
     });
 }
 

@@ -1,8 +1,7 @@
 <template>
   <div
-    v-if="ready"
-    class="completion-button"
-    :class="{ 'completion-button--github': github }"
+    v-if="github"
+    class="completion-button completion-button--github"
     v-bind="unavailableAttributes"
   >
     <button
@@ -12,84 +11,56 @@
       :aria-label="label"
       :aria-describedby="id + '-note'"
       :disabled="!!reason"
-      :title="reason || reviewTitle"
+      :title="githubNote"
       @click="activate"
     >
-      {{ text }}
+      Merge pull request
     </button>
     <span :id="id + '-note'" class="u-visually-hidden">
-      {{ reason || reviewNote }}
+      {{ githubNote }}
+    </span>
+  </div>
+  <div v-else-if="azureUrl" class="completion-button">
+    <a
+      :id="id"
+      class="completion-button__control"
+      :href="azureUrl"
+      target="_blank"
+      rel="noopener noreferrer"
+      :aria-describedby="id + '-note'"
+      :title="azureNote"
+    >
+      Complete in Azure DevOps
+    </a>
+    <span :id="id + '-note'" class="completion-button__note">
+      {{ azureNote }}
     </span>
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onUnmounted, ref, useId, watch } from "vue";
-import { completionReason } from "../presentation";
-import type { Column, Row } from "../contracts";
+import { computed, useId } from "vue";
+import { completionReason, safeUrl } from "../presentation";
+import type { Row } from "../contracts";
 import { useActions } from "../actions";
 const props = defineProps<{
   /** Current PR and readiness observations displayed in the dashboard. */
   row: Row;
-  /** Status checks visible on the selected PR panel. */
-  columns: Column[];
 }>();
 const actions = useActions();
 const id = useId();
 const github = computed(() => props.row.scope?.provider === "github");
-const text = computed(() => (github.value ? "Merge pull request" : "Complete"));
-const reviewNote = computed(() =>
-  github.value
-    ? "Review the GitHub account, target and revision before merging this pull request."
-    : "Review the account, target and revision before completing this PR.",
+const reviewNote =
+  "Review the GitHub account, target and revision before merging this pull request. The GitHub MCP does not expose branch protection, so Radar cannot show which checks are required; GitHub still enforces them when merging.";
+const azureNote =
+  "The Azure DevOps MCP cannot guard completion with the reviewed commit or report branch-policy results, so complete this PR in Azure DevOps.";
+const azureUrl = computed(() =>
+  props.row.status.toLowerCase() === "active"
+    ? safeUrl(props.row.url)
+    : undefined,
 );
-const reviewTitle = computed(() =>
-  github.value ? reviewNote.value : "Review completion details.",
-);
-const freshnessLimit = 600_000;
-const now = ref(Date.now());
-let expiry: ReturnType<typeof setTimeout> | undefined;
-watch(
-  () => props.row.evidence?.requiredPoliciesObservedAt,
-  (value) => {
-    clearTimeout(expiry);
-    now.value = Date.now();
-    const observed = Date.parse(value || "");
-    const remaining = observed + freshnessLimit - now.value;
-    if (Number.isFinite(remaining) && remaining > 0)
-      expiry = setTimeout(() => {
-        now.value = Date.now();
-      }, remaining);
-  },
-  { immediate: true },
-);
-onUnmounted(() => {
-  clearTimeout(expiry);
-});
-const reason = computed(() => completionReason(props.row, props.columns));
-const ready = computed(() =>
-  github.value
-    ? props.row.status.toLowerCase() === "active"
-    : !props.row.stale &&
-      props.row.evidence?.requiredPoliciesPassed === true &&
-      !!props.row.head &&
-      props.row.evidence.requiredPoliciesHead === props.row.head &&
-      Date.parse(props.row.evidence.requiredPoliciesObservedAt || "") <=
-        now.value &&
-      now.value -
-        Date.parse(props.row.evidence.requiredPoliciesObservedAt || "") <
-        freshnessLimit &&
-      (["build", "reviewers", "comments"] as const).every((key) => {
-        if (!Object.hasOwn(props.row.checks, key)) return false;
-        const check = props.row.checks[key];
-        return (
-          !check.stale &&
-          check.color === "green" &&
-          check.text !== "Unknown" &&
-          check.text !== "Required approval count unavailable"
-        );
-      }),
-);
-const label = computed(() => `${text.value} PR #${String(props.row.id)}`);
+const reason = computed(() => completionReason(props.row));
+const githubNote = computed(() => reason.value || reviewNote);
+const label = computed(() => `Merge pull request PR #${String(props.row.id)}`);
 const unavailableAttributes = computed(() =>
   reason.value
     ? {
@@ -102,13 +73,14 @@ const unavailableAttributes = computed(() =>
 );
 const activate = (event: MouseEvent) => {
   if (event.currentTarget instanceof HTMLButtonElement)
-    void actions.complete(props.row, event.currentTarget, props.columns);
+    void actions.complete(props.row, event.currentTarget);
 };
 </script>
 <style scoped>
 .completion-button {
   display: grid;
   justify-items: end;
+  gap: var(--space-1);
   margin-inline-start: auto;
 }
 .completion-button__control {
@@ -118,15 +90,22 @@ const activate = (event: MouseEvent) => {
   gap: var(--space-2);
   min-block-size: 2.25rem;
   padding: var(--space-1) var(--space-3);
-  border-color: #107c10;
+  border: 1px solid var(--ado-action-background);
   border-radius: 0.25rem;
-  background: #107c10;
-  color: #fff;
+  background: var(--ado-action-background);
+  color: var(--ado-action-text);
   font-weight: 600;
+  text-decoration: none;
+}
+.completion-button__note {
+  max-inline-size: 28rem;
+  color: var(--gray);
+  font-size: 0.8125rem;
+  text-align: end;
 }
 .completion-button__control:hover:not(:disabled) {
-  border-color: #0b5a0b;
-  background: #0b5a0b;
+  border-color: var(--ado-action-hover);
+  background: var(--ado-action-hover);
 }
 .completion-button--github .completion-button__control {
   color: var(--github-action-text);

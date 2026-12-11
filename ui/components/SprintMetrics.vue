@@ -14,6 +14,9 @@
         <strong>{{ sprint.remaining }}/{{ sprint.workingDates.length }}</strong>
         working days remaining
       </p>
+      <p class="sprint-metrics__note">
+        Team days off are not available through the Azure DevOps MCP.
+      </p>
       <div v-if="sprint.capacity" class="sprint-metrics__capacity">
         <p class="sprint-metrics__person">
           <PersonAvatar :person="sprint.capacity.person" />
@@ -113,9 +116,14 @@ const current = computed(() => {
   overflow-wrap: anywhere;
 }
 .sprint-metrics__days,
+.sprint-metrics__note,
 .sprint-metrics__person,
 .sprint-metrics__hours {
   margin: 0;
+}
+.sprint-metrics__note {
+  color: var(--gray);
+  font-size: 0.8125rem;
 }
 .sprint-metrics__days strong {
   display: block;

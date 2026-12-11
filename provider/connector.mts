@@ -153,11 +153,19 @@ export function createConnectorCall(
         const action = args.action;
         const readOnly =
             (toolName === "repo_repository" && action === "get") ||
-            (toolName === "repo_pull_request" && action === "get") ||
+            (toolName === "repo_pull_request" &&
+                (action === "get" || action === "list")) ||
             (toolName === "repo_pull_request_thread" && action === "list") ||
             (toolName === "pipelines_build" && action === "list") ||
             (toolName === "wit_work_item" &&
-                (action === "get_batch" || action === "get_type"));
+                (action === "get_batch" ||
+                    action === "get_type" ||
+                    action === "list_for_iteration")) ||
+            toolName === "core_list_project_teams" ||
+            (toolName === "work" &&
+                typeof action === "string" &&
+                action.startsWith("get_")) ||
+            (toolName === "work" && action === "list_team_iterations");
         return readOnly
             ? retryInterruptedRead(
                   invoke,

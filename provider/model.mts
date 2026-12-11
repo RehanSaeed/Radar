@@ -26,7 +26,6 @@ export { validateConfig } from "./config.mjs";
 export {
     light,
     commentAuthors,
-    missingCommentAvatarReferences,
     reviewParticipants,
     classify,
     evidenceDetails,

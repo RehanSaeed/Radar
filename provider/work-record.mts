@@ -1,3 +1,4 @@
+import { adoAvatar } from "./ado-user.mjs";
 import * as z from "zod/mini";
 
 const nullableString = z.nullish(z.string());
@@ -94,10 +95,8 @@ export function workItemRecord(input: unknown, organization: string) {
             typeof assigned === "string"
                 ? assigned
                 : assigned?.displayName || "Unassigned",
-        assignedAvatar:
-            typeof assigned === "object"
-                ? assigned?.imageUrl || assigned?._links?.avatar?.href || null
-                : null,
+        assignedAvatar: adoAvatar(assigned).avatarUrl,
+        assignedFallbackAvatar: adoAvatar(assigned).avatarFallbackUrl,
         area: f["System.AreaPath"] || null,
         iteration: f["System.IterationPath"] || null,
         changedAt: f["System.ChangedDate"] || null,
