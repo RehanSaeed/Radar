@@ -1546,6 +1546,59 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
     };
     const browser = await chromium.launch();
     try {
+      const freshnessPage = await browser.newPage();
+      try {
+        const now = Date.parse("2026-12-09T12:00:00Z");
+        const observedAt = new Date(now - 300_000).toISOString();
+        await freshnessPage.clock.install({ time: now });
+        await freshnessPage.route("**/state", (route) =>
+          route.fulfill({
+            json: {
+              ...syntheticSnapshot,
+              autoRefreshEnabled: false,
+              discoveryObservedAt: observedAt,
+              rows: syntheticSnapshot.rows.map((row) => ({
+                ...row,
+                observedAt,
+                stale: true,
+              })),
+            },
+          }),
+        );
+        await freshnessPage.goto(opened.url);
+        const discovery = freshnessPage.getByRole("button", {
+          name: "Project and session discovery: Updated 5 mins ago",
+          exact: true,
+        });
+        await discovery.waitFor();
+        await discovery.focus();
+        const absoluteTime = await freshnessPage.evaluate(
+          (value) => new Date(value).toLocaleString(),
+          observedAt,
+        );
+        await freshnessPage
+          .getByRole("tooltip")
+          .getByText(absoluteTime, { exact: true })
+          .waitFor();
+        await freshnessPage.keyboard.press("Escape");
+        await freshnessPage.clock.fastForward(300_000);
+        await freshnessPage
+          .getByRole("button", {
+            name: "Project and session discovery: Stale · Updated 10 mins ago",
+            exact: true,
+          })
+          .waitFor();
+        assert.ok(
+          (
+            await freshnessPage
+              .locator(".pull-request-panel .freshness-label")
+              .first()
+              .innerText()
+          ).startsWith("Cached · "),
+        );
+      } finally {
+        await freshnessPage.close();
+      }
       const recoveryPage = await browser.newPage();
       try {
         let recovered = false;
@@ -1582,6 +1635,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           name: /Unable to read PR/,
         });
         await unreadTab.click();
+        await recoveryPage
+          .getByRole("button", {
+            name: "Pull request: Not yet observed",
+            exact: true,
+          })
+          .focus();
         await recoveryPage
           .getByText("Connection unavailable. Never successfully read.", {
             exact: false,

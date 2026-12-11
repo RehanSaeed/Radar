@@ -95,6 +95,9 @@ const snapshotSchema = z.looseObject({
     githubCooldowns: z.optional(z.record(z.string(), z.number())),
     sprints: z.optional(z.array(sprintSchema)),
     sprintErrors: z.optional(z.array(z.string())),
+    sprintsObservedAt: text,
+    discoveryObservedAt: text,
+    discoveryStale: z.optional(z.boolean()),
 });
 const resultSchema = z.looseObject({
     rows: z.array(
@@ -296,6 +299,8 @@ export function createRefreshController(
                 }
             }
             let groups = old.groups || [];
+            let discoveryObservedAt = old.discoveryObservedAt;
+            let discoveryStale = true;
             let discoveryItems: unknown[] | null = null;
             let discoveryFailed = false;
             try {
@@ -309,11 +314,15 @@ export function createRefreshController(
                     );
                     groups = discovery.groups;
                     discoveryItems = discovery.items;
+                    discoveryObservedAt = new Date().toISOString();
+                    discoveryStale = false;
                 } else {
                     groups = z.parse(
                         z.array(groupSchema),
                         await discoverProjects(),
                     );
+                    discoveryObservedAt = new Date().toISOString();
+                    discoveryStale = false;
                     discoveryFailed = projects.some(
                         (project) => project.provider === "github",
                     );
@@ -492,6 +501,7 @@ export function createRefreshController(
             }
             let sprints = old.sprints;
             let sprintErrors = old.sprintErrors;
+            let sprintsObservedAt = old.sprintsObservedAt;
             if (readSprints && (selection.refreshWorkItems || !sprints)) {
                 const sources = new Map(
                     projectSources.flatMap(
@@ -510,6 +520,9 @@ export function createRefreshController(
                 sprintErrors = [];
                 for (const source of sources.values())
                     sprints.push(...(await readSprints(source, sprintErrors)));
+                sprintsObservedAt = sprintErrors.length
+                    ? undefined
+                    : new Date().toISOString();
             }
             const byUrl = new Map<
                 string,
@@ -547,10 +560,13 @@ export function createRefreshController(
             const data = {
                 config,
                 groups,
+                discoveryObservedAt,
+                discoveryStale,
                 rows: uniqueRows,
                 workItems: uniqueItems,
                 ...(sprints ? { sprints } : {}),
                 ...(sprintErrors ? { sprintErrors } : {}),
+                sprintsObservedAt,
                 errors,
                 startedAt,
                 updatedAt: new Date().toISOString(),

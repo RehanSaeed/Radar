@@ -77,6 +77,7 @@
                   ></sup
                 >
               </p>
+              <FreshnessLabel source="Work item" :records="[item]" :now="now" />
             </article>
           </li>
         </ul>
@@ -98,6 +99,8 @@ const props = defineProps<{
   query: string;
   /** Optional public fragment for the inventory; otherwise unique per instance. */
   listId?: string;
+  /** Shared dashboard clock used to age work-item observations. */
+  now: number;
 }>();
 const id = useId();
 const itemsId = computed(() => props.listId || id + "-items");

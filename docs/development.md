@@ -118,6 +118,16 @@ cooldowns and visibility preferences. Unread/stale PRs whose last attempt is at
 least five minutes old take priority in the one-PR rotation; recent failed
 attempts return to the ordinary rotation so healthy PRs are not starved.
 
+Visible freshness labels show when Radar successfully observed each source,
+not when its underlying work changed. They age with the page clock, independently
+of refresh requests. Project/session discovery, PRs, work items and sprint reads
+become stale after ten minutes; live chat status after ten seconds; each
+contribution source after one hour. `Cached` identifies provider-retained
+last-known data immediately. Aggregate labels use the oldest known observation
+and explicitly disclose missing observations; old snapshots without provenance
+show `Not yet observed`, never the dashboard refresh time. Focus or hover a label
+for its absolute time and read diagnostics.
+
 ### Provider actions and MCP gaps
 
 Azure DevOps required-policy evaluations and commit-guarded PR completion are

@@ -9,6 +9,7 @@
       <h3 :id="'sprint-title-' + index" class="sprint-metrics__title">
         {{ sprint.name }} · {{ sprint.team }}
       </h3>
+      <FreshnessLabel source="Sprint" :records="observations" :now="now" />
       <p class="sprint-metrics__days">
         <strong>{{ sprint.remaining }}/{{ sprint.workingDates.length }}</strong>
         working days remaining
@@ -60,7 +61,10 @@ const props = defineProps<{
   sprints?: Sprint[];
   /** Live clock in milliseconds; used to count today in the user's calendar. */
   now: number;
+  /** Successful sprint read, absent when returned summaries are incomplete. */
+  observedAt?: string | null;
 }>();
+const observations = computed(() => [{ observedAt: props.observedAt }]);
 const hours = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const calendar = new Intl.DateTimeFormat("sv-SE", {
   calendar: "iso8601",

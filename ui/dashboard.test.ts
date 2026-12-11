@@ -50,6 +50,18 @@ const setup = (data: Snapshot, fail?: (path: string) => string | undefined) => {
     paths: () => fetcher.mock.calls.map(([path]) => path),
   };
 };
+it("keeps incoming observations behind the shared clock between interval ticks", async () => {
+  const { dashboard } = setup(snapshot({ autoRefreshEnabled: true }), () => {
+    vi.setSystemTime(Date.now() + 100);
+    return undefined;
+  });
+  await flushPromises();
+  const observed = Date.parse(dashboard.activity.value?.observedAt || "");
+  expect(Number.isFinite(observed)).toBe(true);
+  expect(dashboard.clock.value).toBeGreaterThanOrEqual(observed);
+  expect(dashboard.clock.value).toBe(Date.now());
+});
+
 it("rotates automatically at one PR per minute, uses two-second activity checks, and cleans timers on unmount", async () => {
   const { dashboard, paths, wrapper } = setup(
     snapshot({ autoRefreshEnabled: true }),

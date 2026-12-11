@@ -7,6 +7,7 @@ import CompletionButton from "./CompletionButton.vue";
 import PullRequestPanel from "./PullRequestPanel.vue";
 import PublishButton from "./PublishButton.vue";
 import { provided } from "../test/component-test-setup";
+import { tooltip } from "../tooltip";
 afterEach(() => vi.unstubAllGlobals());
 
 it("distinguishes a never-read disconnected PR from a previously observed stale PR", async () => {
@@ -20,12 +21,13 @@ it("distinguishes a never-read disconnected PR from a previously observed stale 
   const data = snapshot({ rows: [record] });
   const panel = mount(PullRequestPanel, {
     ...provided(data),
-    props: { row: record, chat, state: data },
+    props: { now: Date.now(), row: record, chat, state: data },
   });
-  expect(panel.text()).toContain(
+  await panel.get(".freshness-label").trigger("focusin");
+  expect(JSON.stringify(tooltip.value?.content)).toContain(
     "Connection unavailable. Never successfully read.",
   );
-  expect(panel.text()).toContain("Last PR attempt:");
+  expect(JSON.stringify(tooltip.value?.content)).toContain("Last PR attempt:");
   expect(panel.text()).toContain("Azure DevOps MCP is unavailable");
   expect(panel.text()).not.toContain("Last successful PR read:");
   await panel.setProps({
@@ -35,10 +37,12 @@ it("distinguishes a never-read disconnected PR from a previously observed stale 
       refreshError: "PR read failed",
     },
   });
-  expect(panel.text()).toContain(
+  expect(JSON.stringify(tooltip.value?.content)).toContain(
     "Last-known PR data. Last successful PR read:",
   );
-  expect(panel.text()).not.toContain("Never successfully read");
+  expect(JSON.stringify(tooltip.value?.content)).not.toContain(
+    "Never successfully read",
+  );
   await panel.setProps({
     row: {
       ...record,
@@ -47,9 +51,15 @@ it("distinguishes a never-read disconnected PR from a previously observed stale 
       refreshError: undefined,
     },
   });
-  expect(panel.text()).toContain("Last successful PR read:");
-  expect(panel.text()).not.toContain("Last PR attempt:");
-  expect(panel.text()).not.toContain("Connection unavailable");
+  expect(JSON.stringify(tooltip.value?.content)).toContain(
+    "Last successful PR read:",
+  );
+  expect(JSON.stringify(tooltip.value?.content)).not.toContain(
+    "Last PR attempt:",
+  );
+  expect(JSON.stringify(tooltip.value?.content)).not.toContain(
+    "Connection unavailable",
+  );
 });
 
 it.each([
@@ -71,7 +81,7 @@ it.each([
   const data = snapshot({ rows: [record] });
   const panel = mount(PullRequestPanel, {
     ...provided(data),
-    props: { row: record, chat, state: data },
+    props: { now: Date.now(), row: record, chat, state: data },
   });
   expect(panel.get(".pull-request-panel__badge").text()).toBe(label);
 });
@@ -83,8 +93,18 @@ it("PR panels own unique evidence controls and preserve open details across row 
     defineComponent(
       () => () =>
         h("div", [
-          h(PullRequestPanel, { row: current.value, chat, state: data }),
-          h(PullRequestPanel, { row: data.rows[0], chat, state: data }),
+          h(PullRequestPanel, {
+            now: Date.now(),
+            row: current.value,
+            chat,
+            state: data,
+          }),
+          h(PullRequestPanel, {
+            now: Date.now(),
+            row: data.rows[0],
+            chat,
+            state: data,
+          }),
         ]),
     ),
     provided(data),
@@ -132,7 +152,7 @@ it("links Azure DevOps completion to the PR because the MCP cannot guard it by c
   const record = row({ status: "Active" });
   const data = snapshot({ rows: [record] });
   const panel = mount(PullRequestPanel, {
-    props: { row: record, chat, state: data },
+    props: { now: Date.now(), row: record, chat, state: data },
     ...provided(data),
   });
   expect(panel.find(".completion-button button").exists()).toBe(false);
@@ -155,7 +175,12 @@ it("offers the provider's draft action only for supported drafts", async () => {
     repository: "repo",
   };
   const panel = mount(PullRequestPanel, {
-    props: { row: row({ status: "Draft", scope }), chat, state: snapshot() },
+    props: {
+      now: Date.now(),
+      row: row({ status: "Draft", scope }),
+      chat,
+      state: snapshot(),
+    },
     ...provided(),
   });
   expect(panel.getComponent(PublishButton).text()).toContain("Publish");
@@ -190,7 +215,7 @@ it("offers GitHub Merge pull request with provider styling and an explicit block
     },
   });
   const panel = mount(PullRequestPanel, {
-    props: { row: record, chat, state: snapshot() },
+    props: { now: Date.now(), row: record, chat, state: snapshot() },
     ...provided(),
   });
   const button = panel.getComponent(CompletionButton);
@@ -220,7 +245,7 @@ it.each([
   const data = snapshot({ rows: [record] });
   const panel = mount(PullRequestPanel, {
     ...provided(data),
-    props: { row: record, chat, state: data },
+    props: { now: Date.now(), row: record, chat, state: data },
   });
   expect(
     panel.get(".pull-request-panel__provider-icon").attributes("aria-label"),

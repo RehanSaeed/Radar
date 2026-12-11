@@ -43,7 +43,16 @@
         <h2 id="workTitle" class="radar__section-title">
           Work Items <small>({{ chosenItems.length }})</small>
         </h2>
-        <SprintMetrics :sprints="state?.sprints" :now="clock" />
+        <FreshnessLabel
+          source="Work items"
+          :records="chosenItems"
+          :now="clock"
+        />
+        <SprintMetrics
+          :sprints="state?.sprints"
+          :observed-at="state?.sprintsObservedAt"
+          :now="clock"
+        />
         <div v-if="state?.sprintErrors?.length" role="status">
           <ul class="radar__sprint-errors">
             <li v-for="error in state.sprintErrors" :key="error">
@@ -56,6 +65,7 @@
           :items="chosenItems"
           :rows="rows"
           :query="query"
+          :now="clock"
         />
       </section>
       <section id="overview" aria-label="Contributions">
@@ -65,6 +75,7 @@
           :github-error="githubError"
           :ado-activity="state?.adoActivity"
           :ado-error="adoError"
+          :now="clock"
         />
       </section>
       <p
@@ -98,7 +109,7 @@ import {
 import { useDashboard } from "./dashboard";
 import { actionsKey, createActions } from "./actions";
 import { avatarFailures } from "./client";
-import { hideTooltip } from "./tooltip";
+import { hideTooltip, tooltip } from "./tooltip";
 const {
   state,
   activity,
@@ -171,7 +182,7 @@ const atPageEnd = () =>
   Math.ceil(window.scrollY + window.innerHeight) >=
     document.documentElement.scrollHeight;
 const scroll = () => {
-  hideTooltip();
+  if (!tooltip.value?.anchor.contains(document.activeElement)) hideTooltip();
   const height = document.documentElement.scrollHeight - window.innerHeight;
   scrollPercent.value =
     height > 0 ? Math.round((window.scrollY / height) * 100) : 0;
