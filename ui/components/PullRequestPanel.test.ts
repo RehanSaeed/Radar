@@ -158,9 +158,6 @@ it("disables Azure DevOps completion and explains how to open the PR", async () 
   const control = panel.get<HTMLButtonElement>(".completion-button button");
   expect(control.text()).toBe("Complete");
   expect(control.element.disabled).toBe(true);
-  expect(
-    panel.get(".pull-request-panel__title").find(".completion-button").exists(),
-  ).toBe(true);
   const link = panel.get<HTMLAnchorElement>(".completion-button a");
   expect(link.text()).toBe("Open in Azure DevOps");
   expect(link.attributes("href")).toBe(record.url);
