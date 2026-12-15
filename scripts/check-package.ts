@@ -3255,14 +3255,12 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
           return route.abort();
         });
         await completionPage.goto(opened.url);
-        assert.equal(
-          await completionPage
-            .getByRole("button", { name: "Complete PR #1" })
-            .count(),
-          0,
-        );
+        const completeButton = completionPage.getByRole("button", {
+          name: "Complete PR #1",
+        });
+        assert.equal(await completeButton.isDisabled(), true);
         const completion = completionPage.getByRole("link", {
-          name: "Complete in Azure DevOps",
+          name: "Open in Azure DevOps",
         });
         await completion.waitFor();
         assert.equal(
@@ -3274,7 +3272,7 @@ export async function joinSession(options) { globalThis.__radarPackageCanvas = o
             .locator(".completion-button__note")
             .first()
             .innerText(),
-          /cannot guard completion with the reviewed commit/,
+          /cannot guard the reviewed commit/,
         );
         assert.deepEqual(writes, []);
         await completionPage.setViewportSize({ width: 320, height: 900 });

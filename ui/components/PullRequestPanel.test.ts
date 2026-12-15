@@ -148,23 +148,30 @@ it("PR panels own unique evidence controls and preserve open details across row 
   ).toBe(false);
 });
 
-it("links Azure DevOps completion to the PR because the MCP cannot guard it by commit", async () => {
+it("disables Azure DevOps completion and explains how to open the PR", async () => {
   const record = row({ status: "Active" });
   const data = snapshot({ rows: [record] });
   const panel = mount(PullRequestPanel, {
     props: { now: Date.now(), row: record, chat, state: data },
     ...provided(data),
   });
-  expect(panel.find(".completion-button button").exists()).toBe(false);
-  const link = panel.get<HTMLAnchorElement>("a.completion-button__control");
-  expect(link.text()).toBe("Complete in Azure DevOps");
+  const control = panel.get<HTMLButtonElement>(".completion-button button");
+  expect(control.text()).toBe("Complete");
+  expect(control.element.disabled).toBe(true);
+  const link = panel.get<HTMLAnchorElement>(".completion-button a");
+  expect(link.text()).toBe("Open in Azure DevOps");
   expect(link.attributes("href")).toBe(record.url);
   expect(link.attributes("target")).toBe("_blank");
   const note = panel.get(".completion-button__note");
-  expect(link.attributes("aria-describedby")).toBe(note.attributes("id"));
-  expect(note.text()).toContain(
-    "cannot guard completion with the reviewed commit",
-  );
+  expect(control.attributes("aria-describedby")).toBe(note.attributes("id"));
+  expect(note.text()).toContain("cannot guard the reviewed commit");
+  await control.trigger("click");
+  expect(panel.find('[role="dialog"]').exists()).toBe(false);
+  await panel.setProps({ row: { ...record, url: "javascript:alert(1)" } });
+  expect(
+    panel.get<HTMLButtonElement>(".completion-button button").element.disabled,
+  ).toBe(true);
+  expect(panel.find(".completion-button a").exists()).toBe(false);
   await panel.setProps({ row: { ...record, status: "Completed" } });
   expect(panel.find(".completion-button").exists()).toBe(false);
 });
