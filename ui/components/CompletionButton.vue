@@ -20,20 +20,35 @@
       {{ githubNote }}
     </span>
   </div>
-  <div v-else-if="azureUrl" class="completion-button">
-    <a
+  <div
+    v-else-if="azureActive"
+    class="completion-button"
+    tabindex="0"
+    role="group"
+    :aria-label="azureLabel"
+    :aria-describedby="id + '-note'"
+  >
+    <button
       :id="id"
       class="completion-button__control"
-      :href="azureUrl"
-      target="_blank"
-      rel="noopener noreferrer"
+      type="button"
+      :aria-label="azureLabel"
       :aria-describedby="id + '-note'"
       :title="azureNote"
+      disabled
     >
-      Complete in Azure DevOps
-    </a>
+      Complete
+    </button>
     <span :id="id + '-note'" class="completion-button__note">
       {{ azureNote }}
+      <a
+        v-if="azureUrl"
+        :href="azureUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Open in Azure DevOps
+      </a>
     </span>
   </div>
 </template>
@@ -52,12 +67,10 @@ const github = computed(() => props.row.scope?.provider === "github");
 const reviewNote =
   "Review the GitHub account, target and revision before merging this pull request. The GitHub MCP does not expose branch protection, so Radar cannot show which checks are required; GitHub still enforces them when merging.";
 const azureNote =
-  "The Azure DevOps MCP cannot guard completion with the reviewed commit or report branch-policy results, so complete this PR in Azure DevOps.";
-const azureUrl = computed(() =>
-  props.row.status.toLowerCase() === "active"
-    ? safeUrl(props.row.url)
-    : undefined,
-);
+  "Completion is unavailable because the Azure DevOps MCP cannot guard the reviewed commit or report branch-policy results.";
+const azureActive = computed(() => props.row.status.toLowerCase() === "active");
+const azureUrl = computed(() => safeUrl(props.row.url));
+const azureLabel = computed(() => `Complete PR #${String(props.row.id)}`);
 const reason = computed(() => completionReason(props.row));
 const githubNote = computed(() => reason.value || reviewNote);
 const label = computed(() => `Merge pull request PR #${String(props.row.id)}`);
